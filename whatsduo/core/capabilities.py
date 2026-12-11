@@ -23,8 +23,11 @@ class ProviderCapabilities:
     session_isolation: bool = False     # separate QWebEngineProfile per account
     per_account_proxy: bool = False     # requires process isolation in QtWebEngine
     connection_state: str = "none"      # none | page_load_only | native
+    web_wrapper: bool = False           # rendered through QtWebEngine
 
     # Surfaces that need a supported provider API. All default to False.
+    official_api: bool = False
+    room_list: bool = False
     message_content_access: bool = False
     quick_reply: bool = False
     global_search: bool = False
@@ -58,6 +61,8 @@ class ProviderSpec:
             "display_name": self.display_name,
             "capabilities": self.capabilities.__dict__,
             "restrictions": list(self.restrictions),
+            "allowed_hosts": list(self.allowed_hosts),
+            "auth_note": self.auth_note,
         }
 
 
@@ -81,6 +86,7 @@ WHATSAPP_WEB = ProviderSpec(
         downloads=True,
         page_search=True,
         session_isolation=True,
+        web_wrapper=True,
         connection_state="page_load_only",
     ),
     restrictions=(
@@ -97,7 +103,30 @@ WHATSAPP_WEB = ProviderSpec(
               "isolated Chromium profile.",
 )
 
-_REGISTRY: dict[str, ProviderSpec] = {WHATSAPP_WEB.id: WHATSAPP_WEB}
+MATRIX = ProviderSpec(
+    id="matrix",
+    display_name="Matrix (official API prototype)",
+    url="",
+    allowed_hosts=(),
+    capabilities=ProviderCapabilities(
+        official_api=True,
+        room_list=True,
+        connection_state="native",
+    ),
+    restrictions=(
+        "Prototype only: verifies an access token and lists joined room IDs via "
+        "the official Matrix Client-Server API. It does not read or send message "
+        "content and is not a full Matrix client.",
+        "Not rendered through QtWebEngine; do not add Matrix to regular web-wrapper accounts.",
+        "Access tokens must be stored in the freedesktop Secret Service; there is no plaintext fallback.",
+    ),
+    auth_note="Official Matrix Client-Server API bearer token stored only in Secret Service.",
+)
+
+_REGISTRY: dict[str, ProviderSpec] = {
+    WHATSAPP_WEB.id: WHATSAPP_WEB,
+    MATRIX.id: MATRIX,
+}
 
 
 def register_provider(spec: ProviderSpec) -> None:
@@ -112,3 +141,8 @@ def get_provider(provider_id: str) -> ProviderSpec:
 
 def all_providers() -> tuple[ProviderSpec, ...]:
     return tuple(_REGISTRY.values())
+
+
+def web_providers() -> tuple[ProviderSpec, ...]:
+    """Providers that can be rendered as regular QtWebEngine accounts."""
+    return tuple(spec for spec in _REGISTRY.values() if spec.capabilities.web_wrapper)

@@ -4,15 +4,16 @@ A lightweight, privacy-focused **Linux messaging workspace** for multiple
 WhatsApp Web accounts — not just a browser wrapper. Built with Python and
 PyQt6/QtWebEngine.
 
-> Version 1.10.0 is the **Phase 4a advanced features** release (Phase 1 shipped
-> as 1.7.0, Phase 2 as 1.8.0, Phase 3 as 1.9.0). See
+> Version 1.11.0 is the **Phase 4b process-isolation** release (Phase 1 shipped
+> as 1.7.0, Phase 2 as 1.8.0, Phase 3 as 1.9.0, Phase 4a as 1.10.0). See
 > [`docs/ASSESSMENT.md`](docs/ASSESSMENT.md) for the full architecture review
 > and roadmap, and
 > [`docs/PHASE1_IMPLEMENTATION.md`](docs/PHASE1_IMPLEMENTATION.md),
 > [`docs/PHASE2_IMPLEMENTATION.md`](docs/PHASE2_IMPLEMENTATION.md),
 > [`docs/PHASE3_IMPLEMENTATION.md`](docs/PHASE3_IMPLEMENTATION.md), and
-> [`docs/PHASE4_IMPLEMENTATION.md`](docs/PHASE4_IMPLEMENTATION.md) for exactly
-> what was added, tested and deferred in each phase.
+> [`docs/PHASE4_IMPLEMENTATION.md`](docs/PHASE4_IMPLEMENTATION.md) and
+> [`docs/PHASE4B_IMPLEMENTATION.md`](docs/PHASE4B_IMPLEMENTATION.md) for
+> exactly what was added, tested and deferred in each phase.
 
 ## Features
 
@@ -40,6 +41,14 @@ PyQt6/QtWebEngine.
   searchable/filterable notification centre, in-page find, clipboard-only
   message templates, local account reminders, and exact-host external-link
   handling.
+- **Opt-in per-account process isolation** — one worker process per account
+  with its own Chromium flags/profile and a real per-account proxy, capability
+  negotiation over bounded JSON IPC, and separate worker windows. The default
+  embedded views remain unchanged and use only the global proxy.
+- **Official-API Matrix prototype** — token verification and joined-room-ID
+  listing via two official Client-Server endpoints, exact disclosure, Secret
+  Service token storage and an honest capability matrix; no message content is
+  read or sent. This is not a full Matrix client.
 - **Consent-gated AI text tools** — offline deterministic text cleanup by
   default; optional OpenAI-compatible rewrite/translation only on text you
   paste, with an exact request-body preview, per-request consent, a separate
@@ -82,7 +91,7 @@ python3 -m venv .venv
 
 ```bash
 ./scripts/build-deb.sh
-sudo dpkg -i ./pkg/whatsduo_1.10.0_all.deb && sudo apt -f install -y
+sudo dpkg -i ./pkg/whatsduo_1.11.0_all.deb && sudo apt -f install -y
 ```
 
 Flatpak, Snap, RPM, Arch and AppImage recipes live in `packaging/` as
@@ -106,12 +115,13 @@ when the Qt runtime is unavailable. Manual desktop checklist:
 | Document | Contents |
 | --- | --- |
 | `docs/ASSESSMENT.md` | Existing feature inventory, gap analysis, architecture review, priority matrix, roadmap, config changes, security assessment, performance plan, testing strategy |
-| `docs/ARCHITECTURE.md` | Architecture decision records (ADR-1 … ADR-18), remaining Phase 4/5 design sketches |
+| `docs/ARCHITECTURE.md` | Architecture decision records (ADR-1 … ADR-20), remaining Phase 5 design sketches |
 | `docs/RESTRICTIONS.md` | Exactly what WhatsApp Web / QtWebEngine do and do not expose |
 | `docs/PHASE1_IMPLEMENTATION.md` | Phase 1 files, implementation details, dependencies, tests, limitations and docs per feature |
 | `docs/PHASE2_IMPLEMENTATION.md` | Phase 2 files, implementation details, dependencies, tests, limitations and docs per feature |
 | `docs/PHASE3_IMPLEMENTATION.md` | Phase 3 files, implementation details, dependencies, tests, limitations and docs per feature |
 | `docs/PHASE4_IMPLEMENTATION.md` | Phase 4a consent-gated AI files, implementation details, dependencies, tests, limitations and docs per feature |
+| `docs/PHASE4B_IMPLEMENTATION.md` | Phase 4b process isolation, per-account proxies and official-API Matrix prototype: files, details, dependencies, tests, limitations and docs per feature |
 | `docs/USER_GUIDE.md` | Installation, configuration, shortcuts, D-Bus commands, troubleshooting |
 | `docs/TESTING.md` | Automated + manual test strategy |
 | `CHANGELOG.md` | Version history |

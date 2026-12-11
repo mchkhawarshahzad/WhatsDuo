@@ -35,10 +35,12 @@ from .dialogs import (
     AccountDialog, DownloadsDialog, NotificationCenterDialog, PreferencesDialog, show_about,
 )
 from .ai_dialog import AIDialog
+from .matrix_dialog import MatrixDialog
 from .find_bar import FindBar
 from .lock_overlay import LockOverlay
 from .reminders_dialog import RemindersDialog
 from .security_dialog import SecurityDialog
+from ..desktop.isolated_workspace import IsolatedWorkspaceWindow
 from .templates_dialog import TemplatesDialog
 
 log = logging.getLogger(__name__)
@@ -100,6 +102,7 @@ class MainWindow(QMainWindow):
         self._stack_widgets: dict[str, QWidget] = {}
         self.account_buttons: list[QPushButton] = []
         self.detached: dict[str, DetachedWindow] = {}
+        self._isolated_workspace: Any | None = None
         self._locked = False
         self._last_activity = time.monotonic()
 
@@ -194,6 +197,8 @@ class MainWindow(QMainWindow):
             ("Preferences", self.open_preferences),
             ("Security & backup", self.open_security_center),
             ("AI text tools", self.open_ai_tools),
+            ("Isolated processes", self.open_isolated_workspace),
+            ("Matrix API prototype", self.open_matrix_prototype),
             ("Detach to window", self.detach_active),
             ("Mini chat window", self.detach_mini),
             ("Lock now", self.lock),
@@ -390,6 +395,7 @@ class MainWindow(QMainWindow):
         dialog = AccountDialog(
             sound_tester=self.notifications.test_sound if self.notifications else None,
             parent=self,
+            isolation_enabled=self.config.settings.process_isolation_enabled,
         )
         if dialog.exec() != AccountDialog.DialogCode.Accepted:
             return
@@ -412,6 +418,7 @@ class MainWindow(QMainWindow):
             account,
             sound_tester=self.notifications.test_sound if self.notifications else None,
             parent=self,
+            isolation_enabled=self.config.settings.process_isolation_enabled,
         )
         if dialog.exec() == AccountDialog.DialogCode.Accepted:
             self.registry.update(account.id, **dialog.values())
@@ -487,6 +494,12 @@ class MainWindow(QMainWindow):
             )
         if dialog.change_report.get("ai_changed"):
             self.ai_assistant = build_ai_assistant(self.config.settings, self.secret_store)
+        if dialog.change_report.get("isolation_changed"):
+            self.status_label.setText(
+                "Isolated workspace enabled — open it from the sidebar"
+                if self.config.settings.process_isolation_enabled
+                else "Isolated workspace disabled"
+            )
         self._rebuild_accounts()
         self._apply_privacy_state()
         self.status_label.setText("Preferences saved")
@@ -547,6 +560,41 @@ class MainWindow(QMainWindow):
         AIDialog(
             self.config.settings,
             self.ai_assistant,
+            on_change=self.store.save,
+            parent=self,
+        ).exec()
+
+    # -- Phase 4b: isolated worker processes and official-API prototype ----
+    def open_isolated_workspace(self) -> None:
+        if not self.config.settings.process_isolation_enabled:
+            QMessageBox.information(
+                self, "Isolated processes",
+                "Enable the opt-in workspace in Preferences → Network first. "
+                "The default embedded views cannot honour per-account proxies "
+                "because QtWebEngine proxy flags are process-wide.",
+            )
+            return
+        window = self._isolated_workspace
+        if window is not None:
+            window.showNormal()
+            window.raise_()
+            window.activateWindow()
+            return
+        window = IsolatedWorkspaceWindow(
+            self.config, self.store, self.config.settings, self
+        )
+        self._isolated_workspace = window
+        window.destroyed.connect(self._on_workspace_destroyed)
+        window.show()
+
+    @pyqtSlot()
+    def _on_workspace_destroyed(self) -> None:
+        self._isolated_workspace = None
+
+    def open_matrix_prototype(self) -> None:
+        MatrixDialog(
+            self.config.settings,
+            secret_store=self.secret_store,
             on_change=self.store.save,
             parent=self,
         ).exec()
@@ -615,6 +663,9 @@ class MainWindow(QMainWindow):
         QApplication.processEvents()
 
     def secure_clear_session_data(self) -> dict[str, Any]:
+        if self._isolated_workspace is not None:
+            self._isolated_workspace.close()
+            self._isolated_workspace = None
         if hasattr(self.sessions, "secure_clear_all_data"):
             report: dict[str, Any] = self.sessions.secure_clear_all_data()
         else:  # pragma: no cover - defensive fallback for injected test doubles
@@ -640,6 +691,10 @@ class MainWindow(QMainWindow):
             self.status_label.setText(f"Reminder: {getattr(reminder, 'title', '')}")
 
     def clear_session_data(self) -> None:
+        if self._isolated_workspace is not None and hasattr(
+            self._isolated_workspace, "clear_all_data"
+        ):
+            self._isolated_workspace.clear_all_data()
         if hasattr(self.sessions, "clear_all_data"):
             self.sessions.clear_all_data()
         self.store.save()
@@ -774,6 +829,9 @@ class MainWindow(QMainWindow):
 
     @pyqtSlot()
     def quit_app(self) -> None:
+        if self._isolated_workspace is not None:
+            self._isolated_workspace.close()
+            self._isolated_workspace = None
         if self.reminder_scheduler is not None and hasattr(self.reminder_scheduler, "stop"):
             self.reminder_scheduler.stop()
         if hasattr(self.sessions, "release_all"):
@@ -843,5 +901,8 @@ class MainWindow(QMainWindow):
             return True
         if sequence == shortcuts.get("ai_tools"):
             self.open_ai_tools()
+            return True
+        if sequence == shortcuts.get("process_workspace"):
+            self.open_isolated_workspace()
             return True
         return super().eventFilter(obj, event)

@@ -35,6 +35,11 @@
     <content_attribute id="social-chat">intense</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.11.0" date="2026-12-11">
+      <description>
+        <p>Phase 4b: opt-in one-process-per-account workspace with true per-account proxies, capability negotiation over bounded IPC, and a Matrix official-API prototype that verifies a token and lists joined room IDs. No message content is read or sent; no new runtime dependencies.</p>
+      </description>
+    </release>
     <release version="1.10.0" date="2026-12-11">
       <description>
         <p>Phase 4a advanced features: consent-gated AI text tools with a separate capability matrix, exact per-request disclosure, Secret Service API keys, an offline default provider, optional OpenAI-compatible rewrite/translation, new sidebar/shortcut/D-Bus action, and expanded user/testing docs. No new runtime dependencies; no WhatsApp message content is read.</p>

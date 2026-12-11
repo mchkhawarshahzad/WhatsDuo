@@ -271,9 +271,11 @@ Service adapter was already delivered in Phase 1 and is not duplicated. See
 `docs/PHASE3_IMPLEMENTATION.md`. Phase 4a (v1.10.0) implements consent-gated
 AI text tools with a separate capability matrix, exact per-request disclosure
 and Secret Service–stored API keys; see `docs/PHASE4_IMPLEMENTATION.md`.
-Phase 4b (per-account process isolation and a second official-API provider)
-and Phase 5 (signed plugin ecosystem, validated packages, signed updates)
-remain future work.
+Phase 4b (v1.11.0) implements an opt-in one-process-per-account workspace
+with real per-account proxies, capability negotiation and a Matrix
+official-API prototype (token verification and joined-room-ID listing only);
+see `docs/PHASE4B_IMPLEMENTATION.md`. Phase 5 (signed plugin ecosystem,
+validated packages, signed updates) remains future work.
 
 ---
 
@@ -331,6 +333,16 @@ or to an encrypted backup; external provider keys go only to the freedesktop
 Secret Service. The default shortcut map gains `ai_tools`. No database or new
 runtime dependency is introduced.
 
+**Phase 4b update:** config still stays at schema `v2`. Additive bounded,
+non-secret settings are `process_isolation_enabled` (default `False`) and
+`matrix_homeserver` (default empty). The previously reserved `Account.proxy`
+becomes editable only in the opt-in isolated workspace; it contains type,
+host and port only. The default shortcut map gains `process_workspace`.
+Worker profiles live in `<data>/isolated/<safe-account-id>/` and are wiped
+alongside default profiles. No Matrix token, proxy password, cookie or chat
+content is written to JSON or an encrypted backup; no new dependency is
+introduced.
+
 **Phase 2 update:** `schema_version` becomes `2` and two optional bounded arrays
 are added: `templates` (`id`, `title`, `body`, `created_ts`) and `reminders`
 (`id`, `account_id`, `title`, `due_ts`, `note`, `repeat_minutes`, `done`,
@@ -338,7 +350,7 @@ are added: `templates` (`id`, `title`, `body`, `created_ts`) and `reminders`
 with empty arrays. Both arrays are validated and trimmed in place by
 `ConfigStore.save()`. No database or new dependency is introduced.
 
-**Filesystem layout:** `$XDG_DATA_HOME/WhatsDuo/` (`0700`) → `config.json` (`0600`), `<account-id>/` (`0700`, Chromium profile — deliberately the same layout as v1.6.2 so existing QR logins survive), `<account-id>/cache/` (`0700`), `backups/` (future). `$XDG_CONFIG_HOME/autostart/org.whatsduo.WhatsDuo.desktop` for autostart. Migration: legacy `accounts.json` (bare list of `{id,name}`) → the current schema (v2) with defaults, preserving profile directory names so existing logins survive.
+**Filesystem layout:** `$XDG_DATA_HOME/WhatsDuo/` (`0700`) → `config.json` (`0600`), `<account-id>/` (`0700`, Chromium profile — deliberately the same layout as v1.6.2 so existing QR logins survive), `<account-id>/cache/` (`0700`), `isolated/<account-id>/` (`0700`, opt-in worker profile with separate QR login), `backups/` (future). `$XDG_CONFIG_HOME/autostart/org.whatsduo.WhatsDuo.desktop` for autostart. Migration: legacy `accounts.json` (bare list of `{id,name}`) → the current schema (v2) with defaults, preserving profile directory names so existing logins survive.
 
 ---
 
@@ -355,6 +367,8 @@ with empty arrays. Both arrays are validated and trimmed in place by
 | Notification action abuse | **Low** | Only actions exposed are `Open chat` (mapped to the official `QWebEngineNotification.click()`) and `Open notification centre` | None |
 | AI text / future plugin exfiltration | **High (future)** | Phase 4a AI: per-request consent bound to exact text/provider disclosure, separate capability matrix, exact request-body preview, Secret Service keys, no chat/profile/cookie access. Plugin isolation remains Phase 5 | External AI provider retention is outside app control; plugin controls are not yet implemented |
 | Telemetry | **Low** | `telemetry_enabled: false`, no automatic network calls except WhatsApp Web + user-initiated link; optional external AI requires per-request consent | User may consent to external AI |
+| Per-account proxy / worker IPC | **Medium** | Worker flags are built from validated non-secret host/port values; separate profile dirs; bounded typed JSON IPC; versioned capability handshake; workers stopped before wipe/quit | Worker windows are separate; a parent crash can leave a worker until its stdin closes; live QtWebEngine proxy routing needs desktop validation |
+| Official-API bearer token | **Medium** | Bare HTTPS origin, Secret Service storage, Authorization header only, 10s timeout, 1 MiB cap, sanitised errors, no message endpoints | Homeserver API retention is outside app control; prototype is not a full Matrix client |
 
 **Phase 3 update:** encrypted backups use AES-256-GCM with a PBKDF2-derived key
 and an explicit passphrase that is never stored; the backup header is bound to
@@ -371,8 +385,9 @@ the exact pasted text, operation, endpoint, model and provider disclosure. No
 message content is read from WhatsApp Web; the offline provider makes no
 network request; API keys are never persisted in the config or a backup; and a
 SOCKS5 proxy disables the external provider rather than silently bypassing it.
-Telemetry remains hard-disabled. Per-account process isolation and plugin
-isolation are still future work.
+Telemetry remains hard-disabled. Phase 4b adds opt-in per-account worker
+processes with bounded IPC and an official-API Matrix prototype; neither reads
+WhatsApp chat content. Plugin isolation remains Phase 5.
 
 **Non-goals:** no bypass of WhatsApp authentication, no decryption of E2EE content, no DOM scraping, no unofficial API clients, no storage of WhatsApp credentials by the application.
 

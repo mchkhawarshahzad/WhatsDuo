@@ -113,6 +113,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             "find_in_page": window.open_find,
             "open_security": window.open_security_center,
             "open_ai_tools": window.open_ai_tools,
+            "open_isolated_workspace": window.open_isolated_workspace,
+            "open_matrix_prototype": window.open_matrix_prototype,
             "quit": window.quit_app,
         }
     )

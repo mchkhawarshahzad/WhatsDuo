@@ -1,4 +1,6 @@
-from whatsduo.core.capabilities import WHATSAPP_WEB, all_providers, get_provider
+from whatsduo.core.capabilities import (
+    MATRIX, WHATSAPP_WEB, all_providers, get_provider, web_providers,
+)
 from whatsduo.core.permissions import decide, feature_name, label_for, remember
 
 
@@ -49,3 +51,18 @@ def test_feature_name_normalises_qt_enums():
     assert feature_name(FakeEnum()) == "MediaAudioVideoCapture"
     assert feature_name("ClipboardReadWrite") == "ClipboardReadWrite"
     assert "camera" in label_for(FakeEnum()).lower()
+
+
+def test_official_api_matrix_prototype_has_honest_capabilities():
+    assert MATRIX.id == "matrix"
+    assert MATRIX.url == ""
+    assert MATRIX.allowed_hosts == ()
+    assert MATRIX.capabilities.official_api is True
+    assert MATRIX.capabilities.room_list is True
+    assert MATRIX.capabilities.web_wrapper is False
+    assert MATRIX.capabilities.message_content_access is False
+    assert MATRIX.capabilities.per_account_proxy is False
+    assert "does not read or send message" in " ".join(MATRIX.restrictions).lower()
+    assert WHATSAPP_WEB.capabilities.web_wrapper is True
+    assert web_providers() == (WHATSAPP_WEB,)
+    assert MATRIX in all_providers()

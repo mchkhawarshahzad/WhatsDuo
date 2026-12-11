@@ -22,7 +22,7 @@ from whatsduo.core.config import ConfigStore
 from whatsduo.core.notification_history import NotificationHistory, build_draft
 from whatsduo.core.models import Account, AppSettings
 from whatsduo.core.security import hash_pin
-from whatsduo.ui.dialogs import NotificationCenterDialog, PreferencesDialog
+from whatsduo.ui.dialogs import AccountDialog, NotificationCenterDialog, PreferencesDialog
 from whatsduo.ui.main_window import MainWindow
 from whatsduo.ui.security_dialog import PassphraseDialog, SecurityDialog
 
@@ -586,3 +586,94 @@ def test_security_dialog_file_flows(window, tmp_path, monkeypatch):
     assert calls[-1][0] == "wipe"
     assert "Wiped" in dialog.security_status.text()
     dialog.close()
+
+
+# -- Phase 4b --------------------------------------------------------------
+def test_phase4b_sidebar_actions_are_exposed(window):
+    win, store, config, *_rest = window
+    labels = [button.text() for button in win.findChildren(QPushButton)]
+    assert "Isolated processes" in labels
+    assert "Matrix API prototype" in labels
+    assert config.settings.shortcuts["process_workspace"] == "Ctrl+Shift+P"
+
+
+def test_isolated_workspace_requires_opt_in_and_can_be_reopened(window, monkeypatch):
+    win, store, config, *_rest = window
+    notices = []
+    monkeypatch.setattr(
+        "whatsduo.ui.main_window.QMessageBox.information",
+        lambda *args, **kwargs: notices.append(args),
+    )
+    win.open_isolated_workspace()
+    assert len(notices) == 1
+    assert win._isolated_workspace is None
+
+    config.settings.process_isolation_enabled = True
+    win.open_isolated_workspace()
+    workspace = win._isolated_workspace
+    assert workspace is not None
+    assert workspace.plans()
+    win.open_isolated_workspace()
+    assert win._isolated_workspace is workspace
+    workspace.close()
+    win._isolated_workspace = None
+
+
+def test_matrix_prototype_dialog_is_wired_to_secret_store_and_config(window, monkeypatch):
+    win, store, config, *_rest = window
+    import whatsduo.ui.main_window as main_window_module
+
+    calls = {}
+
+    class FakeMatrixDialog:
+        def __init__(self, settings, secret_store=None, on_change=None, parent=None):
+            calls.update(
+                settings=settings, secret_store=secret_store,
+                on_change=on_change, parent=parent,
+            )
+
+        def exec(self):
+            return 0
+
+    monkeypatch.setattr(main_window_module, "MatrixDialog", FakeMatrixDialog)
+    win.open_matrix_prototype()
+    assert calls["settings"] is config.settings
+    assert calls["secret_store"] is win.secret_store
+    assert calls["on_change"] == store.save
+    assert calls["parent"] is win
+
+
+def test_preferences_can_enable_isolated_workspace_and_create_profiles(window, tmp_path):
+    win, store, config, *_rest = window
+    dialog = PreferencesDialog(config, store, None, on_clear_data=lambda: None, parent=win)
+    assert dialog.isolation_enabled.isChecked() is False
+    dialog.isolation_enabled.setChecked(True)
+    dialog._save()
+    assert config.settings.process_isolation_enabled is True
+    assert store.load().settings.process_isolation_enabled is True
+    assert store.isolated_session_dir(config.accounts[0].id).is_dir()
+    assert dialog.change_report["isolation_changed"] is True
+
+
+def test_account_dialog_proxy_is_exposed_only_when_isolation_is_enabled(window):
+    win, store, config, registry, *_rest = window
+    account = config.accounts[0]
+
+    disabled = AccountDialog(account, isolation_enabled=False, parent=win)
+    assert "proxy" not in disabled.values()
+    disabled.close()
+
+    enabled = AccountDialog(account, isolation_enabled=True, parent=win)
+    enabled.proxy_type.setCurrentText("http")
+    enabled.proxy_host.setText("proxy.example.org")
+    enabled.proxy_port.setValue(8080)
+    values = enabled.values()
+    assert values["proxy"].chromium_flag() == "--proxy-server=http://proxy.example.org:8080"
+    name = values.pop("name")
+    registry.update(account.id, **values)
+    restored = store.load().accounts[0]
+    assert restored.proxy.type == "http"
+    assert restored.proxy.host == "proxy.example.org"
+    assert "password" not in restored.to_dict()["proxy"]
+    assert name == account.name
+    enabled.close()

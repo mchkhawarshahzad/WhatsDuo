@@ -23,7 +23,7 @@ from .. import APP_NAME, __version__
 from ..core.config import ConfigStore
 from ..core.models import (
     DEFAULT_AI_ENDPOINT, DEFAULT_AI_MODEL, DEFAULT_AI_PROVIDER, AppConfig,
-    default_shortcuts,
+    ProxyConfig, default_shortcuts,
 )
 from ..core.permissions import FEATURE_LABELS
 from ..core.security import SecretStore, hash_pin
@@ -41,10 +41,12 @@ class AccountDialog(QDialog):
         account: Any | None = None,
         sound_tester: Callable[[str], bool] | None = None,
         parent: QWidget | None = None,
+        isolation_enabled: bool = False,
     ) -> None:
         super().__init__(parent)
         self.account = account
         self.sound_tester = sound_tester
+        self.isolation_enabled = bool(isolation_enabled)
         self.setWindowTitle("Account settings" if account else "Add account")
         self.setMinimumWidth(420)
         self.accent = getattr(account, "accent", "#00a884")
@@ -82,6 +84,34 @@ class AccountDialog(QDialog):
         self.accent_button.clicked.connect(self._choose_accent)
         self._update_accent_button()
         form.addRow("Account colour", self.accent_button)
+
+        proxy = getattr(account, "proxy", None)
+        if self.isolation_enabled:
+            self.proxy_type = QComboBox()
+            self.proxy_type.addItems(("none", "http", "socks5"))
+            self.proxy_type.setCurrentText(getattr(proxy, "type", "none"))
+            self.proxy_host = QLineEdit(getattr(proxy, "host", "") or "")
+            self.proxy_host.setPlaceholderText("proxy.example.org or [2001:db8::1]")
+            self.proxy_port = QSpinBox()
+            self.proxy_port.setRange(0, 65535)
+            self.proxy_port.setValue(int(getattr(proxy, "port", 0) or 0))
+            form.addRow("Isolated proxy type", self.proxy_type)
+            form.addRow("Isolated proxy host", self.proxy_host)
+            form.addRow("Isolated proxy port", self.proxy_port)
+            note = QLabel(
+                "This proxy applies only to this account's worker process in "
+                "the isolated workspace. It is ignored by the default embedded "
+                "view. Authenticated proxies are not supported; no proxy "
+                "password is stored. Worker sessions need separate QR pairing."
+            )
+            note.setWordWrap(True)
+            note.setObjectName("Hint")
+            form.addRow("", note)
+        else:
+            form.addRow(
+                "Per-account proxy",
+                QLabel("Off — enable the isolated workspace in Preferences → Network."),
+            )
 
         self.permission_combos: dict[str, QComboBox] = {}
         policy = getattr(account, "permission_policy", {}) or {}
@@ -136,7 +166,7 @@ class AccountDialog(QDialog):
         self.accept()
 
     def values(self) -> dict[str, Any]:
-        return {
+        result = {
             "name": self.name.text().strip(),
             "load_on_startup": self.load_on_startup.isChecked(),
             "notifications_enabled": self.notifications.isChecked(),
@@ -145,6 +175,13 @@ class AccountDialog(QDialog):
             "accent": self.accent,
             "permission_policy": {key: combo.currentText() for key, combo in self.permission_combos.items()},
         }
+        if self.isolation_enabled:
+            result["proxy"] = ProxyConfig.from_dict({
+                "type": self.proxy_type.currentText(),
+                "host": self.proxy_host.text().strip(),
+                "port": self.proxy_port.value(),
+            })
+        return result
 
 
 class PreferencesDialog(QDialog):
@@ -389,15 +426,33 @@ class PreferencesDialog(QDialog):
         form.addRow("Proxy type", self.proxy_type)
         form.addRow("Proxy host", self.proxy_host)
         form.addRow("Proxy port", self.proxy_port)
+        self.isolation_enabled = QCheckBox(
+            "Enable opt-in per-account process isolation workspace"
+        )
+        self.isolation_enabled.setChecked(self.settings.process_isolation_enabled)
+        form.addRow("", self.isolation_enabled)
         warning = QLabel(
-            "QtWebEngine proxy settings are PROCESS-WIDE: they apply to every "
-            "account and take effect after an application restart. Per-account "
-            "proxies require one process per account (planned Phase 4b) and are "
-            "therefore not offered here. Proxy passwords are not stored; use "
-            "the Secret Service instead."
+            "The global proxy above is PROCESS-WIDE: it applies to the default "
+            "embedded accounts and takes effect after a restart. When the "
+            "isolated workspace is enabled, use Account settings to configure "
+            "an unauthenticated proxy for each account. Each isolated account "
+            "runs in its own process with its own Chromium flags and a separate "
+            "profile; the global proxy is ignored by those workers. Isolated "
+            "views open as separate windows, require their own QR pairing, and "
+            "do not share the embedded sessions. Proxy passwords are not "
+            "supported because they would have to appear on a command line."
         )
         warning.setWordWrap(True)
+        warning.setObjectName("Hint")
         form.addRow("", warning)
+        matrix_note = QLabel(
+            "The Matrix official-API prototype is independent of these proxy "
+            "settings. Open “Matrix API prototype” from the sidebar to manage "
+            "its homeserver and access token in Secret Service."
+        )
+        matrix_note.setWordWrap(True)
+        matrix_note.setObjectName("Hint")
+        form.addRow("", matrix_note)
         return widget
 
     def _about_tab(self) -> QWidget:
@@ -432,6 +487,7 @@ class PreferencesDialog(QDialog):
         s = self.settings
         old_theme, old_proxy, old_shortcuts = s.theme, s.global_proxy.to_dict(), dict(s.shortcuts)
         old_ai = (s.ai_provider, s.ai_endpoint, s.ai_model, s.ai_target_language)
+        old_isolation = s.process_isolation_enabled
         pin1, pin2 = self.pin1.text(), self.pin2.text()
         if pin1 or pin2:
             if pin1 != pin2:
@@ -486,6 +542,7 @@ class PreferencesDialog(QDialog):
         s.ai_target_language = (
             self.ai_target_language.text().replace("\x00", "").strip()[:64]
         )
+        s.process_isolation_enabled = self.isolation_enabled.isChecked()
         if self.autostart:
             self.autostart.set_enabled(s.launch_at_startup)
         self.store.save(self.config)
@@ -496,6 +553,7 @@ class PreferencesDialog(QDialog):
             "ai_changed": (
                 s.ai_provider, s.ai_endpoint, s.ai_model, s.ai_target_language
             ) != old_ai,
+            "isolation_changed": s.process_isolation_enabled != old_isolation,
             "restart_required": s.global_proxy.to_dict() != old_proxy,
         }
         self.accept()

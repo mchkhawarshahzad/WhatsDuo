@@ -27,12 +27,13 @@ technically restricted features.
 | WhatsApp conversation reminders | Requires chat metadata and a provider-side reminder API. | Local **account-level** reminders only: title, note, due time and repeat interval stored in `config.json`; a due reminder focuses an account. They are clearly labelled as app-level, never attached to a conversation |
 | Message-content summarisation, suggested replies, grammar correction, rewriting, incoming/outgoing translation, voice transcription | All require message content, which this app deliberately does not read. | Implemented in Phase 4a: optional rewrite/translation on text the user explicitly pastes into a separate AI dialog, with an exact request-body preview, per-request consent and provider disclosure. No automatic conversation AI exists |
 | Actual WhatsApp connection/auth state (connected, QR pending, logged out, banned) | Internal application state, not exposed. | Page load state only, clearly labelled |
-| Per-account proxy settings | QtWebEngine has no per-profile proxy API; Chromium proxy flags are process-wide. | Global proxy at startup (restart required); per-account proxies deferred to Phase 4b process isolation |
+| Per-account proxy settings in the default embedded window | QtWebEngine has no per-profile proxy API; Chromium proxy flags are process-wide. | Global proxy at startup (restart required). Phase 4b adds an **opt-in isolated workspace** where each account is a separate process with its own proxy flag and profile; no fake per-account control exists in the embedded window |
 | Encrypted Chromium session storage | QtWebEngine writes cookies/IndexedDB itself; the app cannot transparently encrypt it. | `0700` dirs, UI lock, explicit cache/session clearing, best-effort secure wipe after teardown, documented fscrypt/LUKS recommendation |
 | WhatsApp chat backup / restore | Requires message content and a provider-supported export API. | Encrypted WhatsDuo configuration backups only. They explicitly exclude WhatsApp conversations, Chromium session cookies, profile directories and downloaded files |
 | Guaranteed physical erasure of session data | SSD wear levelling, journaling, copy-on-write filesystems and snapshots can retain overwritten blocks. | Best-effort overwrite + unlink after QtWebEngine teardown, with an honest report; full-disk encryption is the real mitigation |
 | KDE Connect integration | KDE Connect mirrors notifications on its own; there is no public "reply to WhatsApp" API. | Not applicable; no fake control |
 | True global keyboard shortcuts on Wayland | Wayland forbids X11-style global key grabs. | D-Bus service (`org.whatsduo.WhatsDuo`) that the user binds to a DE shortcut |
+| Full Matrix client, E2EE, sync, sending or message rendering | The Phase 4b prototype uses only two official Client-Server endpoints and deliberately declares no message-content access. | Token verification and bounded joined-room IDs only, after explicit user action and exact disclosure; the token is stored only in Secret Service |
 
 ## Policy
 
@@ -49,6 +50,16 @@ technically restricted features.
   WhatsApp Web itself and links the user explicitly opens. Telemetry is
   hard-disabled and cannot be enabled through configuration. Optional external
   AI requests occur only after per-request consent and exact disclosure.
+* Phase 4b per-account proxies are real only for opt-in worker processes with
+  separate profiles and separate QR pairing. Worker views open as independent
+  windows; no child-process window is falsely presented as an embedded tab.
+  Authenticated proxies remain unsupported because passwords would be visible
+  in Chromium arguments/environment.
+* The Matrix official-API prototype verifies a bearer token with
+  `/_matrix/client/v3/account/whoami` and lists joined room IDs with
+  `/_matrix/client/v3/joined_rooms`. It never calls `/sync` or `/messages`,
+  never reads or sends message content, and is not a full Matrix client. No
+  token is written to `config.json`, a backup, a log or a URL.
 * Phase 4a implements the AI rule: every AI request is opt-in per request,
   displays exactly which text and fixed instruction will be transmitted, and
   binds consent to that exact text, operation, endpoint, model and provider

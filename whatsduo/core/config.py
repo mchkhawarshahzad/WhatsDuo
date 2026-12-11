@@ -193,8 +193,21 @@ class ConfigStore:
 
         return self.root / safe_account_id(account_id)
 
+    def isolated_session_dir(self, account_id: str) -> Path:
+        """Profile directory used only by a Phase 4b worker process.
+
+        Worker profiles are kept under ``<data>/isolated`` so a QtWebEngine
+        profile is never open in both the main application and a worker at the
+        same time. They require their own QR pairing.
+        """
+        from .accounts import safe_account_id  # local import avoids a cycle
+
+        return self.root / "isolated" / safe_account_id(account_id)
+
     def _ensure_session_dirs(self) -> None:
         if not self.config:
             return
         for account in self.config.accounts:
             _secure_dir(self.session_dir(account.id))
+            if self.config.settings.process_isolation_enabled:
+                _secure_dir(self.isolated_session_dir(account.id))

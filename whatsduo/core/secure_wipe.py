@@ -98,11 +98,11 @@ def secure_delete_tree(
     passes: int = 1,
     max_file_bytes: int = DEFAULT_MAX_FILE_BYTES,
 ) -> WipeReport:
-    """Recursively overwrite and delete a direct child directory of ``root``.
+    """Recursively overwrite and delete a directory inside ``root``.
 
-    Symlinks are never followed. The target must be a direct child of ``root``;
-    this prevents a crafted account id or config value from wiping arbitrary
-    directories.
+    Symlinks are never followed. The target must be a descendant of ``root``
+    (Phase 4b worker profiles are one level deeper); this prevents a crafted
+    account id or config value from wiping arbitrary directories.
     """
     target = Path(path)
     root_path = Path(root)
@@ -110,8 +110,8 @@ def secure_delete_tree(
         raise ValueError("Refusing to wipe a symbolic link")
     resolved_target = target.resolve()
     resolved_root = root_path.resolve()
-    if resolved_target == resolved_root or resolved_target.parent != resolved_root:
-        raise ValueError("Refusing to wipe a path outside the session directory")
+    if resolved_target == resolved_root or not _inside(resolved_target, resolved_root):
+        raise ValueError("Refusing to wipe a path outside the data root")
     report = WipeReport()
     if not target.exists():
         return report

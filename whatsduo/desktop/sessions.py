@@ -201,16 +201,20 @@ class SessionManager(QObject):
         }
         errors: list[str] = []
         for account in self.registry.list():
-            path = self.store.session_dir(account.id)
-            try:
-                report = secure_delete_tree(path, root=self.store.root)
-            except (OSError, ValueError) as exc:
-                errors.append(f"{account.id}: {exc}")
-                continue
+            paths = (
+                self.store.session_dir(account.id),
+                self.store.isolated_session_dir(account.id),
+            )
             summary["accounts"] = int(summary["accounts"]) + 1
-            for key in ("files", "overwritten", "skipped_large", "directories", "bytes_overwritten"):
-                summary[key] = int(summary[key]) + getattr(report, key)
-            errors.extend(f"{account.id}: {msg}" for msg in report.errors)
+            for path in paths:
+                try:
+                    report = secure_delete_tree(path, root=self.store.root)
+                except (OSError, ValueError) as exc:
+                    errors.append(f"{account.id}: {exc}")
+                    continue
+                for key in ("files", "overwritten", "skipped_large", "directories", "bytes_overwritten"):
+                    summary[key] = int(summary[key]) + getattr(report, key)
+                errors.extend(f"{account.id}: {msg}" for msg in report.errors)
         summary["errors"] = errors[:20]
         # Recreate 0700 session directories for the next lazy profile load.
         self.store.save()
