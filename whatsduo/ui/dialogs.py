@@ -21,9 +21,13 @@ from PyQt6.QtWidgets import (
 
 from .. import APP_NAME, __version__
 from ..core.config import ConfigStore
-from ..core.models import AppConfig, default_shortcuts
+from ..core.models import (
+    DEFAULT_AI_ENDPOINT, DEFAULT_AI_MODEL, DEFAULT_AI_PROVIDER, AppConfig,
+    default_shortcuts,
+)
 from ..core.permissions import FEATURE_LABELS
 from ..core.security import SecretStore, hash_pin
+from ..providers.ai import AI_PROVIDER_IDS, AI_PROVIDER_LABELS
 from ..desktop.autostart import AutostartManager
 
 DAY_LABELS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -168,6 +172,7 @@ class PreferencesDialog(QDialog):
         tabs.addTab(self._notifications_tab(), "Notifications")
         tabs.addTab(self._downloads_tab(), "Downloads")
         tabs.addTab(self._security_tab(), "Security")
+        tabs.addTab(self._ai_tab(), "AI")
         tabs.addTab(self._shortcuts_tab(), "Shortcuts")
         tabs.addTab(self._network_tab(), "Network")
         tabs.addTab(self._about_tab(), "About")
@@ -320,6 +325,37 @@ class PreferencesDialog(QDialog):
         form.addRow("", warning)
         return widget
 
+    def _ai_tab(self) -> QWidget:
+        widget = QWidget()
+        form = QFormLayout(widget)
+        self.ai_provider = QComboBox()
+        for provider_id in AI_PROVIDER_IDS:
+            self.ai_provider.addItem(AI_PROVIDER_LABELS[provider_id], provider_id)
+        index = self.ai_provider.findData(self.settings.ai_provider)
+        self.ai_provider.setCurrentIndex(index if index >= 0 else 0)
+        form.addRow("Default provider", self.ai_provider)
+        self.ai_endpoint = QLineEdit(self.settings.ai_endpoint)
+        self.ai_endpoint.setPlaceholderText(DEFAULT_AI_ENDPOINT)
+        form.addRow("External endpoint", self.ai_endpoint)
+        self.ai_model = QLineEdit(self.settings.ai_model)
+        self.ai_model.setPlaceholderText(DEFAULT_AI_MODEL)
+        form.addRow("Model", self.ai_model)
+        self.ai_target_language = QLineEdit(self.settings.ai_target_language)
+        self.ai_target_language.setPlaceholderText("e.g. French (optional default)")
+        form.addRow("Default target language", self.ai_target_language)
+        note = QLabel(
+            "AI text tools work only on text you explicitly paste; they never "
+            "read WhatsApp conversations. The external provider is optional and "
+            "is never used automatically. Its requests show the exact body and "
+            "require per-request consent. API keys are managed in AI text tools "
+            "and stored only in Secret Service — never in this config file. "
+            "External requests honour a configured HTTP proxy; a SOCKS5 proxy "
+            "disables the external provider because urllib cannot use it."
+        )
+        note.setWordWrap(True)
+        form.addRow("", note)
+        return widget
+
     def _shortcuts_tab(self) -> QWidget:
         widget = QWidget()
         form = QFormLayout(widget)
@@ -356,7 +392,7 @@ class PreferencesDialog(QDialog):
         warning = QLabel(
             "QtWebEngine proxy settings are PROCESS-WIDE: they apply to every "
             "account and take effect after an application restart. Per-account "
-            "proxies require one process per account (planned Phase 4) and are "
+            "proxies require one process per account (planned Phase 4b) and are "
             "therefore not offered here. Proxy passwords are not stored; use "
             "the Secret Service instead."
         )
@@ -370,6 +406,7 @@ class PreferencesDialog(QDialog):
         layout.addWidget(QLabel(f"<h2>{APP_NAME} {__version__}</h2>"))
         layout.addWidget(QLabel("Lightweight, privacy-focused multi-account messaging workspace."))
         layout.addWidget(QLabel("Telemetry: disabled by default; no analytics are collected."))
+        layout.addWidget(QLabel("Optional external AI: per-request consent only; no chat content is read."))
         layout.addWidget(QLabel("License: MIT"))
         layout.addStretch()
         return widget
@@ -394,6 +431,7 @@ class PreferencesDialog(QDialog):
     def _save(self) -> None:
         s = self.settings
         old_theme, old_proxy, old_shortcuts = s.theme, s.global_proxy.to_dict(), dict(s.shortcuts)
+        old_ai = (s.ai_provider, s.ai_endpoint, s.ai_model, s.ai_target_language)
         pin1, pin2 = self.pin1.text(), self.pin2.text()
         if pin1 or pin2:
             if pin1 != pin2:
@@ -438,6 +476,16 @@ class PreferencesDialog(QDialog):
             "port": self.proxy_port.value(),
         })
 
+        s.ai_provider = self.ai_provider.currentData() or DEFAULT_AI_PROVIDER
+        s.ai_endpoint = (
+            self.ai_endpoint.text().replace("\x00", "").strip()[:2048] or DEFAULT_AI_ENDPOINT
+        )
+        s.ai_model = (
+            self.ai_model.text().replace("\x00", "").strip()[:100] or DEFAULT_AI_MODEL
+        )
+        s.ai_target_language = (
+            self.ai_target_language.text().replace("\x00", "").strip()[:64]
+        )
         if self.autostart:
             self.autostart.set_enabled(s.launch_at_startup)
         self.store.save(self.config)
@@ -445,6 +493,9 @@ class PreferencesDialog(QDialog):
             "theme_changed": s.theme != old_theme,
             "proxy_changed": s.global_proxy.to_dict() != old_proxy,
             "shortcuts_changed": s.shortcuts != old_shortcuts,
+            "ai_changed": (
+                s.ai_provider, s.ai_endpoint, s.ai_model, s.ai_target_language
+            ) != old_ai,
             "restart_required": s.global_proxy.to_dict() != old_proxy,
         }
         self.accept()

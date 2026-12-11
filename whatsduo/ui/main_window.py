@@ -24,8 +24,9 @@ from ..core.accounts import AccountRegistry
 from ..core.config import ConfigStore
 from ..core.models import AppConfig
 from ..core.reminders import ReminderStore
-from ..core.security import verify_pin
+from ..core.security import SecretStore, verify_pin
 from ..core.templates import TemplateStore
+from ..providers.ai import build_ai_assistant
 from ..desktop.autostart import AutostartManager
 from ..desktop.icons import app_icon
 from ..desktop.theme import ThemeManager
@@ -33,6 +34,7 @@ from .detached_window import DetachedWindow
 from .dialogs import (
     AccountDialog, DownloadsDialog, NotificationCenterDialog, PreferencesDialog, show_about,
 )
+from .ai_dialog import AIDialog
 from .find_bar import FindBar
 from .lock_overlay import LockOverlay
 from .reminders_dialog import RemindersDialog
@@ -66,6 +68,8 @@ class MainWindow(QMainWindow):
         reminders: ReminderStore | None = None,
         reminder_scheduler: Any = None,
         parent: QWidget | None = None,
+        ai_assistant: Any | None = None,
+        secret_store: Any | None = None,
     ) -> None:
         super().__init__(parent)
         self.config = config
@@ -82,6 +86,11 @@ class MainWindow(QMainWindow):
         config.templates = self.templates.records
         config.reminders = self.reminders.records
         self.reminder_scheduler = reminder_scheduler
+        self.secret_store = secret_store if secret_store is not None else SecretStore()
+        self.ai_assistant = (
+            ai_assistant if ai_assistant is not None
+            else build_ai_assistant(self.config.settings, self.secret_store)
+        )
 
         self.setWindowTitle(f"{APP_NAME} {__version__}")
         self.setWindowIcon(app_icon())
@@ -184,6 +193,7 @@ class MainWindow(QMainWindow):
             ("Focus mode", self.toggle_focus),
             ("Preferences", self.open_preferences),
             ("Security & backup", self.open_security_center),
+            ("AI text tools", self.open_ai_tools),
             ("Detach to window", self.detach_active),
             ("Mini chat window", self.detach_mini),
             ("Lock now", self.lock),
@@ -475,6 +485,8 @@ class MainWindow(QMainWindow):
                 "Proxy changes apply to the whole application process and take "
                 "effect the next time WhatsDuo starts.",
             )
+        if dialog.change_report.get("ai_changed"):
+            self.ai_assistant = build_ai_assistant(self.config.settings, self.secret_store)
         self._rebuild_accounts()
         self._apply_privacy_state()
         self.status_label.setText("Preferences saved")
@@ -530,6 +542,15 @@ class MainWindow(QMainWindow):
     def open_reminders(self) -> None:
         RemindersDialog(self.reminders, self.config.accounts, self.store.save, self).exec()
 
+    # -- Phase 4a: consent-gated AI text tools ------------------------------
+    def open_ai_tools(self) -> None:
+        AIDialog(
+            self.config.settings,
+            self.ai_assistant,
+            on_change=self.store.save,
+            parent=self,
+        ).exec()
+
     # -- Phase 3: encrypted backups, secure wipe, permission audit --------
     def open_security_center(self) -> None:
         SecurityDialog(
@@ -567,6 +588,7 @@ class MainWindow(QMainWindow):
             self.notifications.history.set_limit(self.config.settings.notification_history_limit)
         if self.theme is not None and hasattr(self.theme, "apply"):
             self.theme.apply()
+        self.ai_assistant = build_ai_assistant(self.config.settings, self.secret_store)
         self._reset_session_widgets()
         self._rebuild_accounts()
         self._apply_privacy_state()
@@ -818,5 +840,8 @@ class MainWindow(QMainWindow):
             return True
         if sequence == shortcuts.get("security_center"):
             self.open_security_center()
+            return True
+        if sequence == shortcuts.get("ai_tools"):
+            self.open_ai_tools()
             return True
         return super().eventFilter(obj, event)

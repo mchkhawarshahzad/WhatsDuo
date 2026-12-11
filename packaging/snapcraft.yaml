@@ -1,12 +1,13 @@
 # Snap recipe — STARTING POINT, not yet CI-tested.
 name: whatsduo
 base: core22
-version: '1.9.0'
+version: '1.10.0'
 summary: Lightweight multi-account WhatsApp Web workspace
 description: |
   WhatsDuo runs several isolated WhatsApp Web accounts in one Qt window with
   native notifications, a system tray, per-account notification settings and
-  an application PIN lock. No telemetry; no unofficial API access.
+  an application PIN lock. No telemetry; no unofficial API access. Optional
+  external AI requests are consent-gated and never read chats.
 grade: stable
 confinement: strict
 license: MIT

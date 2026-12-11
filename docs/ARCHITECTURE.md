@@ -251,18 +251,51 @@ links. It also reports Secret Service availability and the PBKDF2 PIN policy.
 `OpenSecurity()` is exposed over D-Bus and bound to `Ctrl+Shift+B`.
 
 **Consequences:** no fake toggle is added for telemetry; the audit covers
-QtWebEngine feature permissions only, not WhatsApp chat permissions. Phase 4/5
-plugin or AI permissions will need their own scoped audit when implemented.
+QtWebEngine feature permissions only, not WhatsApp chat permissions. Phase 4a
+implements a separate per-request AI consent flow; plugin permissions remain a
+Phase 5 concern.
 
-## Phase 4/5 design sketches (not implemented)
+## ADR-18 — Consent-gated AI text tools and separate capability matrix
 
-* **Multi-messenger / per-account proxy:** one child process per account, each
-  with its own Chromium flags; IPC over a local socket/D-Bus; capability
-  negotiation at startup.
-* **AI:** provider abstraction with explicit consent per request, showing the
-  exact text that will leave the machine. Only user-pasted or user-selected
-  text may be sent — never scraped conversations. API keys in Secret Service.
-* **Plugins:** registration + lifecycle hooks + scoped permissions
+**Context:** Phase 4 requires optional AI rewrite/translation without ever
+reading WhatsApp message content. The messenger capability matrix correctly
+declares `message_content_access = False`, so AI must not be modelled as a
+WhatsApp Web capability. External AI also introduces a third-party disclosure,
+credential storage and proxy-routing risk that did not exist before.
+
+**Decision:** `core/ai.py` defines a pure-Python `AIProviderSpec`,
+`AIProviderCapabilities`, `AIRequest`, `AIConsent` and `AIAssistant` facade.
+Consent is a SHA-256 fingerprint over the exact pasted text, operation, target
+language, provider id, endpoint, model, policy version and disclosure text; it
+is valid for one request only. `providers/ai.py` supplies an offline
+deterministic cleanup provider (rewrite only, default) and an optional
+OpenAI-compatible provider (rewrite + translate) implemented with standard
+`urllib`/`json`. The UI shows the exact request body and disclosure before
+enabling Run, and clears prompts/results on close. API keys go only through the
+existing Secret Service adapter; no key, prompt or result is persisted in the
+versioned JSON config. External requests use a configured HTTP proxy; SOCKS5
+disables the external provider instead of silently bypassing it.
+
+**Consequences:** no DOM injection, `runJavaScript`, `QWebEngineScript`,
+unofficial API, chat-content access, compose injection or AI history is added.
+The messenger matrix remains honest (`message_content_access = False`). The
+offline provider is explicitly not generative AI; external provider retention
+and output quality are outside WhatsDuo's control. Per-account process
+isolation, a second messenger provider and signed plugins remain future work.
+Config stays schema v2 with additive non-secret AI settings, and no new runtime
+dependency is introduced.
+
+## Remaining Phase 4/5 design sketches (not implemented)
+
+* **Multi-messenger / per-account proxy (Phase 4b):** one child process per
+  account, each with its own Chromium flags; IPC over a local socket/D-Bus;
+  capability negotiation at startup. This is still required for true
+  per-account proxies and a second provider prototype using an official API.
+* **Plugins (Phase 5):** registration + lifecycle hooks + scoped permissions
   (`notifications.read`, `ui.panel`, …), version compatibility checks, signed
   packages, and a hard rule that plugins never receive `QWebEngineProfile`,
   cookies or session directory paths.
+
+The AI design sketch is now implemented by ADR-18; it is intentionally kept
+separate from the messenger capability matrix so the UI never implies that
+WhatsApp Web exposes message content.

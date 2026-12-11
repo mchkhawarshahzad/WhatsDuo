@@ -13,6 +13,8 @@ from typing import Sequence
 
 from . import APP_ID, APP_NAME, __version__
 from .core.config import ConfigStore
+from .core.security import SecretStore
+from .providers.ai import build_ai_assistant
 
 log = logging.getLogger(__name__)
 
@@ -90,9 +92,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         notifications.set_tray(tray.icon)
 
     reminder_scheduler = ReminderScheduler(store, reminders)
+    secret_store = SecretStore()
+    ai_assistant = build_ai_assistant(config.settings, secret_store)
     window = MainWindow(
         config, store, registry, sessions, notifications, theme, autostart, tray,
         downloads, templates, reminders, reminder_scheduler,
+        ai_assistant=ai_assistant, secret_store=secret_store,
     )
 
     dbus = AppDBusService(
@@ -107,6 +112,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "open_reminders": window.open_reminders,
             "find_in_page": window.open_find,
             "open_security": window.open_security_center,
+            "open_ai_tools": window.open_ai_tools,
             "quit": window.quit_app,
         }
     )

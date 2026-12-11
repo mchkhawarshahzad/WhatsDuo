@@ -239,6 +239,8 @@ manual checklist in `docs/TESTING.md` items 19–23 covers the new features.
 * Per-account proxies still require one OS process per account (Phase 4).
 * Phase 3 (encrypted backup/restore, deeper Secret Service use, permission
   audit) is implemented in v1.9.0; see `docs/PHASE3_IMPLEMENTATION.md`.
-  Phase 4 (consent-gated AI and process isolation) and Phase 5 (signed
-  plugin ecosystem, validated non-DEB packages, signed updates) are untouched.
+  Phase 4a (consent-gated AI text tools) is implemented in v1.10.0; see
+  `docs/PHASE4_IMPLEMENTATION.md`. Phase 4b (per-account process isolation)
+  and Phase 5 (signed plugin ecosystem, validated non-DEB packages, signed
+  updates) remain future work.
 * The legacy `windows/whatsduo_win.py` fork is still unchanged.

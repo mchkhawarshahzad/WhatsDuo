@@ -1,4 +1,4 @@
-# WhatsDuo user guide (v1.9.0)
+# WhatsDuo user guide (v1.10.0)
 
 ## Install
 
@@ -25,7 +25,7 @@ by `requirements.txt` and the DEB dependencies.
 
 ```bash
 ./scripts/build-deb.sh
-sudo dpkg -i ./pkg/whatsduo_1.9.0_all.deb
+sudo dpkg -i ./pkg/whatsduo_1.10.0_all.deb
 sudo apt -f install -y          # resolve PyQt6 dependencies if needed
 whatsduo                        # or launch "WhatsDuo" from the app menu
 sudo dpkg -r whatsduo           # removal
@@ -47,10 +47,12 @@ build script. See `docs/PHASE1_IMPLEMENTATION.md` for their status.
 
 Configuration lives at `$XDG_DATA_HOME/WhatsDuo/config.json` (default
 `~/.local/share/WhatsDuo/`), mode `0600`; session directories are `0700`.
-Schema v2 adds optional `templates` and `reminders` arrays to the v1 document.
-Migration is additive: existing accounts, profile directories, QR logins,
-settings, notification history and PIN verifiers are preserved. Template and
-reminder text stays local in this file; nothing is sent to an external service.
+Schema v2 adds optional `templates` and `reminders` arrays and non-secret AI
+preferences to the v1 document. Migration is additive: existing accounts,
+profile directories, QR logins, settings, notification history and PIN
+verifiers are preserved. Template and reminder text stays local in this file;
+no AI prompt, result or API key is written here. AI provider keys live only in
+the freedesktop Secret Service.
 
 ## Sidebar
 
@@ -70,6 +72,7 @@ reachable.
 | Focus mode | Suppress all app notifications (manual or scheduled quiet hours), including reminder notifications |
 | Preferences | All settings (see below) |
 | Security & backup | Encrypted configuration backups, restore, best-effort secure wipe, telemetry policy and permission audit |
+| AI text tools | Consent-gated rewrite/translation on text you paste; exact request preview, Secret Service API-key management and clipboard-only results |
 | Detach to window / Mini chat window | Move the active account into a real second window (mini = small + always-on-top); closing it returns the session |
 | Lock now | Hide all conversation content behind a PIN |
 | Free RAM | Suspend inactive accounts and clear HTTP caches |
@@ -139,18 +142,54 @@ WhatsApp unread-message list. Filter by text, account or unread state; double-
 click an entry to jump to its account, or use **Copy selected text** to copy the
 title and body. The history limit is configurable in Preferences.
 
+## AI text tools (optional)
+
+Open **AI text tools** from the sidebar, press `Ctrl+Shift+A`, or call the
+`OpenAITools` D-Bus method. The tools operate **only on text you paste into
+their own dialog**: they never read a `QWebEngineView`, scrape WhatsApp Web,
+access cookies, inject a result into the compose box, or send account/profile
+metadata.
+
+* **Local text tools (offline)** is the default. It performs deterministic
+  whitespace cleanup in-process, uses no API key, makes no network request and
+  is explicitly **not** generative AI.
+* **OpenAI-compatible endpoint (external)** is optional. Configure a non-secret
+  endpoint and model in **Preferences → AI**. It supports rewrite and
+  translation, is never used automatically, and is disabled when the freedesktop
+  Secret Service is unavailable or a SOCKS5 proxy is configured.
+* Before **every** request the dialog shows the provider disclosure and the
+  **exact request body** to be sent (or the exact text processed locally). The
+  consent checkbox applies only to that exact text, operation, target language,
+  provider, endpoint, model and disclosure; changing any of them clears it.
+  There is no blanket "always allow" setting.
+* **Manage API key…** stores the external key in GNOME Keyring / KDE Wallet
+  through Secret Service. There is no plaintext fallback, and the key is never
+  written to `config.json`, a backup, a log or the request-body preview.
+  **Forget API key** removes it.
+* Results appear in a read-only box. **Copy result** puts the text on the
+  clipboard for you to paste manually; there is no compose-box injection and no
+  AI prompt/result history. Do not paste secrets into an external provider.
+
+External AI is a separate, explicitly consented third-party request; telemetry
+remains hard-disabled. A configured HTTP proxy is honoured for external
+requests; a SOCKS5 proxy disables the external provider because Python's
+`urllib` cannot use it. Loopback endpoints bypass the configured proxy.
+
 ## Privacy & security
 
 * **Preferences → Security:** set/change a PIN (stored only as a PBKDF2
   verifier), enable the lock, set an inactivity timeout, enable privacy mode,
   clear caches and session cookies.
-* **Secret Service:** status shown; used for future app secrets. There is no
-  plaintext secret fallback.
+* **Preferences → AI:** choose the default provider, external endpoint, model
+  and default target language. API keys are **not** stored here.
+* **Secret Service:** status shown; used for AI provider API keys and future
+  app secrets. There is no plaintext secret fallback.
 * **Permission prompts:** camera, microphone, location, clipboard and screen
   capture now require an explicit Allow/Deny, optionally remembered per
   account.
-* **Telemetry:** disabled, not configurable, no network calls beyond WhatsApp
-  Web and user-opened links.
+* **Telemetry:** disabled, not configurable, no automatic network calls beyond
+  WhatsApp Web and user-opened links. Optional external AI requests require
+  per-request consent and exact disclosure.
 * **Important limitation:** Chromium session cookies are **not encrypted** on
   disk. Use filesystem encryption (LUKS/fscrypt) for full protection; the PIN
   is a UI lock. See `docs/ARCHITECTURE.md` ADR-10.
@@ -195,10 +234,11 @@ can change a decision, revoke selected rows or revoke all; `ask` is the secure
 default. These are browser feature permissions, not WhatsApp chat permissions.
 
 The same tab states the fixed telemetry policy: **disabled by default, not
-configurable**, with no analytics and no third-party requests beyond WhatsApp
-Web and links you explicitly open. It also shows whether the freedesktop
-Secret Service is available and reminds you that the PIN is stored only as a
-PBKDF2 verifier.
+configurable**, with no analytics and no automatic third-party requests beyond
+WhatsApp Web and links you explicitly open. Optional external AI requests
+occur only after per-request consent and show the exact request body first.
+It also shows whether the freedesktop Secret Service is available (used for AI
+API keys) and reminds you that the PIN is stored only as a PBKDF2 verifier.
 
 ## Keyboard shortcuts
 
@@ -217,6 +257,7 @@ Default in-app shortcuts (editable in Preferences → Shortcuts):
 | Templates | `Ctrl+Shift+T` |
 | Reminders | `Ctrl+Shift+R` |
 | Security & backup | `Ctrl+Shift+B` |
+| AI text tools | `Ctrl+Shift+A` |
 
 All of these can be changed in Preferences → Shortcuts. Ctrl/Cmd shortcuts are
 deliberately ignored while the chat page has keyboard focus so WhatsApp Web
@@ -245,7 +286,8 @@ gdbus call --session --dest org.whatsduo.WhatsDuo \
 ```
 
 Other methods: `Hide`, `SwitchTo <account-id>`, `OpenNotifications`,
-`OpenTemplates`, `OpenReminders`, `FindInPage`, `OpenSecurity`, `Quit`. For example:
+`OpenTemplates`, `OpenReminders`, `FindInPage`, `OpenSecurity`, `OpenAITools`,
+`Quit`. For example:
 
 ```bash
 gdbus call --session --dest org.whatsduo.WhatsDuo \
@@ -272,6 +314,9 @@ Preferences → Network offers a **process-wide** HTTP or SOCKS5 proxy. It is
 applied as a Chromium flag before Qt starts, so a restart is required.
 Per-account proxies are not possible with QtWebEngine in a single process and
 are therefore not offered. Proxy passwords are never stored in `config.json`.
+External AI requests honour a configured HTTP proxy through Python's
+`urllib`; a configured SOCKS5 proxy disables the external AI provider because
+`urllib` cannot use it. Loopback AI endpoints bypass the configured proxy.
 
 ## Downloads and caches
 

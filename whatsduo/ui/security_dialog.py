@@ -263,8 +263,10 @@ class SecurityDialog(QDialog):
         layout = QVBoxLayout(widget)
         telemetry = QLabel(
             "Telemetry policy: disabled by default and not configurable. "
-            "WhatsDuo collects no analytics and makes no third-party requests "
-            "other than WhatsApp Web and links you explicitly open."
+            "WhatsDuo collects no analytics and makes no automatic third-party "
+            "requests other than WhatsApp Web and links you explicitly open. "
+            "Optional external AI requests occur only after per-request consent "
+            "and show the exact request body first."
         )
         telemetry.setWordWrap(True)
         layout.addWidget(telemetry)

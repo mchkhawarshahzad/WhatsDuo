@@ -268,7 +268,12 @@ and matching D-Bus actions; see `docs/PHASE2_IMPLEMENTATION.md`. Phase 3
 (v1.9.0) adds encrypted configuration backups, best-effort secure cache/
 session wipe, a permission audit and an explicit telemetry policy; the Secret
 Service adapter was already delivered in Phase 1 and is not duplicated. See
-`docs/PHASE3_IMPLEMENTATION.md`. Phases 4–5 remain future work.
+`docs/PHASE3_IMPLEMENTATION.md`. Phase 4a (v1.10.0) implements consent-gated
+AI text tools with a separate capability matrix, exact per-request disclosure
+and Secret Service–stored API keys; see `docs/PHASE4_IMPLEMENTATION.md`.
+Phase 4b (per-account process isolation and a second official-API provider)
+and Phase 5 (signed plugin ecosystem, validated packages, signed updates)
+remain future work.
 
 ---
 
@@ -318,6 +323,14 @@ Service adapter was already delivered in Phase 1 and is not duplicated. See
 }
 ```
 
+**Phase 4a update:** config stays at schema `v2`. Four bounded, non-secret AI
+preferences are added to `settings`: `ai_provider`, `ai_endpoint`, `ai_model`
+and `ai_target_language`. They are additive and default to the offline local
+provider. No API key, prompt, result or AI history is written to `config.json`
+or to an encrypted backup; external provider keys go only to the freedesktop
+Secret Service. The default shortcut map gains `ai_tools`. No database or new
+runtime dependency is introduced.
+
 **Phase 2 update:** `schema_version` becomes `2` and two optional bounded arrays
 are added: `templates` (`id`, `title`, `body`, `created_ts`) and `reminders`
 (`id`, `account_id`, `title`, `due_ts`, `note`, `repeat_minutes`, `done`,
@@ -340,8 +353,8 @@ with empty arrays. Both arrays are validated and trimmed in place by
 | No app lock / shoulder surfing | **Medium** | PIN verifier (PBKDF2-HMAC-SHA256, 600k), inactivity timer, privacy overlay | PIN is a local UI lock, not disk encryption |
 | External-link spoofing | **Medium** | Exact-host allowlist (`web.whatsapp.com` and required WhatsApp domains) | WhatsApp-controlled redirects |
 | Notification action abuse | **Low** | Only actions exposed are `Open chat` (mapped to the official `QWebEngineNotification.click()`) and `Open notification centre` | None |
-| Future plugins/AI exfiltration | **High (future)** | Capability matrix + explicit consent + no session/credential access in the plugin API | Design-stage control only; enforced in Phase 5 |
-| Telemetry | **Low** | `telemetry_enabled: false`, no network calls except WhatsApp Web + user-initiated link | None |
+| AI text / future plugin exfiltration | **High (future)** | Phase 4a AI: per-request consent bound to exact text/provider disclosure, separate capability matrix, exact request-body preview, Secret Service keys, no chat/profile/cookie access. Plugin isolation remains Phase 5 | External AI provider retention is outside app control; plugin controls are not yet implemented |
+| Telemetry | **Low** | `telemetry_enabled: false`, no automatic network calls except WhatsApp Web + user-initiated link; optional external AI requires per-request consent | User may consent to external AI |
 
 **Phase 3 update:** encrypted backups use AES-256-GCM with a PBKDF2-derived key
 and an explicit passphrase that is never stored; the backup header is bound to
@@ -351,6 +364,15 @@ best effort on SSD/CoW/snapshot filesystems. A permission audit exposes and can
 revoke remembered web-feature decisions. Telemetry remains hard-disabled. These
 controls do **not** encrypt live Chromium profile data or create a WhatsApp chat
 backup.
+
+**Phase 4a update:** optional external AI is the first deliberate third-party
+request path, and only after an explicit per-request consent that is bound to
+the exact pasted text, operation, endpoint, model and provider disclosure. No
+message content is read from WhatsApp Web; the offline provider makes no
+network request; API keys are never persisted in the config or a backup; and a
+SOCKS5 proxy disables the external provider rather than silently bypassing it.
+Telemetry remains hard-disabled. Per-account process isolation and plugin
+isolation are still future work.
 
 **Non-goals:** no bypass of WhatsApp authentication, no decryption of E2EE content, no DOM scraping, no unofficial API clients, no storage of WhatsApp credentials by the application.
 

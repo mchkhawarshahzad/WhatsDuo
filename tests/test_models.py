@@ -107,9 +107,37 @@ def test_phase2_collections_and_shortcuts():
     assert len(cfg.reminders) == 1 and cfg.reminders[0].note == "n"
     assert cfg.to_dict()["templates"][0]["id"] == "t1"
     assert cfg.to_dict()["reminders"][0]["id"] == "r1"
-    for key in ("find_in_page", "templates", "reminders", "security_center"):
+    for key in ("find_in_page", "templates", "reminders", "security_center", "ai_tools"):
         assert key in default_shortcuts()
         assert key in AppSettings.from_dict({}).shortcuts
+
+
+def test_phase4_ai_settings_are_additive_bounded_and_secret_free():
+    raw = {
+        "ai_provider": "openai_compatible",
+        "ai_endpoint": "https://ai.example.com/v1",
+        "ai_model": "model-x",
+        "ai_target_language": "French",
+        "api_key": "must-not-be-persisted",
+    }
+    settings = AppSettings.from_dict(raw)
+    assert settings.ai_provider == "openai_compatible"
+    assert settings.ai_endpoint == "https://ai.example.com/v1"
+    assert settings.ai_model == "model-x"
+    assert settings.ai_target_language == "French"
+    assert "api_key" not in settings.to_dict()
+    assert "must-not-be-persisted" not in str(settings.to_dict())
+    assert AppSettings.from_dict({"ai_provider": "bogus"}).ai_provider == "local_text_tools"
+    assert default_shortcuts()["ai_tools"] == "Ctrl+Shift+A"
+
+    cfg = AppConfig()
+    settings_ref = cfg.settings
+    restored = AppConfig.from_dict({"settings": raw})
+    cfg.replace_from(restored)
+    assert cfg.settings is settings_ref
+    assert cfg.settings.ai_provider == "openai_compatible"
+    assert cfg.settings.ai_endpoint == "https://ai.example.com/v1"
+    assert "api_key" not in cfg.to_dict()["settings"]
 
 
 def test_replace_from_preserves_object_and_list_identity():

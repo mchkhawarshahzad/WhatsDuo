@@ -71,7 +71,8 @@ def test_required_docs_exist_and_are_linked_from_readme():
     for name in (
         "ASSESSMENT.md", "ARCHITECTURE.md", "RESTRICTIONS.md",
         "PHASE1_IMPLEMENTATION.md", "PHASE2_IMPLEMENTATION.md",
-        "PHASE3_IMPLEMENTATION.md", "USER_GUIDE.md", "TESTING.md",
+        "PHASE3_IMPLEMENTATION.md", "PHASE4_IMPLEMENTATION.md",
+        "USER_GUIDE.md", "TESTING.md",
     ):
         assert (ROOT / "docs" / name).is_file()
         assert f"docs/{name}" in readme
