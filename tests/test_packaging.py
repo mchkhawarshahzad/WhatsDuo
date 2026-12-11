@@ -72,7 +72,7 @@ def test_required_docs_exist_and_are_linked_from_readme():
         "ASSESSMENT.md", "ARCHITECTURE.md", "RESTRICTIONS.md",
         "PHASE1_IMPLEMENTATION.md", "PHASE2_IMPLEMENTATION.md",
         "PHASE3_IMPLEMENTATION.md", "PHASE4_IMPLEMENTATION.md",
-        "USER_GUIDE.md", "TESTING.md",
+        "PHASE4B_IMPLEMENTATION.md", "USER_GUIDE.md", "TESTING.md",
     ):
         assert (ROOT / "docs" / name).is_file()
         assert f"docs/{name}" in readme

@@ -12,6 +12,7 @@ import re
 from dataclasses import dataclass, field, fields
 from typing import Any
 
+from .capabilities import get_provider
 from .reminders import Reminder
 from .templates import MessageTemplate
 
@@ -20,6 +21,11 @@ SCHEMA_VERSION = 2
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 VALID_PROXY_TYPES = {"none", "http", "socks5"}
+PROXY_HOST = re.compile(
+    r"^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"
+    r"|^\[[0-9A-Fa-f:.]+\]$"
+)
 VALID_THEMES = {"system", "light", "dark"}
 VALID_PERMISSION_DECISIONS = {"ask", "allow", "deny"}
 DEFAULT_ACCENT = "#00a884"
@@ -30,6 +36,15 @@ DEFAULT_AI_PROVIDER = "local_text_tools"
 DEFAULT_AI_ENDPOINT = "https://api.openai.com/v1/chat/completions"
 DEFAULT_AI_MODEL = "gpt-4o-mini"
 DEFAULT_AI_TARGET_LANGUAGE = ""
+DEFAULT_MATRIX_HOMESERVER = ""
+
+def is_web_provider(provider_id: str) -> bool:
+    """Regular accounts must be renderable in QtWebEngine.
+
+    API-only provider prototypes (Matrix) are managed separately and never
+    become ``ChatSession`` objects.
+    """
+    return bool(get_provider(provider_id).capabilities.web_wrapper)
 
 
 def _bool(value: Any, default: bool) -> bool:
@@ -62,12 +77,14 @@ def _clean_text(value: Any, default: str, maximum: int) -> str:
 
 @dataclass
 class ProxyConfig:
-    """Process-wide proxy.
+    """Non-authenticated proxy settings.
 
-    QtWebEngine has no per-profile proxy API; Chromium proxy flags apply to the
-    whole process. Credentials are intentionally NOT part of this model: proxy
-    passwords must live in the Secret Service (see :mod:`core.security`), never
-    in a JSON file.
+    In the default single-process workspace Chromium proxy flags apply to the
+    whole process. In the Phase 4b isolated workspace, ``Account.proxy`` is
+    applied to that account's own worker process. Credentials are intentionally
+    NOT part of this model: authenticated proxies are unsupported because a
+    password would have to appear in a Chromium command line or environment
+    variable. No plaintext credential is ever written to JSON.
     """
 
     type: str = "none"  # none | http | socks5
@@ -81,6 +98,8 @@ class ProxyConfig:
         if ptype not in VALID_PROXY_TYPES:
             ptype = "none"
         host = _str(data.get("host"), "", 255).strip()
+        if host and not PROXY_HOST.fullmatch(host):
+            host = ""
         try:
             port = int(data.get("port", 0))
         except (TypeError, ValueError):
@@ -98,7 +117,7 @@ class ProxyConfig:
 
     def chromium_flag(self) -> str | None:
         """Return the ``--proxy-server=`` flag, or None when disabled."""
-        if self.type == "none":
+        if self.type == "none" or not PROXY_HOST.fullmatch(self.host):
             return None
         scheme = "socks5" if self.type == "socks5" else "http"
         return f"--proxy-server={scheme}://{self.host}:{self.port}"
@@ -117,8 +136,8 @@ class Account:
     hide_previews: bool = False
     accent: str = DEFAULT_ACCENT
     permission_policy: dict[str, str] = field(default_factory=dict)
-    # Reserved for Phase 4 (per-account process isolation). Intentionally not
-    # exposed in the UI: QtWebEngine cannot honour it in a single process.
+    # Honoured only by the Phase 4b isolated workspace. Ignored by the default
+    # in-process session manager, where QtWebEngine proxy flags are global.
     proxy: ProxyConfig | None = None
 
     @classmethod
@@ -130,6 +149,8 @@ class Account:
         if not SAFE_ID.fullmatch(account_id) or not name:
             return None
         provider = _str(data.get("provider"), "whatsapp_web", 64)
+        if not is_web_provider(provider):
+            provider = "whatsapp_web"
         accent = _str(data.get("accent"), DEFAULT_ACCENT, 7)
         if not HEX_COLOR.fullmatch(accent):
             accent = DEFAULT_ACCENT
@@ -241,6 +262,8 @@ class AppSettings:
     ai_endpoint: str = DEFAULT_AI_ENDPOINT
     ai_model: str = DEFAULT_AI_MODEL
     ai_target_language: str = DEFAULT_AI_TARGET_LANGUAGE
+    process_isolation_enabled: bool = False
+    matrix_homeserver: str = DEFAULT_MATRIX_HOMESERVER
 
     @classmethod
     def from_dict(cls, data: Any) -> "AppSettings":
@@ -285,6 +308,10 @@ class AppSettings:
             ai_target_language=_clean_text(
                 data.get("ai_target_language"), DEFAULT_AI_TARGET_LANGUAGE, 64
             ) if data.get("ai_target_language") else DEFAULT_AI_TARGET_LANGUAGE,
+            process_isolation_enabled=_bool(data.get("process_isolation_enabled"), False),
+            matrix_homeserver=_clean_text(
+                data.get("matrix_homeserver"), DEFAULT_MATRIX_HOMESERVER, 2048
+            ) if data.get("matrix_homeserver") else DEFAULT_MATRIX_HOMESERVER,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -313,6 +340,8 @@ class AppSettings:
             "ai_endpoint": self.ai_endpoint,
             "ai_model": self.ai_model,
             "ai_target_language": self.ai_target_language,
+            "process_isolation_enabled": self.process_isolation_enabled,
+            "matrix_homeserver": self.matrix_homeserver,
         }
 
 
@@ -330,6 +359,7 @@ def default_shortcuts() -> dict[str, str]:
         "reminders": "Ctrl+Shift+R",
         "security_center": "Ctrl+Shift+B",
         "ai_tools": "Ctrl+Shift+A",
+        "process_workspace": "Ctrl+Shift+P",
     }
 
 

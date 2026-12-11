@@ -1,6 +1,6 @@
 # Fedora/RPM spec — STARTING POINT, not yet CI-tested.
 Name:           whatsduo
-Version:        1.10.0
+Version:        1.11.0
 Release:        1%{?dist}
 Summary:        Lightweight multi-account WhatsApp Web workspace
 License:        MIT
@@ -45,6 +45,11 @@ install -Dm644 README.md %{buildroot}%{_docdir}/whatsduo/README.md
 %{_docdir}/whatsduo/README.md
 
 %changelog
+* Fri Dec 11 2026 SamraLabs - 1.11.0-1
+- Phase 4b: opt-in per-account worker processes with true proxy flags,
+  capability negotiation, and a bounded Matrix official-API prototype. No new
+  runtime dependencies; no WhatsApp message content is read.
+
 * Fri Dec 11 2026 SamraLabs - 1.10.0-1
 - Phase 4a advanced features: consent-gated AI text tools, per-request exact
   disclosure, Secret Service API keys, capability matrix, no new dependencies.

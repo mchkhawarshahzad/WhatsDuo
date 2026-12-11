@@ -30,6 +30,7 @@ def test_fresh_config_contains_all_default_shortcuts(tmp_path):
     assert cfg.settings.shortcuts["find_in_page"] == "Alt+F"
     assert cfg.settings.shortcuts["security_center"] == "Ctrl+Shift+B"
     assert cfg.settings.shortcuts["ai_tools"] == "Ctrl+Shift+A"
+    assert cfg.settings.shortcuts["process_workspace"] == "Ctrl+Shift+P"
 
 
 def test_legacy_migration_preserves_ids_and_directories(tmp_path):
@@ -90,3 +91,31 @@ def test_session_dir_rejects_path_traversal(tmp_path):
         store.session_dir("../../etc")
     with pytest.raises(InvalidAccountId):
         store.session_dir("acc/evil")
+
+
+def test_isolated_profile_dirs_are_private_and_nested_under_data_root(tmp_path):
+    store = ConfigStore(tmp_path / "data")
+    cfg = store.load()
+    cfg.settings.process_isolation_enabled = True
+    store.save(cfg)
+    path = store.isolated_session_dir(cfg.accounts[0].id)
+    assert path.parent == store.root / "isolated"
+    assert path.is_dir()
+    if os.name != "nt":
+        assert _mode(path) == 0o700
+
+
+def test_encrypted_config_backup_can_include_new_settings(tmp_path):
+    from whatsduo.core.backup import create_backup, read_backup
+
+    store = ConfigStore(tmp_path / "data")
+    cfg = store.load()
+    cfg.settings.process_isolation_enabled = True
+    cfg.settings.matrix_homeserver = "https://matrix.example.org"
+    path = tmp_path / "settings.whatsduobak"
+    create_backup(cfg, path, "correct horse battery staple")
+    restored, meta = read_backup(path, "correct horse battery staple")
+    assert restored.settings.process_isolation_enabled is True
+    assert restored.settings.matrix_homeserver == "https://matrix.example.org"
+    assert "access_token" not in restored.to_dict()["settings"]
+    assert meta["schema_version"] == 2

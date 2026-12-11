@@ -21,6 +21,9 @@ machines without a usable Qt runtime. CI runs the same command
 | `test_secure_wipe.py` | overwrite, size cap, symlink/path-traversal refusal, nested directories, special files, report counts |
 | `test_ai.py` | AI capability matrices, consent fingerprint binding, local offline rewrite, external payload shape, Secret Service keys, HTTP/SOCKS5 proxy routing, endpoint validation, no plaintext API key in config |
 | `test_ai_dialog.py` | offscreen capability-driven operations, exact payload preview, consent reset on text change, API-key management, external request with fake opener, clipboard-only result, SOCKS5-disabled controls |
+| `test_process_isolation.py` | independent worker proxy flags/profiles, global-proxy exclusion, API-only-provider rejection, handshake tampering, bounded typed IPC, command whitelist, proxy-host injection, worker CLI before Qt import |
+| `test_matrix_provider.py` | bare-HTTPS homeserver validation, exact official endpoints, bearer header, timeout, no `/sync` or `/messages`, response cap, room-ID bounds, malformed JSON and sanitised HTTP errors with a fake opener |
+| `test_phase4b_qt.py` | offscreen `QProcess` environment, disabled/enabled workspace, independent plans, Matrix disclosure, Secret Service fake and bounded result view |
 | `test_phase2_config.py` | additive v1 → v2 migration, preservation of v1 data, template/reminder round-trip |
 | `test_templates.py` | CRUD, search, bounds, validation, serialisation of clipboard-only templates |
 | `test_reminders.py` | due/fired semantics, repeating reminders, bounds, validation, account cleanup, serialisation |
@@ -31,9 +34,9 @@ machines without a usable Qt runtime. CI runs the same command
 | `test_downloads.py` | filename sanitising, deduplication, directory escape |
 | `test_capabilities.py` | exact host allowlist (`evilwhatsapp.com` rejected), capability matrix |
 | `test_packaging.py` | desktop entry, AppStream XML, version single-sourcing, metadata consistency |
-| `test_desktop.py` | XDG autostart file, theme tokens, D-Bus service registration without a bus, sound player behaviour, local reminder notifications, scheduler fire/repeat/persistence, Phase 2/3 D-Bus methods |
+| `test_desktop.py` | XDG autostart file, theme tokens, D-Bus service registration without a bus, sound player behaviour, local reminder notifications, scheduler fire/repeat/persistence, Phase 2/3/4a/4b D-Bus methods |
 | `test_session_adapter.py` | fake QtWebEngine adapter, capability-gated `findText()` flags, clearing highlights, ordered secure wipe and directory recreation |
-| `test_ui_smoke.py` | offscreen `MainWindow` with a fake session provider: construction, switching, add/remove, focus, lock/unlock, privacy mode, preferences save (including AI tab), detached windows, find bar (including `Esc`), template clipboard, reminders, notification filters, security dialog, backup/restore, secure-wipe callbacks, AI-tools sidebar/shortcut and assistant rebuild |
+| `test_ui_smoke.py` | offscreen `MainWindow` with a fake session provider: construction, switching, add/remove, focus, lock/unlock, privacy mode, preferences save (including AI and Network tabs), detached windows, find bar (including `Esc`), template clipboard, reminders, notification filters, security dialog, backup/restore, secure-wipe callbacks, AI-tools sidebar/shortcut and assistant rebuild, Phase 4b sidebar/workspace/Matrix wiring and per-account proxy values |
 
 Also: `python -m compileall -q whatsduo whatsduo.py windows` (syntax check).
 
@@ -141,3 +144,41 @@ Run before tagging a release. Results should be recorded in the release PR.
     Confirm no WhatsApp cookies, account IDs or profile paths are sent, no
     request occurs without consent, telemetry stays disabled, and a configured
     HTTP proxy is used while loopback endpoints bypass it.
+33. **Opt-in isolation:** with the setting off, confirm the workspace explains
+    how to enable it and offers no launchable account rows. Enable it in
+    Preferences → Network, set two different HTTP/SOCKS5 proxies in two Account
+    settings dialogs, and reopen the workspace. Confirm the displayed flags
+    differ, both profile paths are under `isolated/`, and no worker starts
+    until **Launch** is pressed.
+34. **Live worker proxy routing:** on GNOME and KDE, X11 and Wayland, launch
+    two accounts with two reachable test proxies (or two local mock proxies on
+    different ports). Confirm each worker has its own OS process, its own
+    Chromium flags, its own QR pairing and its own window. Verify each account
+    reaches WhatsApp Web through the expected proxy; confirm the global proxy
+    is not inherited by an enabled worker. Check `ps`/environment for the
+    absence of proxy passwords.
+35. **Worker lifecycle and IPC:** verify the workspace shows a capability
+    handshake and page status, tamper with a worker handshake in a development
+    build to confirm fail-closed behaviour, and send
+    show/hide/reload/clear_data/quit. Close the workspace, quit the app, run
+    clear session data and run secure wipe; confirm clear-data reaches running
+    workers, quit/secure-wipe leave no worker, and both default and
+    `isolated/` profile trees are handled. Verify an oversized or malformed
+    IPC line is rejected.
+36. **Matrix disclosure and token:** with GNOME Keyring / KDE Wallet available,
+    open Matrix API prototype and read the exact disclosure. Enter a bare HTTPS
+    homeserver and a test token; verify the token is stored via Secret Service,
+    never appears in `config.json`, a backup, the result view, logs or a URL,
+    and can be removed. Confirm the result contains only user/device/room-ID
+    metadata and the capability matrix.
+37. **Matrix request boundary:** point the prototype at a mock HTTPS server
+    (or inspect a local proxy) and confirm exactly `/account/whoami` and
+    `/joined_rooms` are requested with GET + `Authorization: Bearer`; no
+    `/sync`, `/messages`, media or event endpoint is called. Confirm HTTP,
+    userinfo, path/query homeservers, malformed/oversized responses and 401
+    errors are rejected without echoing the token or response body.
+38. **No Secret Service / no QtWebEngine runtime:** remove `secret-tool` from
+    `PATH` in a test environment and confirm Matrix verification shows an
+    honest warning with no plaintext token file. On a headless machine confirm
+    Qt tests skip or use stubs and the app does not claim live Chromium proxy
+    validation.

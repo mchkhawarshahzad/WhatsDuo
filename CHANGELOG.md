@@ -3,6 +3,68 @@
 All notable changes to this project are documented here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.11.0] — 2026-12-11 — Phase 4b: process isolation and official API
+
+### Added
+
+- **Opt-in per-account process isolation**: one QtWebEngine worker process per
+  account, each with its own Chromium flags, non-authenticated proxy flag and
+  `<data>/isolated/<account-id>` profile. A versioned capability handshake and
+  bounded line-delimited JSON IPC negotiate provider capabilities, allowed
+  hosts, effective proxy and status before a worker is considered ready.
+- **Real per-account proxies**: `Account.proxy` is editable only while the
+  isolated workspace is enabled. Proxy hosts are validated against flag
+  injection/userinfo; passwords remain unsupported. The default embedded
+  window continues to use only the process-wide global proxy, with no fake
+  per-account control.
+- **Isolated workspace UI**: sidebar action, `Ctrl+Shift+P`, D-Bus
+  `OpenIsolatedWorkspace()`, Preferences → Network opt-in, worker status rows,
+  launch/stop controls, graceful shutdown before clear/secure-wipe/quit, and
+  wiping/purging of both default and isolated profile trees.
+- **Official-API Matrix prototype**: a new API-only `ProviderSpec`, token
+  verification via `/_matrix/client/v3/account/whoami` and bounded joined-room
+  ID listing via `/_matrix/client/v3/joined_rooms`. Exact disclosure, bare
+  HTTPS origin validation, 10s timeout, 1 MiB response cap, sanitised errors
+  and Secret Service token storage. No message content, `/sync`, sending, E2EE
+  or chat rendering is implemented.
+- New `docs/PHASE4B_IMPLEMENTATION.md`, ADR-19/20, user-guide sections, manual
+  checklist items 33–38, and automated tests for worker plans/IPC, Matrix
+  requests and headless Phase 4b UI.
+
+### Changed
+
+- Config remains schema v2 with two additive bounded non-secret settings:
+  `process_isolation_enabled` (default `False`) and `matrix_homeserver`
+  (default empty). Fresh configs include the `process_workspace` shortcut.
+- `ProviderCapabilities` now distinguishes web-wrapper, official-API and
+  room-list providers. `Account.from_dict()` falls back to WhatsApp Web for an
+  API-only provider id; `ProviderSpec.to_dict()` includes allowed hosts and
+  the auth note for negotiation.
+- `secure_delete_tree()` accepts a validated descendant of the data root so
+  nested worker profiles can be wiped without permitting traversal. Version
+  metadata, AppStream release notes, RPM changelog, DEB/Snap descriptions and
+  README/user-guide documentation updated to 1.11.0.
+
+### Dependencies
+
+- **None new.** Phase 4b uses existing PyQt6 `QProcess` and Python
+  standard-library modules. `cryptography>=42` remains the only Phase 3
+  runtime dependency.
+
+### Known limitations
+
+- Worker views are separate windows, not embedded tabs, and require their own
+  QR pairing. Only show/hide/reload/quit commands are forwarded; worker
+  notifications, downloads, permission prompts and in-page find are not yet
+  integrated with the main window.
+- Live QtWebEngine worker/proxy routing could not be exercised in the headless
+  sandbox; it requires the manual desktop checklist. A parent crash may leave
+  a worker until its stdin pipe closes.
+- The Matrix prototype is not a full client and does not inherit WhatsDuo's
+  QtWebEngine proxy flags. Secret Service availability still depends on
+  `secret-tool` and a running keyring. Signed plugins, validated non-DEB
+  packages and signed updates remain Phase 5.
+
 ## [1.10.0] — 2026-12-11 — Phase 4a: Consent-gated AI text tools
 
 ### Added

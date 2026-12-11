@@ -1,4 +1,4 @@
-# WhatsDuo user guide (v1.10.0)
+# WhatsDuo user guide (v1.11.0)
 
 ## Install
 
@@ -25,7 +25,7 @@ by `requirements.txt` and the DEB dependencies.
 
 ```bash
 ./scripts/build-deb.sh
-sudo dpkg -i ./pkg/whatsduo_1.10.0_all.deb
+sudo dpkg -i ./pkg/whatsduo_1.11.0_all.deb
 sudo apt -f install -y          # resolve PyQt6 dependencies if needed
 whatsduo                        # or launch "WhatsDuo" from the app menu
 sudo dpkg -r whatsduo           # removal
@@ -63,7 +63,7 @@ reachable.
 | --- | --- |
 | Account buttons | Switch accounts without restarting. `💤` = suspended (unloaded to save RAM). Right-click opens account settings |
 | `+ Add account` | Create an isolated account |
-| Account settings | Rename, per-account notification mute, sound file, preview hiding, colour, load-on-startup, permission policy |
+| Account settings | Rename, per-account notification mute, sound file, preview hiding, colour, load-on-startup, permission policy. When process isolation is enabled, also the account's unauthenticated proxy |
 | Find in page | Search text in the currently rendered page (`Alt+F`); forward/backward, match case, `Esc` to close. Not a global chat search |
 | Notification centre | Bounded local history with text search, account filter, unread-only toggle, copy-selected-text; double-click jumps to the account |
 | Templates | Add/edit/delete/search message templates and copy one to the clipboard |
@@ -73,6 +73,8 @@ reachable.
 | Preferences | All settings (see below) |
 | Security & backup | Encrypted configuration backups, restore, best-effort secure wipe, telemetry policy and permission audit |
 | AI text tools | Consent-gated rewrite/translation on text you paste; exact request preview, Secret Service API-key management and clipboard-only results |
+| Isolated processes | Opt-in one-process-per-account workspace with real per-account proxies, capability negotiation and separate worker windows (`Ctrl+Shift+P`) |
+| Matrix API prototype | Verify a Matrix access token and list joined room IDs through two official endpoints; exact disclosure and Secret Service token storage |
 | Detach to window / Mini chat window | Move the active account into a real second window (mini = small + always-on-top); closing it returns the session |
 | Lock now | Hide all conversation content behind a PIN |
 | Free RAM | Suspend inactive accounts and clear HTTP caches |
@@ -175,6 +177,67 @@ remains hard-disabled. A configured HTTP proxy is honoured for external
 requests; a SOCKS5 proxy disables the external provider because Python's
 `urllib` cannot use it. Loopback endpoints bypass the configured proxy.
 
+## Isolated account processes (optional)
+
+QtWebEngine proxy flags are **process-wide**, so the default embedded account
+views can only use the global proxy. A real per-account proxy requires one
+process per account:
+
+1. Open **Preferences → Network** and enable *per-account process isolation
+   workspace*. The global proxy above still applies to the default embedded
+   views; it is ignored by isolated workers.
+2. Open **Account settings** for each account and set an unauthenticated
+   `none`, `http` or `socks5` proxy host/port. Proxy passwords are not
+   supported and are never stored. Hosts are validated to prevent Chromium
+   flag injection.
+3. Open **Isolated processes** from the sidebar or press `Ctrl+Shift+P`. The
+   workspace shows each account's effective proxy flag. Use **Launch** or
+   **Launch all accounts** to start one worker per account. Each worker gets
+   its own Chromium flags, its own profile under
+   `~/.local/share/WhatsDuo/isolated/<account-id>/`, and its own window.
+4. Scan the QR code separately in each worker window. These profiles do not
+   share the default embedded sessions. Worker status and capability
+   negotiation are shown in the workspace; no chat content, cookies or tokens
+   cross the worker IPC pipe.
+5. Use **Stop all** (or close the workspace) to send `quit` to every worker.
+   **Clear caches and session data** sends a whitelisted `clear_data` command
+   to running workers; a secure wipe or quitting WhatsDuo stops them first.
+
+This is a prototype with separate windows, not transparent embedding. In-page
+find, native notifications, downloads and permission prompts from worker
+windows are not yet forwarded to the main window; existing sidebar controls
+continue to apply to default embedded sessions. Do not open the same
+Chromium profile directory in another application. Authenticated proxies and
+shared QR sessions are deliberately unavailable. See
+`docs/PHASE4B_IMPLEMENTATION.md` and `docs/RESTRICTIONS.md`.
+
+## Matrix official API prototype (optional)
+
+Open **Matrix API prototype** from the sidebar or call
+`OpenMatrixPrototype()` over D-Bus. This is **not a full Matrix client** and
+does not create a WhatsApp-style account. It uses exactly two official Matrix
+Client-Server endpoints:
+
+* `GET /_matrix/client/v3/account/whoami` verifies the bearer token.
+* `GET /_matrix/client/v3/joined_rooms` returns joined room IDs only.
+
+Enter a bare HTTPS homeserver origin (for example
+`https://matrix.example.org`) and an access token, then press **Save token and
+verify connection**. The dialog shows the exact disclosure before you act.
+The token is stored only in GNOME Keyring / KDE Wallet through the freedesktop
+Secret Service, sent only in an `Authorization: Bearer` header, and never
+written to `config.json`, a backup, a URL or a log. The result shows your user
+id, device id, room count, up to 20 room IDs and the provider capability
+matrix; it never shows the token or message content. **Remove stored token**
+clears it from Secret Service.
+
+No `/sync`, events, message bodies, E2EE, sending, media or room rendering is
+implemented. No telemetry is sent. Only the non-secret homeserver URL is saved
+in configuration. This prototype does not use WhatsDuo's global or per-account
+QtWebEngine proxy flags; Python's `urllib` uses the system proxy environment
+and default certificate verification. Homeserver API retention is outside the
+application's control.
+
 ## Privacy & security
 
 * **Preferences → Security:** set/change a PIN (stored only as a PBKDF2
@@ -258,6 +321,7 @@ Default in-app shortcuts (editable in Preferences → Shortcuts):
 | Reminders | `Ctrl+Shift+R` |
 | Security & backup | `Ctrl+Shift+B` |
 | AI text tools | `Ctrl+Shift+A` |
+| Isolated processes | `Ctrl+Shift+P` |
 
 All of these can be changed in Preferences → Shortcuts. Ctrl/Cmd shortcuts are
 deliberately ignored while the chat page has keyboard focus so WhatsApp Web
@@ -287,7 +351,7 @@ gdbus call --session --dest org.whatsduo.WhatsDuo \
 
 Other methods: `Hide`, `SwitchTo <account-id>`, `OpenNotifications`,
 `OpenTemplates`, `OpenReminders`, `FindInPage`, `OpenSecurity`, `OpenAITools`,
-`Quit`. For example:
+`OpenIsolatedWorkspace`, `OpenMatrixPrototype`, `Quit`. For example:
 
 ```bash
 gdbus call --session --dest org.whatsduo.WhatsDuo \
@@ -310,13 +374,18 @@ both X11 and Wayland without a global key grab.
 
 ## Network / proxy
 
-Preferences → Network offers a **process-wide** HTTP or SOCKS5 proxy. It is
-applied as a Chromium flag before Qt starts, so a restart is required.
-Per-account proxies are not possible with QtWebEngine in a single process and
-are therefore not offered. Proxy passwords are never stored in `config.json`.
+Preferences → Network offers a **process-wide** HTTP or SOCKS5 proxy for the
+default embedded views. It is applied as a Chromium flag before Qt starts, so
+a restart is required. Per-account proxies are not possible in that single
+process and are not offered there. Enabling the opt-in isolated workspace
+allows a different unauthenticated proxy per account, applied only to that
+account's worker process; see **Isolated account processes** above. Proxy
+passwords are never stored in `config.json` or passed to Chromium.
 External AI requests honour a configured HTTP proxy through Python's
 `urllib`; a configured SOCKS5 proxy disables the external AI provider because
-`urllib` cannot use it. Loopback AI endpoints bypass the configured proxy.
+`urllib` cannot use it. Loopback AI endpoints bypass the configured proxy. The
+Matrix official-API prototype is independent of these QtWebEngine proxy
+settings.
 
 ## Downloads and caches
 

@@ -281,21 +281,68 @@ unofficial API, chat-content access, compose injection or AI history is added.
 The messenger matrix remains honest (`message_content_access = False`). The
 offline provider is explicitly not generative AI; external provider retention
 and output quality are outside WhatsDuo's control. Per-account process
-isolation, a second messenger provider and signed plugins remain future work.
-Config stays schema v2 with additive non-secret AI settings, and no new runtime
-dependency is introduced.
+isolation and a second official-API provider prototype are implemented as
+ADR-19/20; signed plugins remain Phase 5. Config stays schema v2 with additive
+non-secret AI settings, and no new runtime dependency is introduced.
 
-## Remaining Phase 4/5 design sketches (not implemented)
+## ADR-19 — One QtWebEngine worker process per account for real proxies
 
-* **Multi-messenger / per-account proxy (Phase 4b):** one child process per
-  account, each with its own Chromium flags; IPC over a local socket/D-Bus;
-  capability negotiation at startup. This is still required for true
-  per-account proxies and a second provider prototype using an official API.
-* **Plugins (Phase 5):** registration + lifecycle hooks + scoped permissions
+**Context:** QtWebEngine has no per-`QWebEngineProfile` proxy API. A
+`--proxy-server=` flag applies to the entire process, so a single-process
+window can only offer a process-wide proxy. Exposing a per-account proxy in
+that window would be a fake control. Wayland also makes embedding a foreign
+child-process `QWindow` into the main `QStackedWidget` non-portable.
+
+**Decision:** `core/process_isolation.py` builds a `WorkerPlan` with one
+`QTWEBENGINE_CHROMIUM_FLAGS` value and one `<data>/isolated/<account-id>`
+profile per account. `desktop/isolated_workspace.py` launches each plan through
+`QProcess`; `worker.py` imports QtWebEngine only after those flags are in its
+environment and opens an independent window. Parent/worker IPC is bounded
+line-delimited JSON with a versioned capability handshake. Workers are opt-in,
+use no credentials in command lines; clear-data is forwarded to running
+workers, while secure-wipe and quitting stop them. The default
+`SessionManager` remains unchanged and continues to
+honour only the global proxy. `Account.proxy` is editable only when isolation
+is enabled.
+
+**Consequences:** a per-account proxy is real for worker processes, but worker
+views are separate windows rather than embedded tabs and require their own QR
+pairing. Only show/hide/reload/clear_data/quit are forwarded; worker notifications,
+downloads, permission dialogs and in-page find are not yet integrated with the
+main window. IPC carries no cookies, tokens or message content. Authenticated
+proxies remain unsupported because their passwords would be visible in process
+arguments/environment. See `docs/PHASE4B_IMPLEMENTATION.md`.
+
+## ADR-20 — Second provider prototype via an official API
+
+**Context:** the provider matrix previously contained only a WhatsApp Web
+wrapper. A second provider must not be simulated with another web view or an
+unofficial API, and it must not imply access to WhatsApp chat content.
+
+**Decision:** `core/capabilities.py` registers `MATRIX` as an API-only
+`ProviderSpec` with `web_wrapper = False` and no message-content capability.
+`providers/matrix.py` uses exactly two official Matrix Client-Server endpoints
+(`/account/whoami`, `/joined_rooms`) over HTTPS with a bearer token, a 10s
+timeout, a 1 MiB response cap and sanitised errors. `ui/matrix_dialog.py`
+discloses the exact endpoints and scope, stores the token only in Secret
+Service, and shows a bounded result (user id, device id, room count, up to 20
+room IDs and the capability matrix). The homeserver is the only non-secret
+setting in `config.json`.
+
+**Consequences:** this is a verified API prototype, not a Matrix client: no
+`/sync`, events, message bodies, E2EE, sending, media or room rendering.
+`Account.from_dict()` refuses to turn an API-only provider into a regular
+`ChatSession`. No new runtime dependency or telemetry is introduced; the
+homeserver's retention policy remains outside the application.
+
+## Remaining Phase 5 design sketch (not implemented)
+
+* **Plugins:** registration + lifecycle hooks + scoped permissions
   (`notifications.read`, `ui.panel`, …), version compatibility checks, signed
   packages, and a hard rule that plugins never receive `QWebEngineProfile`,
   cookies or session directory paths.
 
-The AI design sketch is now implemented by ADR-18; it is intentionally kept
-separate from the messenger capability matrix so the UI never implies that
-WhatsApp Web exposes message content.
+ADR-18 keeps AI capabilities separate from the messenger matrix so the UI never
+implies that WhatsApp Web exposes message content. ADR-19/20 implement the
+Phase 4b process-isolation and official-API-prototype sketches; their
+prototype boundaries are documented in `docs/PHASE4B_IMPLEMENTATION.md`.

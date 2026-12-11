@@ -1,6 +1,6 @@
 from whatsduo.core.models import (
     Account, AppConfig, AppSettings, NotificationRecord, ProxyConfig,
-    SCHEMA_VERSION, default_shortcuts,
+    SCHEMA_VERSION, ProxyConfig, default_shortcuts, is_web_provider,
 )
 from whatsduo.core.reminders import Reminder
 from whatsduo.core.templates import MessageTemplate
@@ -166,3 +166,29 @@ def test_replace_from_preserves_object_and_list_identity():
     assert cfg.reminders is reminders_ref and reminders_ref[0].title == "Check"
     assert cfg.pin == {"salt": "00", "hash": "11", "iterations": 1000}
     assert cfg.to_dict()["accounts"][0]["id"] == "acc-new"
+
+
+def test_phase4b_settings_are_bounded_non_secret_and_round_trip():
+    settings = AppSettings(
+        process_isolation_enabled=True,
+        matrix_homeserver="https://matrix.example.org",
+    )
+    data = settings.to_dict()
+    assert data["process_isolation_enabled"] is True
+    assert data["matrix_homeserver"] == "https://matrix.example.org"
+    assert "access_token" not in data
+    assert AppSettings.from_dict(data).to_dict() == data
+    assert default_shortcuts()["process_workspace"] == "Ctrl+Shift+P"
+
+
+def test_account_proxy_round_trip_and_provider_guard():
+    account = Account("acc-a", "Work", proxy=ProxyConfig("socks5", "proxy.local", 1080))
+    restored = Account.from_dict(account.to_dict())
+    assert restored.proxy.type == "socks5"
+    assert restored.proxy.chromium_flag() == "--proxy-server=socks5://proxy.local:1080"
+    assert "password" not in restored.to_dict()["proxy"]
+    assert Account.from_dict({
+        "id": "acc-m", "name": "Matrix", "provider": "matrix"
+    }).provider == "whatsapp_web"
+    assert is_web_provider("whatsapp_web") is True
+    assert is_web_provider("matrix") is False

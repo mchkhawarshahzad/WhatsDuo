@@ -89,3 +89,9 @@ def test_safe_account_id():
     for bad in ("", ".", "..", "../x", "a/b", "a b", "x" * 100):
         with pytest.raises(InvalidAccountId):
             safe_account_id(bad)
+
+
+def test_api_only_provider_cannot_be_added_as_a_web_account(registry):
+    reg, _, _ = registry
+    with pytest.raises(ValueError, match="web-wrapper"):
+        reg.add("Matrix prototype", provider="matrix")

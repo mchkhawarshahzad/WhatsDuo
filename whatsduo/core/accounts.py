@@ -7,6 +7,7 @@ import shutil
 import uuid
 from pathlib import Path
 
+from .capabilities import get_provider
 from .config import ConfigStore
 from .models import SAFE_ID, Account, AppConfig
 from .reminders import ReminderStore
@@ -56,11 +57,16 @@ class AccountRegistry:
     def session_dir(self, account_id: str) -> Path:
         return self.store.session_dir(account_id)
 
+    def isolated_session_dir(self, account_id: str) -> Path:
+        return self.store.isolated_session_dir(account_id)
+
     # -- mutation ----------------------------------------------------------
     def add(self, name: str, provider: str = "whatsapp_web", **overrides: object) -> Account:
         clean = " ".join(name.split())[:64]
         if not clean:
             raise ValueError("Account name must not be empty")
+        if not get_provider(provider).capabilities.web_wrapper:
+            raise ValueError("Only QtWebEngine web-wrapper providers can be accounts")
         existing = {a.name.casefold() for a in self.config.accounts}
         if clean.casefold() in existing:
             raise ValueError(f"An account named {clean!r} already exists")
@@ -101,20 +107,12 @@ class AccountRegistry:
         self.store.save(self.config)
         return account
 
-    def purge_session_dir(self, account_id: str, *, secure: bool = False) -> bool:
-        """Delete the Chromium profile for a removed account.
-
-        Refuses anything that is not a direct, safe-named child of the data
-        directory, and never follows symlinks. With ``secure=True`` regular
-        files are overwritten with random bytes before unlinking (best effort).
-        """
-        path = self.session_dir(account_id)
-        root = self.store.root.resolve()
+    def _purge_one(self, path: Path, parent: Path, *, secure: bool) -> bool:
         try:
             resolved = path.resolve()
         except OSError:
             return False
-        if resolved.parent != root or path.is_symlink():
+        if resolved.parent != parent or path.is_symlink():
             log.error("Refusing to remove suspicious session path: %s", path)
             return False
         if not path.exists():
@@ -127,3 +125,18 @@ class AccountRegistry:
             # Best-effort: Chromium may still hold handles on some filesystems.
             shutil.rmtree(path, ignore_errors=True)
         return not path.exists()
+
+    def purge_session_dir(self, account_id: str, *, secure: bool = False) -> bool:
+        """Delete both in-process and isolated-worker Chromium profiles.
+
+        Refuses anything that is not a direct, safe-named child of its expected
+        parent, and never follows symlinks. With ``secure=True`` regular files
+        are overwritten with random bytes before unlinking (best effort).
+        """
+        root = self.store.root.resolve()
+        isolated_root = (self.store.root / "isolated").resolve()
+        removed = self._purge_one(self.session_dir(account_id), root, secure=secure)
+        removed = self._purge_one(
+            self.isolated_session_dir(account_id), isolated_root, secure=secure
+        ) or removed
+        return removed

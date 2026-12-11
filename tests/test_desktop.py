@@ -143,6 +143,7 @@ def test_dbus_service_exposes_phase2_3_and_4a_methods(qapp):
     for name in (
         "OpenTemplates()", "OpenReminders()", "FindInPage()",
         "OpenSecurity()", "OpenAITools()",
+        "OpenIsolatedWorkspace()", "OpenMatrixPrototype()",
     ):
         assert name in signatures
 
