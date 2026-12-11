@@ -13,7 +13,12 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install dependencies
-        run: pip install PyQt6 PyQt6-WebEngine pyinstaller
+        run: pip install PyQt6 PyQt6-WebEngine pyinstaller pillow
+      - name: Generate valid Windows ICO from SVG
+        working-directory: windows
+        run: |
+          python -c "from PyQt6.QtWidgets import QApplication; from PyQt6.QtGui import QIcon; app = QApplication([]); QIcon('../whatsduo.svg').pixmap(256, 256).save('tmp.png')"
+          python -c "from PIL import Image; Image.open('tmp.png').save('whatsduo.ico', format='ICO', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])"
       - name: Build WhatsDuo.exe
         working-directory: windows
         shell: cmd
