@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -69,6 +70,78 @@ def test_notification_backend_without_session_bus(qapp):
     if not backend.available():
         draft = build_draft(Account("a", "Work"), AppSettings(), "Alice", "Hello")
         assert backend.notify(draft, ["default", "Open chat"]) == 0
+
+
+def test_notification_service_records_local_reminder(qapp, tmp_path, monkeypatch):
+    from whatsduo.core.config import ConfigStore
+    from whatsduo.core.notification_history import NotificationHistory
+    from whatsduo.desktop.notifications import NotificationService
+
+    store = ConfigStore(tmp_path / "data")
+    config = store.load()
+    history = NotificationHistory(config.notification_history, 50)
+    config.notification_history = history.records
+    service = NotificationService(store, history)
+    # Avoid requiring a live notification daemon in the test environment.
+    monkeypatch.setattr(service.backend, "notify", lambda *args, **kwargs: 0)
+    account = config.accounts[0]
+    reminder = SimpleNamespace(title="Check support", note="Follow up", account_id=account.id)
+    draft = service.notify_reminder(account, reminder)
+    assert draft.deliver is True
+    assert history.records[-1].title.startswith("[Personal] Reminder")
+    assert history.records[-1].body == "Follow up"
+
+
+def test_reminder_scheduler_fires_once_and_persists(qapp, tmp_path):
+    from whatsduo.core.config import ConfigStore
+    from whatsduo.core.reminders import ReminderStore
+    from whatsduo.desktop.reminders import ReminderScheduler
+
+    store = ConfigStore(tmp_path / "data")
+    config = store.load()
+    reminders = ReminderStore(config.reminders)
+    config.reminders = reminders.records
+    scheduler = ReminderScheduler(store, reminders, interval_ms=60_000)
+    fired = []
+    scheduler.reminderDue.connect(fired.append)
+    reminder = reminders.add(config.accounts[0].id, "Check", 100.0)
+    assert scheduler.check(now=100.0) == [reminder]
+    assert fired == [reminder]
+    assert reminder.done is True
+    assert scheduler.check(now=200.0) == []
+    assert store.load().reminders[0].done is True
+
+
+def test_reminder_scheduler_repeats(qapp, tmp_path):
+    from whatsduo.core.config import ConfigStore
+    from whatsduo.core.reminders import ReminderStore
+    from whatsduo.desktop.reminders import ReminderScheduler
+
+    store = ConfigStore(tmp_path / "data")
+    config = store.load()
+    reminders = ReminderStore(config.reminders)
+    config.reminders = reminders.records
+    scheduler = ReminderScheduler(store, reminders, interval_ms=60_000)
+    fired = []
+    scheduler.reminderDue.connect(fired.append)
+    reminder = reminders.add(config.accounts[0].id, "Standup", 100.0, repeat_minutes=15)
+    assert len(scheduler.check(now=100.0)) == 1
+    assert reminder.done is False
+    assert reminder.due_ts == 100.0 + 15 * 60
+    assert scheduler.check(now=1000.0) == [reminder]
+    assert len(fired) == 2
+
+
+def test_dbus_service_exposes_phase2_methods(qapp):
+    from whatsduo.desktop.dbus_service import AppDBusService
+
+    service = AppDBusService({})
+    signatures = [
+        service.metaObject().method(i).methodSignature().data().decode()
+        for i in range(service.metaObject().methodOffset(), service.metaObject().methodCount())
+    ]
+    for name in ("OpenTemplates()", "OpenReminders()", "FindInPage()"):
+        assert name in signatures
 
 
 def test_download_manager_tracks_and_cancels(qapp):

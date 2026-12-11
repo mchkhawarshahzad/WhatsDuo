@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any
 
 from .models import Account, AppConfig, SCHEMA_VERSION
+from .reminders import MAX_REMINDERS
+from .templates import MAX_TEMPLATES
 
 log = logging.getLogger(__name__)
 
@@ -99,7 +101,17 @@ class ConfigStore:
                 self._quarantine(self.path)
                 raw = None
             if isinstance(raw, dict):
+                previous_version = raw.get("schema_version", 1)
                 self.config = AppConfig.from_dict(raw)
+                try:
+                    migrated_from = int(previous_version)
+                except (TypeError, ValueError):
+                    migrated_from = 1
+                if migrated_from < SCHEMA_VERSION:
+                    log.info(
+                        "Migrating config schema v%s -> v%s (additive: templates, reminders)",
+                        migrated_from, SCHEMA_VERSION,
+                    )
                 self.config.schema_version = SCHEMA_VERSION
                 self._ensure_session_dirs()
                 return self.config
@@ -160,6 +172,11 @@ class ConfigStore:
             cfg.notification_history.clear()
         elif len(cfg.notification_history) > limit:
             del cfg.notification_history[:-limit]
+        # Trim in place: TemplateStore / ReminderStore share these lists.
+        if len(cfg.templates) > MAX_TEMPLATES:
+            del cfg.templates[:-MAX_TEMPLATES]
+        if len(cfg.reminders) > MAX_REMINDERS:
+            del cfg.reminders[:-MAX_REMINDERS]
         _write_atomic(self.path, json.dumps(cfg.to_dict(), indent=2, ensure_ascii=False))
         self.config = cfg
         self._ensure_session_dirs()

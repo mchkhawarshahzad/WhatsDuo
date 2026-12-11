@@ -1,6 +1,6 @@
 # Fedora/RPM spec — STARTING POINT, not yet CI-tested.
 Name:           whatsduo
-Version:        1.7.0
+Version:        1.8.0
 Release:        1%{?dist}
 Summary:        Lightweight multi-account WhatsApp Web workspace
 License:        MIT
@@ -43,6 +43,10 @@ install -Dm644 README.md %{buildroot}%{_docdir}/whatsduo/README.md
 %{_docdir}/whatsduo/README.md
 
 %changelog
+* Fri Dec 11 2026 SamraLabs - 1.8.0-1
+- Phase 2 productivity release: clipboard-only templates, local account reminders,
+  in-page find, notification-history filters, D-Bus actions and config schema v2.
+
 * Fri Dec 11 2026 SamraLabs - 1.7.0-1
 - Phase 1 foundation release: modular architecture, hardened multi-account isolation,
   D-Bus notifications, application lock, theme integration, Linux packaging metadata.

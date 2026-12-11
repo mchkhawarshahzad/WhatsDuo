@@ -13,10 +13,10 @@ from typing import Any, Callable
 from PyQt6.QtCore import Qt, QTime, QUrl, pyqtSignal
 from PyQt6.QtGui import QColor, QDesktopServices, QKeySequence
 from PyQt6.QtWidgets import (
-    QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
-    QFormLayout, QHBoxLayout, QKeySequenceEdit, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QTabWidget, QTimeEdit,
-    QVBoxLayout, QWidget,
+    QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
+    QFileDialog, QFormLayout, QHBoxLayout, QKeySequenceEdit, QLabel, QLineEdit,
+    QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QTabWidget,
+    QTimeEdit, QVBoxLayout, QWidget,
 )
 
 from .. import APP_NAME, __version__
@@ -458,34 +458,80 @@ class NotificationCenterDialog(QDialog):
         self.service = service
         self.registry = registry
         self.setWindowTitle("Notification centre")
-        self.resize(560, 420)
+        self.resize(620, 460)
         self.list = QListWidget()
         self.list.itemDoubleClicked.connect(self._open_item)
+
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search notification history…")
+        self.search.textChanged.connect(self.refresh)
+        self.account_filter = QComboBox()
+        self.account_filter.addItem("All accounts", "")
+        for account in registry.list():
+            self.account_filter.addItem(account.name, account.id)
+        self.account_filter.currentIndexChanged.connect(lambda _i: self.refresh())
+        self.unread_only = QCheckBox("Unread only")
+        self.unread_only.stateChanged.connect(lambda _state: self.refresh())
+
+        filters = QHBoxLayout()
+        filters.addWidget(self.search, 1)
+        filters.addWidget(self.account_filter)
+        filters.addWidget(self.unread_only)
+
         mark = QPushButton("Mark all read")
         mark.clicked.connect(self._mark_read)
+        copy = QPushButton("Copy selected text")
+        copy.clicked.connect(self._copy_selected)
         clear = QPushButton("Clear history")
         clear.clicked.connect(self._clear)
         close = QPushButton("Close")
         close.clicked.connect(self.accept)
         row = QHBoxLayout()
         row.addWidget(mark)
+        row.addWidget(copy)
         row.addWidget(clear)
         row.addStretch()
         row.addWidget(close)
+
+        note = QLabel(
+            "This is the history of notifications received by WhatsDuo, not a "
+            "WhatsApp unread-message list. WhatsApp Web does not expose chat state."
+        )
+        note.setWordWrap(True)
+        note.setObjectName("Hint")
+
         layout = QVBoxLayout(self)
-        layout.addWidget(self.list)
+        layout.addLayout(filters)
+        layout.addWidget(self.list, 1)
+        layout.addWidget(note)
         layout.addLayout(row)
         service.historyChanged.connect(self.refresh)
         self.refresh()
 
+    def _visible_records(self) -> list[Any]:
+        needle = self.search.text().strip().casefold()
+        account_id = self.account_filter.currentData() or ""
+        unread_only = self.unread_only.isChecked()
+        result = []
+        for record in self.service.history.records:
+            if account_id and record.account_id != account_id:
+                continue
+            if unread_only and record.read:
+                continue
+            if needle and needle not in record.title.casefold() and needle not in record.body.casefold():
+                continue
+            result.append(record)
+        return result
+
     def refresh(self) -> None:
         self.list.clear()
-        for record in reversed(self.service.history.records):
+        for record in reversed(self._visible_records()):
             when = dt.datetime.fromtimestamp(record.ts).strftime("%Y-%m-%d %H:%M")
             marker = "" if record.read else "● "
             text = f"{marker}{when}  {record.title}\n    {record.body}"
             item = QListWidgetItem(text)
             item.setData(Qt.ItemDataRole.UserRole, record.account_id)
+            item.setData(Qt.ItemDataRole.UserRole + 1, f"{record.title}\n{record.body}")
             self.list.addItem(item)
 
     def _mark_read(self) -> None:
@@ -494,6 +540,14 @@ class NotificationCenterDialog(QDialog):
 
     def _clear(self) -> None:
         self.service.clear_history()
+
+    def _copy_selected(self) -> None:
+        item = self.list.currentItem()
+        if item is None:
+            return
+        clipboard = QApplication.clipboard()
+        if clipboard is not None:
+            clipboard.setText(str(item.data(Qt.ItemDataRole.UserRole + 1) or ""))
 
     def _open_item(self, item: QListWidgetItem) -> None:
         account_id = item.data(Qt.ItemDataRole.UserRole)

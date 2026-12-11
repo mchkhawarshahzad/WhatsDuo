@@ -17,6 +17,6 @@ jobs:
         run: pip install pytest
       - name: Run domain, packaging and desktop tests
         # Qt-based tests skip themselves when the Qt runtime is unavailable.
-        run: QT_QPA_PLATFORM=minimal python -m pytest tests -q
+        run: QT_QPA_PLATFORM=minimal python -m pytest tests
       - name: Validate Python syntax
         run: python -m compileall -q whatsduo whatsduo.py windows

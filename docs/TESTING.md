@@ -5,7 +5,7 @@
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
-QT_QPA_PLATFORM=minimal .venv/bin/python -m pytest tests -q
+QT_QPA_PLATFORM=minimal .venv/bin/python -m pytest tests
 ```
 
 The domain tests need **no Qt and no display**. Qt-based tests call
@@ -15,17 +15,21 @@ machines without a usable Qt runtime. CI runs the same command
 
 | Test file | Coverage |
 | --- | --- |
-| `test_models.py` | config validation, unsafe ids, proxy flags, telemetry policy, round-trips |
+| `test_models.py` | config validation, unsafe ids, proxy flags, telemetry policy, round-trips, v2 collections and shortcuts |
 | `test_config.py` | 0600/0700 permissions, atomic writes, legacy migration, corrupt-file quarantine, in-place history trimming |
-| `test_accounts.py` | CRUD, duplicate names, path traversal, session dir purge |
+| `test_phase2_config.py` | additive v1 → v2 migration, preservation of v1 data, template/reminder round-trip |
+| `test_templates.py` | CRUD, search, bounds, validation, serialisation of clipboard-only templates |
+| `test_reminders.py` | due/fired semantics, repeating reminders, bounds, validation, account cleanup, serialisation |
+| `test_accounts.py` | CRUD, duplicate names, path traversal, session dir purge, notification history and reminder cleanup |
 | `test_focus.py` | overnight quiet hours, weekday gating, manual focus |
 | `test_notifications.py` | per-account mute, preview redaction, focus suppression, bounded history |
 | `test_security.py` | PBKDF2 verifier, tampering, Secret Service unavailability |
 | `test_downloads.py` | filename sanitising, deduplication, directory escape |
 | `test_capabilities.py` | exact host allowlist (`evilwhatsapp.com` rejected), capability matrix |
 | `test_packaging.py` | desktop entry, AppStream XML, version single-sourcing, metadata consistency |
-| `test_desktop.py` | XDG autostart file, theme tokens, D-Bus service registration without a bus, sound player behaviour |
-| `test_ui_smoke.py` | offscreen `MainWindow` with a fake session provider: construction, switching, add/remove, focus, lock/unlock, privacy mode, preferences save, detached windows |
+| `test_desktop.py` | XDG autostart file, theme tokens, D-Bus service registration without a bus, sound player behaviour, local reminder notifications, scheduler fire/repeat/persistence, Phase 2 D-Bus methods |
+| `test_session_adapter.py` | fake QtWebEngine adapter, including capability-gated `findText()` flags and clearing highlights |
+| `test_ui_smoke.py` | offscreen `MainWindow` with a fake session provider: construction, switching, add/remove, focus, lock/unlock, privacy mode, preferences save, detached windows, find bar (including `Esc`), template clipboard, reminders, notification filters |
 
 Also: `python -m compileall -q whatsduo whatsduo.py windows` (syntax check).
 
@@ -71,3 +75,23 @@ Run before tagging a release. Results should be recorded in the release PR.
     stays responsive.
 18. **Packaging:** install the built DEB on a clean Ubuntu/Debian VM; verify
     the app menu entry, icon and `whatsduo` command; remove the package.
+19. **Schema v2 migration:** copy a v1.7.0 `config.json` with accounts,
+    settings, notification history and a PIN verifier into the data dir; start
+    the app and confirm `schema_version: 2`, empty `templates`/`reminders`, and
+    all existing data intact. Add a template and reminder; restart and confirm
+    they survive.
+20. **Templates:** add/edit/search/delete a template; copy it with the dialog
+    and paste into WhatsApp Web yourself. Confirm no "insert into chat" control
+    exists and no page script is injected.
+21. **Find in page:** open with `Alt+F` and from the sidebar, search forward,
+    backward and with Match case; verify highlight status, `Esc` closes and
+    clears highlights. Confirm search is limited to the current page.
+22. **Reminders:** create one-off and repeating reminders for two accounts;
+    confirm native notification, **Open account** action, done/repeat state
+    after restart, focus-mode suppression with history entry, and that removing
+    an account removes its reminders.
+23. **Notification centre / sidebar / D-Bus:** filter by text, account and
+    unread state; copy selected text; add >10 accounts and confirm sidebar
+    controls remain reachable by scrolling; call `OpenTemplates`,
+    `OpenReminders` and `FindInPage` with `gdbus` on GNOME and KDE, X11 and
+    Wayland.

@@ -160,7 +160,7 @@ sub-phases; each has its own unit tests and can be reviewed/reverted alone.
 * **Files:** `pyproject.toml`, `requirements*.txt`, `scripts/build-deb.sh`,
   `packaging/` (DEB control, Flatpak, Snap, RPM spec, PKGBUILD, AppImage
   script), `.github/workflows/test.yml`, `CHANGELOG.md`, `README.md`.
-* **Details:** single-sourced version `1.7.0`, console entry point, DEB build
+* **Details:** single-sourced version `1.7.0` at release, console entry point, DEB build
   script verified with `dpkg-deb`, AppStream metadata, Linux CI running the
   test suite and `compileall`.
 * **Dependencies:** `dpkg-deb` (build-time), `pytest` (dev).

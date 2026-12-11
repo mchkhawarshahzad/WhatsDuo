@@ -176,6 +176,54 @@ class SessionManager(QObject):
         if session:
             session.reload_page()
 
+    def supports_page_search(self, account_id: str) -> bool:
+        """Capability check before showing the in-page find bar."""
+        from ..core.capabilities import get_provider
+
+        account = self.registry.get(account_id)
+        return bool(account and get_provider(account.provider).capabilities.page_search)
+
+    def find_text(
+        self,
+        account_id: str,
+        text: str,
+        *,
+        forward: bool = True,
+        case_sensitive: bool = False,
+        callback: object = None,
+    ) -> bool:
+        """Search the rendered page via the official ``QWebEngineView.findText`` API.
+
+        This is per-page text search only — NOT global chat search. It never
+        reads WhatsApp's chat data or injects JavaScript.
+        """
+        session = self.sessions.get(account_id)
+        if session is None or not self.supports_page_search(account_id):
+            return False
+        from PyQt6.QtWebEngineCore import QWebEnginePage
+
+        flags = QWebEnginePage.FindFlag(0)
+        if case_sensitive:
+            flags |= QWebEnginePage.FindFlag.FindCaseSensitively
+        if not forward:
+            flags |= QWebEnginePage.FindFlag.FindBackward
+        handler = callback if callable(callback) else (lambda _found: None)
+        try:
+            session.findText(text, flags, handler)
+        except Exception as exc:
+            log.warning("findText failed for %s: %s", account_id, exc)
+            return False
+        return True
+
+    def clear_find(self, account_id: str) -> None:
+        """Clear the current page highlight (empty search string)."""
+        session = self.sessions.get(account_id)
+        if session is not None:
+            try:
+                session.findText("")
+            except Exception:
+                pass
+
     def status_map(self) -> dict[str, str]:
         return {aid: session.status for aid, session in self.sessions.items()}
 

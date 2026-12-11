@@ -1,4 +1,4 @@
-# WhatsDuo user guide (v1.7.0)
+# WhatsDuo user guide (v1.8.0)
 
 ## Install
 
@@ -23,7 +23,7 @@ System packages are also fine (Debian/Ubuntu: `python3-pyqt6`,
 
 ```bash
 ./scripts/build-deb.sh
-sudo dpkg -i ./pkg/whatsduo_1.7.0_all.deb
+sudo dpkg -i ./pkg/whatsduo_1.8.0_all.deb
 sudo apt -f install -y          # resolve PyQt6 dependencies if needed
 whatsduo                        # or launch "WhatsDuo" from the app menu
 sudo dpkg -r whatsduo           # removal
@@ -45,23 +45,33 @@ build script. See `docs/PHASE1_IMPLEMENTATION.md` for their status.
 
 Configuration lives at `$XDG_DATA_HOME/WhatsDuo/config.json` (default
 `~/.local/share/WhatsDuo/`), mode `0600`; session directories are `0700`.
+Schema v2 adds optional `templates` and `reminders` arrays to the v1 document.
+Migration is additive: existing accounts, profile directories, QR logins,
+settings, notification history and PIN verifiers are preserved. Template and
+reminder text stays local in this file; nothing is sent to an external service.
 
 ## Sidebar
+
+The sidebar scrolls when you have many accounts, so its controls always remain
+reachable.
 
 | Control | What it does |
 | --- | --- |
 | Account buttons | Switch accounts without restarting. `💤` = suspended (unloaded to save RAM). Right-click opens account settings |
 | `+ Add account` | Create an isolated account |
 | Account settings | Rename, per-account notification mute, sound file, preview hiding, colour, load-on-startup, permission policy |
-| Notification centre | Bounded history of received/suppressed notifications; double-click jumps to the account |
+| Find in page | Search text in the currently rendered page (`Alt+F`); forward/backward, match case, `Esc` to close. Not a global chat search |
+| Notification centre | Bounded local history with text search, account filter, unread-only toggle, copy-selected-text; double-click jumps to the account |
+| Templates | Add/edit/delete/search message templates and copy one to the clipboard |
+| Reminders | Add/delete local account reminders, mark them done or clear completed ones |
 | Downloads | Live download list with cancel, pause/resume, open folder, clear finished |
-| Focus mode | Suppress all app notifications (manual or scheduled quiet hours) |
+| Focus mode | Suppress all app notifications (manual or scheduled quiet hours), including reminder notifications |
 | Preferences | All settings (see below) |
 | Detach to window / Mini chat window | Move the active account into a real second window (mini = small + always-on-top); closing it returns the session |
 | Lock now | Hide all conversation content behind a PIN |
 | Free RAM | Suspend inactive accounts and clear HTTP caches |
 | Reload (F5) | Reload the active WhatsApp Web page |
-| Remove active | Delete the account **and** its session directory after teardown |
+| Remove active | Delete the account **and** its session directory after teardown; its local reminders are deleted too |
 | About / Quit | Version info / actually quit |
 | `◀` / `▶` edge strip | Collapse or show the sidebar |
 
@@ -80,6 +90,51 @@ notification history size.
 Fallback chain when no notification daemon is present: `notify-send` → tray
 bubble. Suppressed and muted notifications are still recorded in the
 notification centre (with the reason).
+
+## Productivity
+
+### In-page find
+
+Use **Find in page** or `Alt+F` to open a small bar above the active page. It
+calls QtWebEngine's official `QWebEngineView.findText()` API with next/previous
+and match-case options; `Esc` closes it and clears the highlight. This searches
+only the currently rendered page. It does **not** search WhatsApp's chat
+history or another account, and it does not inject JavaScript. Chromium's own
+`Ctrl+F` remains available inside the web view.
+
+### Message templates
+
+Open **Templates** or press `Ctrl+Shift+T`. You can add, edit, delete and filter
+local templates; **Copy to clipboard** puts the template text on the system
+clipboard, ready to paste into the chat yourself. WhatsApp Web has no supported
+compose-box API, so there is deliberately no "insert into chat" button and no
+DOM injection. Templates are capped at 100 records, titles at 120 characters
+and bodies at 4,000 characters.
+
+### Local account reminders
+
+Open **Reminders** or press `Ctrl+Shift+R`. A reminder belongs to an account,
+has a title, optional note, due date/time and optional repeat interval (15
+minutes, hourly, daily or weekly). The app checks due reminders every 30
+seconds and once at startup; a due reminder raises a native notification whose
+**Open account** action focuses that account. One-off reminders are marked
+done after firing; repeating reminders are rescheduled from the firing time.
+Use **Mark done** or **Clear done** to manage the list. Removing an account
+also removes its reminders.
+
+These are **application-level reminders**, not WhatsApp conversation reminders:
+WhatsApp Web exposes no chat metadata or reminder API. Focus mode, quiet hours
+and per-account notification policies also apply; suppressed reminders still
+appear in notification history with the reason. Missed repeat intervals are not
+replayed after a long shutdown — the next due time is computed once when the
+app fires the reminder. Records are capped at 200.
+
+### Notification centre
+
+The centre shows notifications this application received or suppressed — not a
+WhatsApp unread-message list. Filter by text, account or unread state; double-
+click an entry to jump to its account, or use **Copy selected text** to copy the
+title and body. The history limit is configurable in Preferences.
 
 ## Privacy & security
 
@@ -110,9 +165,13 @@ Default in-app shortcuts (editable in Preferences → Shortcuts):
 | Lock | `Ctrl+Shift+L` |
 | Focus mode | `Ctrl+Shift+F` |
 | Notification centre | `Ctrl+Shift+N` |
+| Find in page | `Alt+F` |
+| Templates | `Ctrl+Shift+T` |
+| Reminders | `Ctrl+Shift+R` |
 
-Ctrl/Cmd shortcuts are deliberately ignored while the chat page has keyboard
-focus so WhatsApp Web keeps its own shortcuts.
+All of these can be changed in Preferences → Shortcuts. Ctrl/Cmd shortcuts are
+deliberately ignored while the chat page has keyboard focus so WhatsApp Web
+keeps its own shortcuts; `Alt+F` works there too.
 
 ### System-wide ("global") shortcuts on GNOME / KDE
 
@@ -136,7 +195,17 @@ gdbus call --session --dest org.whatsduo.WhatsDuo \
   --method org.whatsduo.WhatsDuo.ToggleFocusMode
 ```
 
-Other methods: `Hide`, `SwitchTo <account-id>`, `OpenNotifications`, `Quit`.
+Other methods: `Hide`, `SwitchTo <account-id>`, `OpenNotifications`,
+`OpenTemplates`, `OpenReminders`, `FindInPage`, `Quit`. For example:
+
+```bash
+gdbus call --session --dest org.whatsduo.WhatsDuo \
+  --object-path /org/whatsduo/WhatsDuo \
+  --method org.whatsduo.WhatsDuo.OpenReminders
+```
+
+These are ordinary D-Bus calls, so a desktop shortcut bound to one works on
+both X11 and Wayland without a global key grab.
 
 ## Autostart, tray and themes
 
@@ -169,5 +238,7 @@ suspension, HTTP cache budgets and "Free RAM" control memory use.
 | No tray icon | GNOME needs AppIndicator/KStatusNotifierItem support; otherwise use the sidebar **Quit** and D-Bus `Show` |
 | No notifications | Check a notification daemon is running; `notify-send` is the fallback; check focus mode and per-account mute |
 | No sound | Install `paplay`/`pw-play`/`canberra-gtk-play` or use a `.wav` file with QtMultimedia |
+| Reminder did not appear | Check focus mode, quiet hours and the account's notification mute; suppressed events are still recorded in the notification centre. Repeating reminders do not replay missed intervals while the app was closed |
+| Template was not inserted | By design: use **Copy to clipboard**, then paste into WhatsApp Web yourself. Compose-box injection is not supported |
 | Session keeps asking for QR | Check the `0700` profile directory still exists and was not cleared by "Clear caches and session data" |
 | Corrupt config | The app quarantines it as `config.json.corrupt-<timestamp>` and starts with defaults; your old file is kept |

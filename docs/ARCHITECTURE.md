@@ -1,4 +1,4 @@
-# Architecture decisions (Phase 1)
+# Architecture decisions (Phase 1 and 2)
 
 ## ADR-1 — Split the monolith into three layers
 
@@ -20,11 +20,11 @@ tested with a fake session provider; platform code can be swapped per OS.
 JSON list with `open(..., "w")` and no schema version; a truncated or corrupt
 file crashed startup.
 
-**Decision:** single `config.json` (`schema_version: 1`), atomic
-`mkstemp` → `fsync` → `os.replace`, `0600` file and `0700` directories,
-quarantine-on-corruption, and migration from the legacy `accounts.json`.
-Notification history is a bounded list in the same document, trimmed in place
-so `NotificationHistory` and `AppConfig` share one list object.
+**Decision:** single `config.json` (schema v1 in Phase 1; additive v2 in Phase
+2 — see ADR-12), atomic `mkstemp` → `fsync` → `os.replace`, `0600` file and
+`0700` directories, quarantine-on-corruption, and migration from the legacy
+`accounts.json`. Notification history is a bounded list in the same document,
+trimmed in place so `NotificationHistory` and `AppConfig` share one list object.
 
 **Consequences:** no SQLite dependency, no write amplification, crash-safe.
 If history ever exceeds a few thousand entries it should move to SQLite — not
@@ -127,6 +127,66 @@ LUKS, gocryptfs) — documented, not claimed.
 * No polling for connection state; signals only.
 * D-Bus `replaces_id` groups notifications instead of spawning a process per
   message.
+
+## ADR-12 — Additive config schema v2 for local productivity records
+
+**Context:** Phase 2 needs to persist message templates and local reminders.
+These are a few hundred small local records; adding SQLite or a second file
+would duplicate the existing atomic, permission-safe store. Existing users must
+not lose account IDs, QR profile directories, settings, notification history or
+PIN verifiers.
+
+**Decision:** `SCHEMA_VERSION = 2`. `AppConfig` gains optional `templates` and
+`reminders` arrays, validated by pure-Python `MessageTemplate.from_dict()` and
+`Reminder.from_dict()`. Bounded `TemplateStore` / `ReminderStore` objects share
+their backing lists with `AppConfig`; `ConfigStore.save()` trims all lists in
+place. Loading a v1 document or a legacy `accounts.json` list is additive:
+missing arrays become empty lists and all existing fields are preserved. No
+profile directory is renamed.
+
+**Consequences:** old data survives without a one-time rewrite; future schema
+changes still need explicit migrations. Local template/reminder text is covered
+by the existing `0600` config permissions but is not separately encrypted —
+filesystem encryption remains the recommendation for full at-rest protection.
+
+## ADR-13 — Clipboard-only templates and app-level reminders
+
+**Context:** the product asks for templates and reminders, but WhatsApp Web
+exposes neither a compose-box API nor chat metadata. A fake "insert into chat"
+button or a "remind me about this conversation" control would violate the
+capability boundary.
+
+**Decision:** `core/templates.py` and `ui/templates_dialog.py` implement CRUD,
+search and `QApplication.clipboard().setText()` only. `core/reminders.py`,
+`desktop/reminders.py`, `ui/reminders_dialog.py` and
+`desktop/notifications.py` implement local reminders attached to an *account*,
+not a conversation. A `QTimer` checks due records every 30 seconds and once at
+startup, emits a native notification with an **Open account** action, and
+persists fired state. Repeating reminders reschedule from firing time; one-off
+reminders become done. `AccountRegistry.remove()` deletes reminders for the
+removed account.
+
+**Consequences:** no DOM injection, no `runJavaScript`, no message-content
+access and no unofficial API. Focus mode / mute still suppress the native
+notification; the event remains in local notification history. Missed repeat
+intervals are not replayed after a long shutdown.
+
+## ADR-14 — Capability-gated in-page find and local history filtering
+
+**Context:** global chat search and unread-chat filters are impossible without
+reading WhatsApp state. QtWebEngine does expose `QWebEngineView.findText()`,
+and the app already owns a bounded notification-history list.
+
+**Decision:** `SessionManager.find_text()` checks the provider's `page_search`
+capability before calling `findText()` with `FindBackward` /
+`FindCaseSensitively` flags; `MainWindow` provides a small `FindBar` with a real
+`Esc` shortcut. `NotificationCenterDialog` filters only its own local records by
+text, account and read state, and can copy selected text. Both features remain
+in the `desktop`/`ui` layers; the core stays pure Python.
+
+**Consequences:** search is per rendered page, not across chats or accounts;
+"unread" refers to notification history, not WhatsApp unread counts. New
+providers must declare `page_search=True` before the find control is offered.
 
 ## Phase 4/5 design sketches (not implemented)
 

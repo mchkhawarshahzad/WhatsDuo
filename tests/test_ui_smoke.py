@@ -13,8 +13,9 @@ try:
 except ImportError as exc:  # missing system Qt libraries, not just the wheel
     pytest.skip(f"Qt runtime unavailable: {exc}", allow_module_level=True)
 
-from PyQt6.QtCore import QObject, pyqtSignal
-from PyQt6.QtWidgets import QWidget
+from PyQt6.QtCore import QObject, Qt, pyqtSignal
+from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QApplication, QWidget
 
 from whatsduo.core.accounts import AccountRegistry
 from whatsduo.core.config import ConfigStore
@@ -89,6 +90,18 @@ class FakeSessions(QObject):
     def clear_all_data(self):
         return 0
 
+    def supports_page_search(self, account_id):
+        return True
+
+    def find_text(self, account_id, text, *, forward=True, case_sensitive=False, callback=None):
+        self.find_calls = getattr(self, "find_calls", []) + [(account_id, text, forward, case_sensitive)]
+        if callable(callback):
+            callback(True)
+        return True
+
+    def clear_find(self, account_id):
+        self.cleared_find = account_id
+
 
 class FakeNotifications(QObject):
     openAccount = pyqtSignal(str)
@@ -110,6 +123,11 @@ class FakeNotifications(QObject):
     def clear_history(self):
         self.history.clear()
         self.historyChanged.emit()
+
+    def notify_reminder(self, account, reminder):
+        self.reminders_fired = getattr(self, "reminders_fired", []) + [(account.id, reminder)]
+        self.history.add(build_draft(account, AppSettings(), "Reminder", "note"), ts=1)
+        return None
 
 
 class FakeTray(QObject):
@@ -269,3 +287,101 @@ def test_notification_action_switches_account(window):
     win._rebuild_accounts()
     notifications.openAccount.emit(second.id)
     assert sessions.active_id == second.id
+
+
+# -- Phase 2 ---------------------------------------------------------------
+def test_find_bar_searches_via_session_manager(window):
+    from PyQt6.QtWidgets import QApplication
+
+    win, store, config, registry, sessions, notifications, tray = window
+    win.show()
+    win.open_find()
+    assert win.find_bar.isVisible() is True
+    win.find_bar.input.setText("invoice")
+    assert sessions.find_calls[-1][1] == "invoice"
+    assert win.find_bar.status.text() == "Match found"
+    win.find_bar.find_previous()
+    assert sessions.find_calls[-1][2] is False
+    win.find_bar.close_bar()
+    assert win.find_bar.isHidden() is True
+    assert sessions.cleared_find == config.accounts[0].id
+    QApplication.processEvents()
+
+
+def test_find_bar_escape_shortcut_works_from_line_edit(window):
+    win, store, config, registry, sessions, notifications, tray = window
+    win.show()
+    win.open_find()
+    win.find_bar.input.setText("invoice")
+    win.find_bar.input.setFocus()
+    QTest.keyClick(win.find_bar.input, Qt.Key.Key_Escape)
+    QApplication.processEvents()
+    assert win.find_bar.isHidden() is True
+    assert sessions.cleared_find == config.accounts[0].id
+
+
+def test_templates_dialog_copies_to_clipboard(window):
+    from PyQt6.QtWidgets import QApplication
+
+    from whatsduo.ui.templates_dialog import TemplatesDialog
+
+    win, store, config, registry, sessions, notifications, tray = window
+    dialog = TemplatesDialog(win.templates, win.store.save, win)
+    win.templates.add("Greeting", "Hello there")
+    dialog.refresh()
+    assert dialog.list.count() == 1
+    dialog.list.setCurrentRow(0)
+    dialog._copy_selected()
+    clipboard = QApplication.clipboard()
+    if clipboard is not None:
+        assert clipboard.text() == "Hello there"
+    win.store.save()
+    assert store.load().templates[0].title == "Greeting"
+
+
+def test_reminders_dialog_and_due_notification(window):
+    from whatsduo.ui.reminders_dialog import RemindersDialog
+
+    win, store, config, registry, sessions, notifications, tray = window
+    account_id = config.accounts[0].id
+    dialog = RemindersDialog(win.reminders, config.accounts, win.store.save, win)
+    win.reminders.add(account_id, "Check support", 123456.0, note="Follow up")
+    dialog.refresh()
+    assert dialog.list.count() == 1
+    dialog.list.setCurrentRow(0)
+    dialog._mark_done()
+    assert win.reminders.records[0].done is True
+    assert store.load().reminders[0].title == "Check support"
+
+    reminder = SimpleNamespace(account_id=account_id, title="Check support", note="Follow up")
+    win._on_reminder_due(reminder)
+    assert notifications.reminders_fired[0][0] == account_id
+
+
+def test_notification_center_filters_and_copies(window):
+    from PyQt6.QtWidgets import QApplication
+
+    win, store, config, registry, sessions, notifications, tray = window
+    first = config.accounts[0]
+    second = registry.add("Work")
+    win._rebuild_accounts()
+    notifications.history.add(build_draft(first, AppSettings(), "Alice", "Invoice ready"), ts=1)
+    notifications.history.add(build_draft(second, AppSettings(), "Bob", "Meeting"), ts=2)
+    dialog = NotificationCenterDialog(notifications, registry, win)
+    assert dialog.list.count() == 2
+    dialog.search.setText("invoice")
+    assert dialog.list.count() == 1
+    dialog.search.setText("")
+    dialog.account_filter.setCurrentIndex(2)  # All accounts + Work
+    assert dialog.list.count() == 1
+    dialog.account_filter.setCurrentIndex(0)
+    dialog.unread_only.setChecked(True)
+    assert dialog.list.count() == 2
+    notifications.mark_history_read()
+    assert dialog.list.count() == 0
+    dialog.unread_only.setChecked(False)
+    dialog.list.setCurrentRow(0)
+    dialog._copy_selected()
+    clipboard = QApplication.clipboard()
+    if clipboard is not None:
+        assert "Meeting" in clipboard.text()

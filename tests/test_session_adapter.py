@@ -6,6 +6,7 @@ session logic — status signals, consent gating, safe downloads and ordered
 teardown — without starting a browser.
 """
 
+import enum
 import importlib
 import sys
 import types
@@ -70,6 +71,10 @@ class FakePage(QObject):
     class NavigationType:
         NavigationTypeLinkClicked = 1
 
+    class FindFlag(enum.Flag):
+        FindBackward = enum.auto()
+        FindCaseSensitively = enum.auto()
+
     class PermissionPolicy:
         PermissionGrantedByUser = 1
         PermissionDeniedByUser = 2
@@ -96,6 +101,12 @@ class FakeView(QWidget):
         super().__init__(parent)
         self._page = None
         self.urls = []
+        self.find_calls = []
+
+    def findText(self, text, options=None, resultCallback=None):
+        self.find_calls.append((text, options))
+        if callable(resultCallback):
+            resultCallback(True)
 
     def setPage(self, page): self._page = page
     def page(self): return self._page
@@ -329,3 +340,23 @@ def test_manager_clear_all_data(manager):
     assert view.is_loaded is False
     assert view.status == "suspended"
     assert view.profile.cache_cleared >= 1
+
+
+def test_manager_find_text_uses_official_api_and_flags(manager, session_module):
+    mgr, store, config, registry = manager
+    account_id = config.accounts[0].id
+    view = mgr.acquire(account_id)
+    results = []
+    assert mgr.supports_page_search(account_id) is True
+    assert mgr.find_text(account_id, "invoice", callback=results.append) is True
+    text, flags = view.find_calls[-1]
+    assert text == "invoice"
+    assert flags == session_module.QWebEnginePage.FindFlag(0)
+    assert results == [True]
+    assert mgr.find_text(account_id, "Invoice", forward=False, case_sensitive=True) is True
+    _, flags = view.find_calls[-1]
+    assert flags & session_module.QWebEnginePage.FindFlag.FindBackward
+    assert flags & session_module.QWebEnginePage.FindFlag.FindCaseSensitively
+    mgr.clear_find(account_id)
+    assert view.find_calls[-1][0] == ""
+    assert mgr.find_text("missing-account", "x") is False

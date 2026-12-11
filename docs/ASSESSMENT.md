@@ -258,6 +258,15 @@ Design rules: **dependency inversion** (UI never imports QtWebEngine directly), 
 | **4 — Advanced** | Consent-gated AI provider abstraction (user-pasted text only), translation/rewrite, per-account process isolation enabling true per-account proxies, second provider prototype using an official API | Explicit consent UI + disclosure; capability matrix enforced |
 | **5 — Ecosystem** | Plugin framework (registration, lifecycle hooks, permission scopes, version compatibility, signed packages), SDK + example plugin, theme marketplace, full packaging + signed updates | Sandboxed plugin cannot access sessions/credentials |
 
+**Implementation status (2026-12-11):** Phase 1 shipped as v1.7.0. Most Phase 2
+items — notification centre, focus scheduling, shortcut editor, download
+manager/custom directory/cache cleanup, detached/mini/always-on-top windows —
+were already delivered in Phase 1 and are not duplicated. Phase 2 (v1.8.0)
+adds the remaining clipboard-only template manager, local *account-level*
+reminders, capability-gated in-page find, richer notification-history filtering
+and matching D-Bus actions. See `docs/PHASE2_IMPLEMENTATION.md`. Phases 3–5
+remain future work.
+
 ---
 
 ## 7. Database and configuration changes
@@ -306,7 +315,14 @@ Design rules: **dependency inversion** (UI never imports QtWebEngine directly), 
 }
 ```
 
-**Filesystem layout:** `$XDG_DATA_HOME/WhatsDuo/` (`0700`) → `config.json` (`0600`), `<account-id>/` (`0700`, Chromium profile — deliberately the same layout as v1.6.2 so existing QR logins survive), `<account-id>/cache/` (`0700`), `backups/` (future). `$XDG_CONFIG_HOME/autostart/org.whatsduo.WhatsDuo.desktop` for autostart. Migration: legacy `accounts.json` (bare list of `{id,name}`) → v1 with defaults, preserving profile directory names so existing logins survive.
+**Phase 2 update:** `schema_version` becomes `2` and two optional bounded arrays
+are added: `templates` (`id`, `title`, `body`, `created_ts`) and `reminders`
+(`id`, `account_id`, `title`, `due_ts`, `note`, `repeat_minutes`, `done`,
+`last_fired`). Migration from schema v1 is additive; v1 files continue to load
+with empty arrays. Both arrays are validated and trimmed in place by
+`ConfigStore.save()`. No database or new dependency is introduced.
+
+**Filesystem layout:** `$XDG_DATA_HOME/WhatsDuo/` (`0700`) → `config.json` (`0600`), `<account-id>/` (`0700`, Chromium profile — deliberately the same layout as v1.6.2 so existing QR logins survive), `<account-id>/cache/` (`0700`), `backups/` (future). `$XDG_CONFIG_HOME/autostart/org.whatsduo.WhatsDuo.desktop` for autostart. Migration: legacy `accounts.json` (bare list of `{id,name}`) → the current schema (v2) with defaults, preserving profile directory names so existing logins survive.
 
 ---
 

@@ -3,6 +3,64 @@
 All notable changes to this project are documented here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.8.0] — 2026-12-11 — Phase 2: Productivity
+
+### Added
+
+- **Clipboard-only message templates**: searchable add/edit/delete manager with
+  bounded, validated records. Templates are copied to the system clipboard for
+  the user to paste; there is no compose-box injection or fake "insert" button.
+- **Local account reminders**: one-off or repeating reminders attached to an
+  account, with optional notes. A timer checks due reminders every 30 seconds
+  and at startup, emits a native notification with an **Open account** action,
+  and persists fired state. These are explicitly *not* WhatsApp conversation
+  reminders.
+- **In-page find bar**: `Alt+F` / sidebar button uses the official
+  `QWebEngineView.findText()` API with forward/backward and case-sensitive
+  flags. It is gated by the provider capability matrix and searches only the
+  rendered page — not WhatsApp chat history.
+- **Notification centre filters**: text search, account filter, unread-only
+  toggle and copy-selected-text, all over the existing bounded local history.
+- New D-Bus methods `OpenTemplates`, `OpenReminders` and `FindInPage` for
+  desktop shortcut binding on X11 and Wayland.
+- Dedicated Phase 2 implementation report and expanded user/testing docs.
+
+### Changed
+
+- Config schema is now **v2**: optional `templates` and `reminders` arrays are
+  validated, bounded and persisted in the same atomic `0600` `config.json`.
+  Existing v1 documents and legacy `accounts.json` migrate additively; no
+  account IDs, QR sessions, settings, notification history or PIN data are lost.
+- Removing an account also removes its local reminders.
+- The sidebar is now a scroll area, so a long account list no longer pushes
+  productivity and security controls off-screen.
+- Version metadata, AppStream release notes, RPM changelog and DEB/Arch/Snap/
+  AppImage recipes updated to 1.8.0. No new runtime dependencies.
+
+### Fixed
+
+- `MessageTemplate` and `Reminder` deserialisation rejects invalid IDs, empty
+  titles, non-finite timestamps and invalid account IDs; list bounds are
+  enforced on every save.
+- The find bar's **Esc** shortcut works even when its line edit has focus.
+- The restriction test now distinguishes a real `runJavaScript(...)` call from
+  a documentation sentence saying that no such call exists.
+
+### Known limitations
+
+- Templates cannot be inserted into a chat and reminders cannot target a
+  conversation: WhatsApp Web exposes no supported compose-box or chat-metadata
+  API. See `docs/RESTRICTIONS.md`.
+- Repeating reminders reschedule once from the time they fire; missed intervals
+  while the app was closed are not replayed. One-off reminders due while closed
+  fire at the next launch.
+- Focus mode and per-account notification policies also suppress reminder
+  notifications, though the event remains in local notification history.
+- QtWebEngine profile data is still not encrypted; real WebEngine rendering and
+  GNOME/KDE/X11/Wayland notification behaviour still need the manual checklist
+  in `docs/TESTING.md`. Flatpak/Snap/RPM/Arch/AppImage recipes remain untested
+  starting points; release signing and automatic updates are not implemented.
+
 ## [1.7.0] — 2026-12-11 — Phase 1: Foundation
 
 ### Added
