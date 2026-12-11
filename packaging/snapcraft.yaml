@@ -1,0 +1,45 @@
+# Snap recipe — STARTING POINT, not yet CI-tested.
+name: whatsduo
+base: core22
+version: '1.7.0'
+summary: Lightweight multi-account WhatsApp Web workspace
+description: |
+  WhatsDuo runs several isolated WhatsApp Web accounts in one Qt window with
+  native notifications, a system tray, per-account notification settings and
+  an application PIN lock. No telemetry; no unofficial API access.
+grade: stable
+confinement: strict
+license: MIT
+
+apps:
+  whatsduo:
+    command: bin/whatsduo
+    desktop: usr/share/applications/org.whatsduo.WhatsDuo.desktop
+    plugs:
+      - network
+      - network-bind
+      - desktop
+      - desktop-legacy
+      - x11
+      - wayland
+      - home
+      - removable-media
+      - audio-playback
+      - system-tray-icon
+      - desktop-notifications
+
+parts:
+  whatsduo:
+    plugin: python
+    source: .
+    python-packages:
+      - PyQt6
+      - PyQt6-WebEngine
+    stage-packages:
+      - libnotify-bin
+      - libsecret-tools
+    override-build: |
+      craftctl default
+      install -Dm644 "$CRAFT_PART_SRC/whatsduo.svg" "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/scalable/apps/whatsduo.svg"
+      install -Dm644 "$CRAFT_PART_SRC/packaging/org.whatsduo.WhatsDuo.desktop" "$CRAFT_PART_INSTALL/usr/share/applications/org.whatsduo.WhatsDuo.desktop"
+      install -Dm644 "$CRAFT_PART_SRC/packaging/org.whatsduo.WhatsDuo.appdata.xml" "$CRAFT_PART_INSTALL/usr/share/metainfo/org.whatsduo.WhatsDuo.appdata.xml"

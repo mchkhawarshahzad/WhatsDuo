@@ -1,0 +1,3 @@
+# Runtime dependencies (QtDBus and QtMultimedia ship inside the PyQt6 wheel).
+PyQt6>=6.6
+PyQt6-WebEngine>=6.6

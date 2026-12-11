@@ -1,0 +1,108 @@
+import os
+from pathlib import Path
+
+import pytest
+
+try:
+    pytest.importorskip("PyQt6.QtWidgets")
+except ImportError as exc:  # missing system Qt libraries, not just the wheel
+    pytest.skip(f"Qt runtime unavailable: {exc}", allow_module_level=True)
+
+from whatsduo.core.models import AppSettings
+from whatsduo.core.notification_history import build_draft
+from whatsduo.core.models import Account
+from whatsduo.desktop.autostart import AutostartManager
+
+
+def test_autostart_enable_disable_is_real_and_opt_in(qapp, tmp_path):
+    manager = AutostartManager(tmp_path / "config", exec_command="whatsduo")
+    assert manager.is_enabled() is False
+    assert manager.set_enabled(True) is True
+    assert manager.path.is_file()
+    contents = manager.path.read_text(encoding="utf-8")
+    assert "Exec=whatsduo" in contents
+    assert "Hidden=true" not in contents
+    assert manager.is_enabled() is True
+    if os.name != "nt":
+        assert (manager.path.stat().st_mode & 0o777) == 0o644
+    assert manager.set_enabled(False) is True
+    assert not manager.path.exists()
+    assert manager.is_enabled() is False
+    assert manager.path.name == "org.whatsduo.WhatsDuo.desktop"
+
+
+def test_theme_tokens_and_manual_override(qapp):
+    from whatsduo.desktop.theme import DARK, LIGHT, ThemeManager
+
+    theme = ThemeManager(AppSettings(theme="light"))
+    assert theme.apply()["bg"] == LIGHT["bg"]
+    theme.settings.theme = "dark"
+    assert theme.apply()["bg"] == DARK["bg"]
+    assert theme.stylesheet(theme.tokens).strip().startswith("QMainWindow")
+
+
+def test_sound_player_handles_missing_backend_and_file(qapp, tmp_path):
+    from whatsduo.desktop.sounds import SoundPlayer
+
+    player = SoundPlayer()
+    assert player.play("") is False
+    assert player.play(str(tmp_path / "missing.wav")) is False
+    assert player.last_path == ""
+
+
+def test_dbus_service_callbacks_and_graceful_no_bus(qapp):
+    from whatsduo.desktop.dbus_service import AppDBusService
+
+    calls = []
+    service = AppDBusService({"show": lambda: calls.append("show")})
+    service._call("show")
+    assert calls == ["show"]
+    service._call("missing")  # must not raise
+    assert isinstance(service.register(), bool)
+
+
+def test_notification_backend_without_session_bus(qapp):
+    from whatsduo.desktop.notifications import DBusNotificationBackend
+
+    backend = DBusNotificationBackend()
+    assert isinstance(backend.available(), bool)
+    if not backend.available():
+        draft = build_draft(Account("a", "Work"), AppSettings(), "Alice", "Hello")
+        assert backend.notify(draft, ["default", "Open chat"]) == 0
+
+
+def test_download_manager_tracks_and_cancels(qapp):
+    from whatsduo.desktop.downloads import DownloadManager
+
+    class FakeRequest:
+        def __init__(self):
+            self.receivedBytesChanged = _Signal()
+            self.totalBytesChanged = _Signal()
+            self.stateChanged = _Signal()
+            self.isFinishedChanged = _Signal()
+            self.downloadFileNameChanged = _Signal()
+            self.downloadDirectoryChanged = _Signal()
+            self.cancelled = False
+
+        def downloadFileName(self): return "file.txt"
+        def downloadDirectory(self): return "/tmp"
+        def receivedBytes(self): return 10
+        def totalBytes(self): return 20
+        def state(self): return "DownloadInProgress"
+        def isPaused(self): return False
+        def cancel(self): self.cancelled = True
+        def pause(self): pass
+        def resume(self): pass
+
+    class _Signal:
+        def connect(self, *_args): pass
+
+    manager = DownloadManager()
+    request = FakeRequest()
+    item = manager.add(request)
+    assert item.filename == "file.txt"
+    assert item.path == "/tmp/file.txt"
+    manager.cancel(item)
+    assert request.cancelled is True
+    manager.clear_finished()
+    assert item in manager.items  # still in progress
