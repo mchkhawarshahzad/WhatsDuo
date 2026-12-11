@@ -62,7 +62,7 @@ def test_settings_shortcuts_default_and_bounds():
 
 def test_appconfig_roundtrip_and_deduplication():
     raw = {
-        "schema_version": 1,
+        "schema_version": 2,
         "accounts": [
             {"id": "acc-1", "name": "One"},
             {"id": "acc-1", "name": "Duplicate"},
@@ -84,3 +84,26 @@ def test_replace_helper():
     other = cfg.replace(settings=AppSettings.from_dict({"theme": "dark"}))
     assert other.settings.theme == "dark"
     assert cfg.settings.theme == "system"
+
+
+def test_phase2_collections_and_shortcuts():
+    raw = {
+        "schema_version": 2,
+        "accounts": [{"id": "acc-1", "name": "One"}],
+        "templates": [
+            {"id": "t1", "title": "Greeting", "body": "Hello", "created_ts": 1.0},
+            {"id": "", "title": "bad", "body": "bad"},
+        ],
+        "reminders": [
+            {"id": "r1", "account_id": "acc-1", "title": "Check", "due_ts": 10.0, "note": "n"},
+            {"id": "r2", "account_id": "acc-1", "title": "", "due_ts": 10.0},
+        ],
+    }
+    cfg = AppConfig.from_dict(raw)
+    assert len(cfg.templates) == 1 and cfg.templates[0].title == "Greeting"
+    assert len(cfg.reminders) == 1 and cfg.reminders[0].note == "n"
+    assert cfg.to_dict()["templates"][0]["id"] == "t1"
+    assert cfg.to_dict()["reminders"][0]["id"] == "r1"
+    for key in ("find_in_page", "templates", "reminders"):
+        assert key in default_shortcuts()
+        assert key in AppSettings.from_dict({}).shortcuts

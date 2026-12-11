@@ -12,7 +12,10 @@ import re
 from dataclasses import dataclass, field, fields
 from typing import Any
 
-SCHEMA_VERSION = 1
+from .reminders import Reminder
+from .templates import MessageTemplate
+
+SCHEMA_VERSION = 2
 
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -292,6 +295,9 @@ def default_shortcuts() -> dict[str, str]:
         "lock": "Ctrl+Shift+L",
         "focus_mode": "Ctrl+Shift+F",
         "notification_center": "Ctrl+Shift+N",
+        "find_in_page": "Alt+F",
+        "templates": "Ctrl+Shift+T",
+        "reminders": "Ctrl+Shift+R",
     }
 
 
@@ -301,6 +307,8 @@ class AppConfig:
     settings: AppSettings = field(default_factory=AppSettings)
     accounts: list[Account] = field(default_factory=list)
     notification_history: list[NotificationRecord] = field(default_factory=list)
+    templates: list[MessageTemplate] = field(default_factory=list)
+    reminders: list[Reminder] = field(default_factory=list)
     pin: dict[str, Any] | None = None
 
     @classmethod
@@ -322,12 +330,26 @@ class AppConfig:
                 record = NotificationRecord.from_dict(item)
                 if record:
                     history.append(record)
+        templates: list[MessageTemplate] = []
+        if isinstance(data.get("templates"), list):
+            for item in data["templates"]:
+                template = MessageTemplate.from_dict(item)
+                if template:
+                    templates.append(template)
+        reminders: list[Reminder] = []
+        if isinstance(data.get("reminders"), list):
+            for item in data["reminders"]:
+                reminder = Reminder.from_dict(item)
+                if reminder:
+                    reminders.append(reminder)
         pin = data.get("pin")
         return cls(
             schema_version=_int(data.get("schema_version"), SCHEMA_VERSION, 1, SCHEMA_VERSION),
             settings=AppSettings.from_dict(data.get("settings")),
             accounts=accounts,
             notification_history=history,
+            templates=templates,
+            reminders=reminders,
             pin=dict(pin) if isinstance(pin, dict) else None,
         )
 
@@ -337,6 +359,8 @@ class AppConfig:
             "settings": self.settings.to_dict(),
             "accounts": [a.to_dict() for a in self.accounts],
             "notification_history": [r.to_dict() for r in self.notification_history],
+            "templates": [t.to_dict() for t in self.templates],
+            "reminders": [r.to_dict() for r in self.reminders],
             "pin": dict(self.pin) if self.pin else None,
         }
 

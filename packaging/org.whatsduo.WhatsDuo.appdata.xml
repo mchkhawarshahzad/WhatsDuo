@@ -34,6 +34,11 @@
     <content_attribute id="social-chat">intense</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.8.0" date="2026-12-11">
+      <description>
+        <p>Phase 2 productivity: clipboard-only message templates, local account reminders, in-page find, searchable/filterable notification history, new D-Bus actions and additive config schema v2 migration. No WhatsApp message content is read or injected.</p>
+      </description>
+    </release>
     <release version="1.7.0" date="2026-12-11">
       <description>
         <p>Phase 1 foundation: modular architecture, hardened multi-account isolation, D-Bus notifications with actions, per-account settings, application lock, theme integration, XDG autostart and Linux packaging metadata.</p>

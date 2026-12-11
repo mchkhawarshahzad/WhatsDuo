@@ -8,6 +8,8 @@ expose a D-Bus service and let the user bind a shortcut in GNOME/KDE settings:
       --method org.whatsduo.WhatsDuo.Show
 
 ``SwitchAccount`` takes a 1-based index, ``SwitchTo`` an account id.
+``OpenTemplates``, ``OpenReminders`` and ``FindInPage`` open Phase 2
+productivity views without a global key grab.
 """
 
 from __future__ import annotations
@@ -90,6 +92,18 @@ class AppDBusService(QObject):
     @pyqtSlot()
     def OpenNotifications(self) -> None:
         self._call("open_notifications")
+
+    @pyqtSlot()
+    def OpenTemplates(self) -> None:
+        self._call("open_templates")
+
+    @pyqtSlot()
+    def OpenReminders(self) -> None:
+        self._call("open_reminders")
+
+    @pyqtSlot()
+    def FindInPage(self) -> None:
+        self._call("find_in_page")
 
     @pyqtSlot()
     def Quit(self) -> None:

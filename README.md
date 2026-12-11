@@ -4,10 +4,12 @@ A lightweight, privacy-focused **Linux messaging workspace** for multiple
 WhatsApp Web accounts — not just a browser wrapper. Built with Python and
 PyQt6/QtWebEngine.
 
-> Version 1.7.0 is the **Phase 1 foundation** release. See
-> [`docs/ASSESSMENT.md`](docs/ASSESSMENT.md) for the full architecture review
-> and roadmap, and [`docs/PHASE1_IMPLEMENTATION.md`](docs/PHASE1_IMPLEMENTATION.md)
-> for exactly what was implemented, tested and deferred.
+> Version 1.8.0 is the **Phase 2 productivity** release (Phase 1 shipped as
+> 1.7.0). See [`docs/ASSESSMENT.md`](docs/ASSESSMENT.md) for the full
+> architecture review and roadmap,
+> [`docs/PHASE1_IMPLEMENTATION.md`](docs/PHASE1_IMPLEMENTATION.md) for the
+> foundation, and [`docs/PHASE2_IMPLEMENTATION.md`](docs/PHASE2_IMPLEMENTATION.md)
+> for exactly what was added, tested and deferred in this phase.
 
 ## Features
 
@@ -31,7 +33,9 @@ PyQt6/QtWebEngine.
   system-wide shortcut binding (works on Wayland).
 - **Productivity** — customisable in-app shortcuts, download manager with
   custom directory, multiple windows / mini always-on-top chat window,
-  notification centre, and exact-host external-link handling.
+  searchable/filterable notification centre, in-page find, clipboard-only
+  message templates, local account reminders, and exact-host external-link
+  handling.
 - **Honest capability model** — provider abstraction with an explicit
   capability matrix; restricted features are documented, never faked.
 
@@ -39,10 +43,13 @@ PyQt6/QtWebEngine.
 
 WhatsApp Web exposes no supported API for message content or chat metadata,
 so the following are **not offered**: quick reply from notifications, global
-chat search, chat folders/pins, unread filters, compose-box template
-insertion, message summarisation/translation/transcription, or per-account
-proxies within one process. QtWebEngine session cookies are not encrypted on
-disk. See [`docs/RESTRICTIONS.md`](docs/RESTRICTIONS.md).
+chat search, chat folders/pins, unread *chat* filters, compose-box template
+insertion, conversation reminders, message summarisation/translation/
+transcription, or per-account proxies within one process. Templates are
+clipboard-only, reminders are local account reminders, and the find bar searches
+the rendered page via `QWebEngineView.findText()` — none of these read WhatsApp
+conversation data. QtWebEngine session cookies are not encrypted on disk.
+See [`docs/RESTRICTIONS.md`](docs/RESTRICTIONS.md).
 
 ## Install
 
@@ -58,7 +65,7 @@ python3 -m venv .venv
 
 ```bash
 ./scripts/build-deb.sh
-sudo dpkg -i ./pkg/whatsduo_1.7.0_all.deb && sudo apt -f install -y
+sudo dpkg -i ./pkg/whatsduo_1.8.0_all.deb && sudo apt -f install -y
 ```
 
 Flatpak, Snap, RPM, Arch and AppImage recipes live in `packaging/` as
@@ -69,7 +76,7 @@ paths, shortcuts and troubleshooting: [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)
 
 ```bash
 .venv/bin/pip install -r requirements-dev.txt
-QT_QPA_PLATFORM=minimal .venv/bin/python -m pytest tests -q
+QT_QPA_PLATFORM=minimal .venv/bin/python -m pytest tests
 python -m compileall -q whatsduo whatsduo.py windows
 ```
 
@@ -82,9 +89,10 @@ when the Qt runtime is unavailable. Manual desktop checklist:
 | Document | Contents |
 | --- | --- |
 | `docs/ASSESSMENT.md` | Existing feature inventory, gap analysis, architecture review, priority matrix, roadmap, config changes, security assessment, performance plan, testing strategy |
-| `docs/ARCHITECTURE.md` | Architecture decision records (ADR-1 … ADR-11), Phase 4/5 design sketches |
+| `docs/ARCHITECTURE.md` | Architecture decision records (ADR-1 … ADR-14), Phase 4/5 design sketches |
 | `docs/RESTRICTIONS.md` | Exactly what WhatsApp Web / QtWebEngine do and do not expose |
-| `docs/PHASE1_IMPLEMENTATION.md` | Files, implementation details, dependencies, tests, limitations and docs per feature |
+| `docs/PHASE1_IMPLEMENTATION.md` | Phase 1 files, implementation details, dependencies, tests, limitations and docs per feature |
+| `docs/PHASE2_IMPLEMENTATION.md` | Phase 2 files, implementation details, dependencies, tests, limitations and docs per feature |
 | `docs/USER_GUIDE.md` | Installation, configuration, shortcuts, D-Bus commands, troubleshooting |
 | `docs/TESTING.md` | Automated + manual test strategy |
 | `CHANGELOG.md` | Version history |

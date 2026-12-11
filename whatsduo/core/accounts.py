@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .config import ConfigStore
 from .models import SAFE_ID, Account, AppConfig
+from .reminders import ReminderStore
 
 log = logging.getLogger(__name__)
 
@@ -95,6 +96,7 @@ class AccountRegistry:
         self.config.notification_history[:] = [
             r for r in self.config.notification_history if r.account_id != account_id
         ]
+        ReminderStore(self.config.reminders).remove_account(account_id)
         self.store.save(self.config)
         return account
 

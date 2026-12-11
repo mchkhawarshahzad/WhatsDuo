@@ -15,14 +15,16 @@ from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSlot
 from PyQt6.QtGui import QKeySequence
 from PyQt6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
-    QPushButton, QStackedWidget, QVBoxLayout, QWidget,
+    QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from .. import APP_NAME, __version__
 from ..core.accounts import AccountRegistry
 from ..core.config import ConfigStore
 from ..core.models import AppConfig
+from ..core.reminders import ReminderStore
 from ..core.security import verify_pin
+from ..core.templates import TemplateStore
 from ..desktop.autostart import AutostartManager
 from ..desktop.icons import app_icon
 from ..desktop.theme import ThemeManager
@@ -30,7 +32,10 @@ from .detached_window import DetachedWindow
 from .dialogs import (
     AccountDialog, DownloadsDialog, NotificationCenterDialog, PreferencesDialog, show_about,
 )
+from .find_bar import FindBar
 from .lock_overlay import LockOverlay
+from .reminders_dialog import RemindersDialog
+from .templates_dialog import TemplatesDialog
 
 log = logging.getLogger(__name__)
 
@@ -55,6 +60,9 @@ class MainWindow(QMainWindow):
         autostart: AutostartManager | None = None,
         tray: Any = None,
         downloads: Any = None,
+        templates: TemplateStore | None = None,
+        reminders: ReminderStore | None = None,
+        reminder_scheduler: Any = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -67,6 +75,11 @@ class MainWindow(QMainWindow):
         self.autostart = autostart
         self.tray = tray
         self.downloads = downloads
+        self.templates = templates if templates is not None else TemplateStore(config.templates)
+        self.reminders = reminders if reminders is not None else ReminderStore(config.reminders)
+        config.templates = self.templates.records
+        config.reminders = self.reminders.records
+        self.reminder_scheduler = reminder_scheduler
 
         self.setWindowTitle(f"{APP_NAME} {__version__}")
         self.setWindowIcon(app_icon())
@@ -100,9 +113,20 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.placeholder)
         self.stack.addWidget(self.privacy_page)
 
+        self.find_bar = FindBar()
+        self.find_bar.hide()
+        self.find_bar.findRequested.connect(self._on_find_requested)
+        self.find_bar.closed.connect(self._on_find_closed)
+        self.content_area = QWidget()
+        content_layout = QVBoxLayout(self.content_area)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(0)
+        content_layout.addWidget(self.find_bar)
+        content_layout.addWidget(self.stack, 1)
+
         main_layout.addWidget(self.sidebar)
         main_layout.addWidget(self.toggle_btn)
-        main_layout.addWidget(self.stack, 1)
+        main_layout.addWidget(self.content_area, 1)
 
         self.lock_overlay = LockOverlay(self._verify_pin, self.central)
         self.lock_overlay.hide()
@@ -123,11 +147,15 @@ class MainWindow(QMainWindow):
         self.activity_timer.start(10_000)
 
     # -- construction helpers ---------------------------------------------
-    def _build_sidebar(self) -> QWidget:
-        sidebar = QWidget()
+    def _build_sidebar(self) -> QScrollArea:
+        # Scrollable so a large account list never pushes controls off-screen.
+        sidebar = QScrollArea()
         sidebar.setObjectName("Sidebar")
         sidebar.setFixedWidth(180)
-        layout = QVBoxLayout(sidebar)
+        sidebar.setWidgetResizable(True)
+        sidebar.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        content = QWidget()
+        layout = QVBoxLayout(content)
         layout.setContentsMargins(10, 12, 10, 12)
         layout.setSpacing(6)
         brand = QLabel(APP_NAME)
@@ -146,7 +174,10 @@ class MainWindow(QMainWindow):
 
         for label, callback in (
             ("Account settings", self.edit_active_account),
+            ("Find in page", self.open_find),
             ("Notification centre", self.open_notification_center),
+            ("Templates", self.open_templates),
+            ("Reminders", self.open_reminders),
             ("Downloads", self.open_downloads),
             ("Focus mode", self.toggle_focus),
             ("Preferences", self.open_preferences),
@@ -175,6 +206,7 @@ class MainWindow(QMainWindow):
         hint.setObjectName("Hint")
         hint.setWordWrap(True)
         layout.addWidget(hint)
+        sidebar.setWidget(content)
         return sidebar
 
     def _make_placeholder(self, title: str, detail: str) -> QWidget:
@@ -219,6 +251,8 @@ class MainWindow(QMainWindow):
                 self.tray.lockRequested.connect(self.lock)
         if self.theme is not None:
             self.theme.changed.connect(lambda _tokens: self._refresh_account_buttons())
+        if self.reminder_scheduler is not None and hasattr(self.reminder_scheduler, "reminderDue"):
+            self.reminder_scheduler.reminderDue.connect(self._on_reminder_due)
 
     # -- account list ------------------------------------------------------
     def _rebuild_accounts(self) -> None:
@@ -453,6 +487,56 @@ class MainWindow(QMainWindow):
         if self.downloads:
             DownloadsDialog(self.downloads, self).exec()
 
+    # -- Phase 2: in-page find, templates, reminders -----------------------
+    def open_find(self) -> None:
+        account = self.config.accounts[self._current_index()] if self.config.accounts else None
+        if account is None:
+            self.status_label.setText("Add an account before searching.")
+            return
+        if hasattr(self.sessions, "supports_page_search") and not self.sessions.supports_page_search(account.id):
+            self.status_label.setText("This provider does not support in-page search.")
+            return
+        self.find_bar.show_focus()
+
+    @pyqtSlot(str, bool, bool)
+    def _on_find_requested(self, text: str, forward: bool, case_sensitive: bool) -> None:
+        account = self.config.accounts[self._current_index()] if self.config.accounts else None
+        if account is None:
+            return
+        if not text:
+            self.find_bar.set_match_state(None)
+            if hasattr(self.sessions, "clear_find"):
+                self.sessions.clear_find(account.id)
+            return
+        callback = lambda found: self.find_bar.set_match_state(bool(found))
+        ok = self.sessions.find_text(
+            account.id, text, forward=forward, case_sensitive=case_sensitive, callback=callback
+        )
+        if not ok:
+            self.find_bar.set_match_state(False)
+
+    def _on_find_closed(self) -> None:
+        account = self.config.accounts[self._current_index()] if self.config.accounts else None
+        if account and hasattr(self.sessions, "clear_find"):
+            self.sessions.clear_find(account.id)
+        self.stack.setFocus()
+
+    def open_templates(self) -> None:
+        TemplatesDialog(self.templates, self.store.save, self).exec()
+
+    def open_reminders(self) -> None:
+        RemindersDialog(self.reminders, self.config.accounts, self.store.save, self).exec()
+
+    @pyqtSlot(object)
+    def _on_reminder_due(self, reminder: object) -> None:
+        account_id = str(getattr(reminder, "account_id", ""))
+        account = self.config.account_by_id(account_id)
+        if account is None or self.notifications is None:
+            return
+        if hasattr(self.notifications, "notify_reminder"):
+            self.notifications.notify_reminder(account, reminder)
+            self.status_label.setText(f"Reminder: {getattr(reminder, 'title', '')}")
+
     def clear_session_data(self) -> None:
         if hasattr(self.sessions, "clear_all_data"):
             self.sessions.clear_all_data()
@@ -588,6 +672,8 @@ class MainWindow(QMainWindow):
 
     @pyqtSlot()
     def quit_app(self) -> None:
+        if self.reminder_scheduler is not None and hasattr(self.reminder_scheduler, "stop"):
+            self.reminder_scheduler.stop()
         if hasattr(self.sessions, "release_all"):
             self.sessions.release_all()
         self.store.save()
@@ -640,5 +726,14 @@ class MainWindow(QMainWindow):
             return True
         if sequence == shortcuts.get("notification_center"):
             self.open_notification_center()
+            return True
+        if sequence == shortcuts.get("find_in_page"):
+            self.open_find()
+            return True
+        if sequence == shortcuts.get("templates"):
+            self.open_templates()
+            return True
+        if sequence == shortcuts.get("reminders"):
+            self.open_reminders()
             return True
         return super().eventFilter(obj, event)

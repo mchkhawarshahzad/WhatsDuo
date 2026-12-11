@@ -32,7 +32,7 @@ class ProviderCapabilities:
     pinned_chats: bool = False
     unread_filter: bool = False
     compose_injection: bool = False
-    reminders: bool = False
+    reminders: bool = False                # conversation reminders; app-level local reminders need no provider API
     voice_transcription: bool = False
     ai_message_summaries: bool = False
 

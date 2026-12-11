@@ -70,7 +70,8 @@ def test_required_docs_exist_and_are_linked_from_readme():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     for name in (
         "ASSESSMENT.md", "ARCHITECTURE.md", "RESTRICTIONS.md",
-        "PHASE1_IMPLEMENTATION.md", "USER_GUIDE.md", "TESTING.md",
+        "PHASE1_IMPLEMENTATION.md", "PHASE2_IMPLEMENTATION.md",
+        "USER_GUIDE.md", "TESTING.md",
     ):
         assert (ROOT / "docs" / name).is_file()
         assert f"docs/{name}" in readme
@@ -87,10 +88,14 @@ def test_restricted_features_are_documented_not_implemented():
     for phrase in ("quick reply", "global chat search", "chat folders", "per-account proxy"):
         assert phrase in restrictions
     # No JS injection into WhatsApp Web anywhere in the app source.
+    import re
+
     for source in (ROOT / "whatsduo").rglob("*.py"):
         text = source.read_text(encoding="utf-8")
-        assert "runJavaScript" not in text
-        assert "QWebEngineScript(" not in text
+        # Mentions in documentation (e.g. "no runJavaScript") are fine; actual
+        # calls are not.
+        assert not re.search(r"runJavaScript\s*\(", text), source
+        assert not re.search(r"QWebEngineScript\s*\(", text), source
 
 
 def test_ci_workflow_runs_tests():

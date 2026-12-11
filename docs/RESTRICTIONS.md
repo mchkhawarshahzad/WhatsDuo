@@ -13,7 +13,7 @@ technically restricted features.
 | Page load state | `loadStarted`, `loadFinished`, `urlChanged` | Honest status indicator |
 | Feature permissions | `QWebEnginePermission` / `featurePermissionRequested` | Consent dialog |
 | Downloads | `QWebEngineDownloadRequest` | Download manager |
-| In-page text search | `QWebEngineView.findText()` | Per-page search only |
+| In-page text search | `QWebEngineView.findText()` | Per-page find bar (`Alt+F`) only; no global chat search |
 | Persistent profiles | `QWebEngineProfile` | Isolated sessions |
 
 ## What WhatsApp Web does NOT expose
@@ -21,9 +21,10 @@ technically restricted features.
 | Requested feature | Why it cannot be shipped | What we do instead |
 | --- | --- | --- |
 | Quick reply from notification | Needs DOM/compose-box injection or an unofficial API. `QWebEngineNotification` has no reply field and freedesktop inline-reply is a nonstandard DE extension. | One real notification action: **Open chat** (`notification.click()` + focus account) |
-| Global chat search across accounts | Requires reading WhatsApp's chat database/state. | Nothing; per-page `Ctrl+F` remains available inside the web view |
-| Chat folders/categories, favourites/pins, unread filter, conversation reminders | Requires chat metadata and write access to WhatsApp's UI state. | Nothing. These are not faked with inert UI controls |
-| Message templates inserted into the compose box | Requires DOM injection. | A clipboard-based template manager may be added later (copy only, no injection) |
+| Global chat search across accounts | Requires reading WhatsApp's chat database/state. | No global search. An in-page find bar uses `QWebEngineView.findText()` on the rendered page; Chromium's `Ctrl+F` remains available inside the web view |
+| Chat folders/categories, favourites/pins, unread chat filter, conversation reminders | Requires chat metadata and write access to WhatsApp's UI state. | Nothing. These are not faked with inert UI controls. The notification centre's "unread" filter applies only to WhatsDuo's local notification history, not WhatsApp chats |
+| Message templates inserted into the compose box | Requires DOM injection. | Clipboard-only template manager: search, add, edit, delete and **Copy to clipboard**. The user pastes manually; there is no "insert into chat" control |
+| WhatsApp conversation reminders | Requires chat metadata and a provider-side reminder API. | Local **account-level** reminders only: title, note, due time and repeat interval stored in `config.json`; a due reminder focuses an account. They are clearly labelled as app-level, never attached to a conversation |
 | Message summarisation, suggested replies, grammar correction, rewriting, incoming/outgoing translation, voice transcription | All require message content, which this app deliberately does not read. | Phase 4 design: explicit-consent AI on user-pasted/selected text only, with a provider disclosure |
 | Actual WhatsApp connection/auth state (connected, QR pending, logged out, banned) | Internal application state, not exposed. | Page load state only, clearly labelled |
 | Per-account proxy settings | QtWebEngine has no per-profile proxy API; Chromium proxy flags are process-wide. | Global proxy at startup (restart required); per-account proxies deferred to Phase 4 process isolation |
@@ -36,6 +37,8 @@ technically restricted features.
 * No JavaScript is injected into `web.whatsapp.com`.
 * No unofficial WhatsApp API/library is used.
 * No interception or decryption of E2EE content.
+* Templates, local reminders and notification history are local data only; the
+  app never reads WhatsApp message content to populate them.
 * No telemetry, analytics or third-party requests other than WhatsApp Web
   itself and links the user explicitly opens.
 * Every future AI/provider integration must be opt-in per request and must

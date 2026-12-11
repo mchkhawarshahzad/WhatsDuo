@@ -44,11 +44,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     from .core.accounts import AccountRegistry
     from .core.notification_history import NotificationHistory
+    from .core.reminders import ReminderStore
+    from .core.templates import TemplateStore
     from .desktop.autostart import AutostartManager
     from .desktop.dbus_service import AppDBusService, notify_existing_instance
     from .desktop.downloads import DownloadManager
     from .desktop.icons import app_icon
     from .desktop.notifications import NotificationService
+    from .desktop.reminders import ReminderScheduler
     from .desktop.sessions import SessionManager
     from .desktop.theme import ThemeManager
     from .desktop.tray import TrayController
@@ -69,6 +72,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     registry = AccountRegistry(store, config)
     history = NotificationHistory(config.notification_history, config.settings.notification_history_limit)
     config.notification_history = history.records  # write-through list
+    templates = TemplateStore(config.templates)
+    reminders = ReminderStore(config.reminders)
+    config.templates = templates.records
+    config.reminders = reminders.records
 
     downloads = DownloadManager()
     notifications = NotificationService(store, history)
@@ -82,8 +89,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         tray.show()
         notifications.set_tray(tray.icon)
 
+    reminder_scheduler = ReminderScheduler(store, reminders)
     window = MainWindow(
-        config, store, registry, sessions, notifications, theme, autostart, tray, downloads
+        config, store, registry, sessions, notifications, theme, autostart, tray,
+        downloads, templates, reminders, reminder_scheduler,
     )
 
     dbus = AppDBusService(
@@ -94,6 +103,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             "switch_to": window.switch_to_account,
             "toggle_focus": window.toggle_focus,
             "open_notifications": window.open_notification_center,
+            "open_templates": window.open_templates,
+            "open_reminders": window.open_reminders,
+            "find_in_page": window.open_find,
             "quit": window.quit_app,
         }
     )
@@ -103,6 +115,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if config.settings.launch_at_startup:
         autostart.set_enabled(True)
     sessions.preload_startup_accounts()
+    reminder_scheduler.start()
+    reminder_scheduler.check()  # fire anything that became due while closed
     if config.settings.start_minimized and tray is not None:
         window.hide()
     else:

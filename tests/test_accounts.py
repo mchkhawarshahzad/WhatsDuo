@@ -3,6 +3,7 @@ import pytest
 from whatsduo.core.accounts import AccountRegistry, InvalidAccountId, safe_account_id
 from whatsduo.core.config import ConfigStore
 from whatsduo.core.models import NotificationRecord
+from whatsduo.core.reminders import Reminder
 
 
 @pytest.fixture
@@ -47,6 +48,16 @@ def test_remove_also_drops_notification_history(registry):
     reg.remove(account.id)
     assert all(r.account_id != account.id for r in cfg.notification_history)
     assert len(cfg.notification_history) == 1
+
+
+def test_remove_also_drops_local_reminders(registry):
+    reg, store, cfg = registry
+    account = reg.add("Work")
+    cfg.reminders.append(Reminder("r1", account.id, "Check support", 100.0))
+    cfg.reminders.append(Reminder("r2", cfg.accounts[0].id, "Personal", 200.0))
+    reg.remove(account.id)
+    assert [r.id for r in cfg.reminders] == ["r2"]
+    assert [r.id for r in store.load().reminders] == ["r2"]
 
 
 def test_purge_session_dir_only_removes_direct_children(registry, tmp_path):

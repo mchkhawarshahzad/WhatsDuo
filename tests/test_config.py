@@ -37,7 +37,7 @@ def test_legacy_migration_preserves_ids_and_directories(tmp_path):
     store = ConfigStore(root)
     cfg = store.load()
     assert [a.id for a in cfg.accounts] == ["profile_1", "profile_2"]
-    assert cfg.schema_version == 1
+    assert cfg.schema_version == 2  # legacy list is migrated to the current schema
     assert store.path.is_file()
     # The old directories are reused, so existing QR logins survive.
     assert store.session_dir("profile_1").is_dir()

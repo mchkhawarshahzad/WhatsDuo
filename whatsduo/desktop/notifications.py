@@ -3,9 +3,10 @@
 Delivery chain (best to worst):
 
 1. D-Bus ``org.freedesktop.Notifications`` via QtDBus — supports actions and
-   ``replaces_id`` grouping. The single exposed action is **Open chat**, which
-   calls the official ``QWebEngineNotification.click()`` API and focuses the
-   owning account. Quick reply is intentionally NOT offered (see assessment).
+   ``replaces_id`` grouping. Web notifications expose **Open chat**, which calls
+   the official ``QWebEngineNotification.click()`` API and focuses the owning
+   account; local account reminders expose **Open account** and do not call a
+   web notification. Quick reply is intentionally NOT offered (see assessment).
 2. ``notify-send`` CLI via ``QProcess.startDetached`` (no zombie processes).
 3. ``QSystemTrayIcon.showMessage`` as a last resort.
 
@@ -158,9 +159,26 @@ class NotificationService(QObject):
         self._record(account, draft, title)
         return draft
 
-    def _deliver(self, account: Account, draft: NotificationDraft, web_notification: object) -> None:
+    def notify_reminder(self, account: Account, reminder: object) -> NotificationDraft:
+        """Deliver a local account reminder (no WhatsApp message content involved)."""
+        title = f"Reminder: {getattr(reminder, 'title', 'Reminder')}"
+        body = str(getattr(reminder, "note", "") or "You asked to be reminded about this account.")
+        draft = build_draft(account, self.store.config.settings, title, body)
+        if draft.deliver:
+            self._deliver(account, draft, None, action_label="Open account")
+        self._record(account, draft, title)
+        return draft
+
+    def _deliver(
+        self,
+        account: Account,
+        draft: NotificationDraft,
+        web_notification: object | None,
+        *,
+        action_label: str = "Open chat",
+    ) -> None:
         notification_id = self.backend.notify(
-            draft, ["default", "Open chat"], self._replace_ids.get(account.id, 0)
+            draft, ["default", action_label], self._replace_ids.get(account.id, 0)
         )
         if notification_id:
             self._replace_ids[account.id] = notification_id
