@@ -15,7 +15,7 @@ except ImportError as exc:  # missing system Qt libraries, not just the wheel
 
 from PyQt6.QtCore import QObject, Qt, pyqtSignal
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QWidget
+from PyQt6.QtWidgets import QApplication, QPushButton, QWidget
 
 from whatsduo.core.accounts import AccountRegistry
 from whatsduo.core.config import ConfigStore
@@ -396,6 +396,71 @@ def test_notification_center_filters_and_copies(window):
 
 
 # -- Phase 3 ---------------------------------------------------------------
+def test_main_window_exposes_ai_tools_and_rebuilds_assistant(window, monkeypatch):
+    win, store, config, registry, sessions, notifications, tray = window
+    import whatsduo.ui.main_window as main_window_module
+
+    assert config.settings.shortcuts["ai_tools"] == "Ctrl+Shift+A"
+    assert any(
+        button.text() == "AI text tools"
+        for button in win.findChildren(QPushButton)
+    )
+
+    calls = {}
+
+    class FakeAIDialog:
+        def __init__(self, settings, assistant, on_change=None, parent=None):
+            calls.update(
+                settings=settings, assistant=assistant,
+                on_change=on_change, parent=parent,
+            )
+
+        def exec(self):
+            return 0
+
+    monkeypatch.setattr(main_window_module, "AIDialog", FakeAIDialog)
+    win.open_ai_tools()
+    assert calls["settings"] is config.settings
+    assert calls["assistant"] is win.ai_assistant
+    assert callable(calls["on_change"])
+    assert calls["parent"] is win
+
+    class FakePreferencesDialog:
+        class DialogCode:
+            Accepted = 1
+
+        def __init__(self, *args, **kwargs):
+            self.change_report = {"ai_changed": True}
+
+        def exec(self):
+            return 1
+
+    old_assistant = win.ai_assistant
+    monkeypatch.setattr(main_window_module, "PreferencesDialog", FakePreferencesDialog)
+    win.open_preferences()
+    assert win.ai_assistant is not old_assistant
+
+
+def test_preferences_ai_tab_saves_only_non_secret_settings(window):
+    win, store, config, registry, sessions, notifications, tray = window
+    dialog = PreferencesDialog(config, store, None, on_clear_data=lambda: None, parent=win)
+    index = dialog.ai_provider.findData("openai_compatible")
+    assert index >= 0
+    dialog.ai_provider.setCurrentIndex(index)
+    dialog.ai_endpoint.setText("https://ai.example.com/v1")
+    dialog.ai_model.setText("model-x")
+    dialog.ai_target_language.setText("French")
+    dialog._save()
+    assert config.settings.ai_provider == "openai_compatible"
+    assert config.settings.ai_endpoint == "https://ai.example.com/v1"
+    assert config.settings.ai_model == "model-x"
+    assert config.settings.ai_target_language == "French"
+    saved = store.path.read_text(encoding="utf-8")
+    assert "ai_endpoint" in saved
+    assert "api_key" not in saved
+    assert dialog.change_report["ai_changed"] is True
+
+
 def test_passphrase_dialog_validation():
     from PyQt6.QtWidgets import QDialog
 

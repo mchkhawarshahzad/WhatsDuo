@@ -16,7 +16,8 @@
       It is a desktop wrapper around WhatsApp Web, not an unofficial API
       client: features requiring access to message content (quick reply from
       notifications, global chat search, chat folders, AI summaries) are not
-      offered. No telemetry is collected.
+      offered. Optional AI text tools operate only on explicitly pasted text
+      after per-request consent and exact disclosure. No telemetry is collected.
     </p>
   </description>
   <launchable type="desktop-id">org.whatsduo.WhatsDuo.desktop</launchable>
@@ -34,6 +35,11 @@
     <content_attribute id="social-chat">intense</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.10.0" date="2026-12-11">
+      <description>
+        <p>Phase 4a advanced features: consent-gated AI text tools with a separate capability matrix, exact per-request disclosure, Secret Service API keys, an offline default provider, optional OpenAI-compatible rewrite/translation, new sidebar/shortcut/D-Bus action, and expanded user/testing docs. No new runtime dependencies; no WhatsApp message content is read.</p>
+      </description>
+    </release>
     <release version="1.9.0" date="2026-12-11">
       <description>
         <p>Phase 3 security: AES-256-GCM encrypted configuration backups with explicit passphrases, best-effort secure cache/session wipe, a web-feature permission audit with revoke controls, and an explicit telemetry policy. Adds the cryptography runtime dependency; no WhatsApp message content or session cookies are included in backups.</p>

@@ -3,6 +3,67 @@
 All notable changes to this project are documented here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.10.0] — 2026-12-11 — Phase 4a: Consent-gated AI text tools
+
+### Added
+
+- **Consent-gated AI text tools**: a capability-driven provider abstraction
+  with an offline deterministic text-cleanup provider as the default and an
+  optional OpenAI-compatible external provider for rewrite/translation. The
+  dialog works only on text the user explicitly pastes; it never reads a
+  `QWebEngineView`, injects a result into a chat, or persists prompts/results.
+- **Per-request consent and exact disclosure**: every operation shows the exact
+  request body (or exact locally processed text), the provider disclosure and
+  endpoint/model. Consent is a SHA-256 fingerprint bound to the exact text,
+  operation, target language, provider, endpoint, model and disclosure text;
+  changing any of these invalidates it. There is no blanket "always allow".
+- **Secret Service API keys**: external-provider keys are stored only through
+  the existing freedesktop Secret Service adapter, passed on stdin to
+  `secret-tool`, and sent separately in the `Authorization` header. No key is
+  written to `config.json`, a backup, a log or the request-body preview, and
+  there is no plaintext file fallback.
+- **Honest AI capability matrix**: the local offline provider offers rewrite
+  only; the external provider offers rewrite and translation. Unsupported
+  operations are absent from the UI and rejected by the service layer. A
+  configured SOCKS5 proxy disables the external provider because Python's
+  `urllib` cannot honour it; a configured HTTP proxy is used for external
+  requests, while loopback endpoints bypass it.
+- New **AI text tools** sidebar action, `Ctrl+Shift+A` shortcut, D-Bus
+  `OpenAITools()` method, Preferences → AI tab for non-secret provider/endpoint/
+  model/default-language settings, and `docs/PHASE4_IMPLEMENTATION.md`.
+
+### Changed
+
+- Config remains schema v2 with additive, bounded, non-secret AI settings.
+  Fresh configs now include **all** default shortcuts (including the new
+  `ai_tools` entry) rather than an empty shortcut map until the first restart.
+- Preferences → Security and the security centre now state that optional
+  external AI requests are consent-gated; telemetry remains hard-disabled and
+  no automatic third-party requests were added.
+- Version metadata, AppStream release notes and RPM changelog updated to 1.10.0.
+
+### Dependencies
+
+- **None new.** The external provider uses Python's standard `urllib` and
+  `json`; the existing `cryptography>=42` dependency is unchanged.
+
+### Known limitations
+
+- Phase 4a is only the first independently testable slice of Phase 4.
+  Per-account process isolation (true per-account proxies) and a second
+  messenger provider using an official API remain Phase 4b; the signed plugin
+  ecosystem, validated non-DEB packages and signed updates remain Phase 5.
+- The offline provider is deterministic whitespace cleanup, **not** generative
+  AI. External translation/rewrite quality and provider-side retention are
+  controlled by the chosen external endpoint, not by WhatsDuo.
+- External AI requests are never automatic, but the exact pasted text and a
+  fixed instruction do leave the machine after consent. Do not paste secrets.
+- Python strings cannot be reliably zeroised in memory; prompts and results are
+  cleared from dialog widgets on close but are not written to disk or history.
+- Real external AI endpoints, GNOME/KDE Secret Service, notifications, tray,
+  audio, X11/Wayland and QtWebEngine runtime behaviour still require the manual
+  checklist in `docs/TESTING.md`.
+
 ## [1.9.0] — 2026-12-11 — Phase 3: Security
 
 ### Added

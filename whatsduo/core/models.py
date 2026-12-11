@@ -24,6 +24,13 @@ VALID_THEMES = {"system", "light", "dark"}
 VALID_PERMISSION_DECISIONS = {"ask", "allow", "deny"}
 DEFAULT_ACCENT = "#00a884"
 
+# Phase 4a: non-secret AI preferences. API keys live only in Secret Service.
+VALID_AI_PROVIDERS = {"local_text_tools", "openai_compatible"}
+DEFAULT_AI_PROVIDER = "local_text_tools"
+DEFAULT_AI_ENDPOINT = "https://api.openai.com/v1/chat/completions"
+DEFAULT_AI_MODEL = "gpt-4o-mini"
+DEFAULT_AI_TARGET_LANGUAGE = ""
+
 
 def _bool(value: Any, default: bool) -> bool:
     if isinstance(value, bool):
@@ -45,6 +52,12 @@ def _str(value: Any, default: str, maximum: int = 4096) -> str:
     if not isinstance(value, str):
         return default
     return value[:maximum]
+
+
+def _clean_text(value: Any, default: str, maximum: int) -> str:
+    """Bounded, NUL-free text for non-secret settings."""
+    text = _str(value, default, maximum).replace("\x00", "").strip()
+    return text[:maximum] or default
 
 
 @dataclass
@@ -222,8 +235,12 @@ class AppSettings:
     privacy_mode: bool = False
     hide_notification_previews: bool = False
     global_proxy: ProxyConfig = field(default_factory=ProxyConfig)
-    shortcuts: dict[str, str] = field(default_factory=dict)
+    shortcuts: dict[str, str] = field(default_factory=lambda: default_shortcuts())
     telemetry_enabled: bool = False
+    ai_provider: str = DEFAULT_AI_PROVIDER
+    ai_endpoint: str = DEFAULT_AI_ENDPOINT
+    ai_model: str = DEFAULT_AI_MODEL
+    ai_target_language: str = DEFAULT_AI_TARGET_LANGUAGE
 
     @classmethod
     def from_dict(cls, data: Any) -> "AppSettings":
@@ -238,6 +255,9 @@ class AppSettings:
                 if isinstance(key, str) and isinstance(value, str):
                     shortcuts[key[:64]] = value[:64]
         schedule = data.get("focus_schedule")
+        ai_provider = _str(data.get("ai_provider"), DEFAULT_AI_PROVIDER, 64).lower()
+        if ai_provider not in VALID_AI_PROVIDERS:
+            ai_provider = DEFAULT_AI_PROVIDER
         return cls(
             theme=theme,
             close_to_tray=_bool(data.get("close_to_tray"), True),
@@ -259,6 +279,12 @@ class AppSettings:
             global_proxy=ProxyConfig.from_dict(data.get("global_proxy")),
             shortcuts={**default_shortcuts(), **shortcuts},
             telemetry_enabled=False,  # hard policy: never enabled by a config file
+            ai_provider=ai_provider,
+            ai_endpoint=_clean_text(data.get("ai_endpoint"), DEFAULT_AI_ENDPOINT, 2048),
+            ai_model=_clean_text(data.get("ai_model"), DEFAULT_AI_MODEL, 100),
+            ai_target_language=_clean_text(
+                data.get("ai_target_language"), DEFAULT_AI_TARGET_LANGUAGE, 64
+            ) if data.get("ai_target_language") else DEFAULT_AI_TARGET_LANGUAGE,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -283,6 +309,10 @@ class AppSettings:
             "global_proxy": self.global_proxy.to_dict(),
             "shortcuts": dict(self.shortcuts),
             "telemetry_enabled": False,
+            "ai_provider": self.ai_provider,
+            "ai_endpoint": self.ai_endpoint,
+            "ai_model": self.ai_model,
+            "ai_target_language": self.ai_target_language,
         }
 
 
@@ -299,6 +329,7 @@ def default_shortcuts() -> dict[str, str]:
         "templates": "Ctrl+Shift+T",
         "reminders": "Ctrl+Shift+R",
         "security_center": "Ctrl+Shift+B",
+        "ai_tools": "Ctrl+Shift+A",
     }
 
 

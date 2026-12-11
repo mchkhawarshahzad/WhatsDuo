@@ -9,8 +9,9 @@ expose a D-Bus service and let the user bind a shortcut in GNOME/KDE settings:
 
 ``SwitchAccount`` takes a 1-based index, ``SwitchTo`` an account id.
 ``OpenTemplates``, ``OpenReminders`` and ``FindInPage`` open Phase 2
-productivity views; ``OpenSecurity`` opens the Phase 3 security centre. All
-work without a global key grab.
+productivity views; ``OpenSecurity`` opens the Phase 3 security centre and
+``OpenAITools`` opens the Phase 4a consent-gated text tools. All work without a
+global key grab.
 """
 
 from __future__ import annotations
@@ -109,6 +110,10 @@ class AppDBusService(QObject):
     @pyqtSlot()
     def OpenSecurity(self) -> None:
         self._call("open_security")
+
+    @pyqtSlot()
+    def OpenAITools(self) -> None:
+        self._call("open_ai_tools")
 
     @pyqtSlot()
     def Quit(self) -> None:

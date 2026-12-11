@@ -1,6 +1,6 @@
 # Fedora/RPM spec — STARTING POINT, not yet CI-tested.
 Name:           whatsduo
-Version:        1.9.0
+Version:        1.10.0
 Release:        1%{?dist}
 Summary:        Lightweight multi-account WhatsApp Web workspace
 License:        MIT
@@ -17,7 +17,8 @@ Recommends:     libsecret
 %description
 WhatsDuo runs several isolated WhatsApp Web sessions in one Qt application
 with native notifications, a system tray, per-account notification settings,
-an application PIN lock and light/dark theme integration.
+an application PIN lock, light/dark theme integration and consent-gated AI text
+tools that operate only on explicitly pasted text.
 
 %prep
 %autosetup
@@ -44,6 +45,10 @@ install -Dm644 README.md %{buildroot}%{_docdir}/whatsduo/README.md
 %{_docdir}/whatsduo/README.md
 
 %changelog
+* Fri Dec 11 2026 SamraLabs - 1.10.0-1
+- Phase 4a advanced features: consent-gated AI text tools, per-request exact
+  disclosure, Secret Service API keys, capability matrix, no new dependencies.
+
 * Fri Dec 11 2026 SamraLabs - 1.9.0-1
 - Phase 3 security release: encrypted configuration backups, best-effort secure
   session/cache wipe, permission audit, telemetry policy, cryptography dependency.

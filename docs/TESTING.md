@@ -19,6 +19,8 @@ machines without a usable Qt runtime. CI runs the same command
 | `test_config.py` | 0600/0700 permissions, atomic writes, legacy migration, corrupt-file quarantine, in-place history trimming |
 | `test_backup.py` | AES-256-GCM round-trip, wrong passphrase, tampered header/ciphertext, truncated files, `0600` atomic writes, no plaintext config fields, header inspection |
 | `test_secure_wipe.py` | overwrite, size cap, symlink/path-traversal refusal, nested directories, special files, report counts |
+| `test_ai.py` | AI capability matrices, consent fingerprint binding, local offline rewrite, external payload shape, Secret Service keys, HTTP/SOCKS5 proxy routing, endpoint validation, no plaintext API key in config |
+| `test_ai_dialog.py` | offscreen capability-driven operations, exact payload preview, consent reset on text change, API-key management, external request with fake opener, clipboard-only result, SOCKS5-disabled controls |
 | `test_phase2_config.py` | additive v1 → v2 migration, preservation of v1 data, template/reminder round-trip |
 | `test_templates.py` | CRUD, search, bounds, validation, serialisation of clipboard-only templates |
 | `test_reminders.py` | due/fired semantics, repeating reminders, bounds, validation, account cleanup, serialisation |
@@ -31,7 +33,7 @@ machines without a usable Qt runtime. CI runs the same command
 | `test_packaging.py` | desktop entry, AppStream XML, version single-sourcing, metadata consistency |
 | `test_desktop.py` | XDG autostart file, theme tokens, D-Bus service registration without a bus, sound player behaviour, local reminder notifications, scheduler fire/repeat/persistence, Phase 2/3 D-Bus methods |
 | `test_session_adapter.py` | fake QtWebEngine adapter, capability-gated `findText()` flags, clearing highlights, ordered secure wipe and directory recreation |
-| `test_ui_smoke.py` | offscreen `MainWindow` with a fake session provider: construction, switching, add/remove, focus, lock/unlock, privacy mode, preferences save, detached windows, find bar (including `Esc`), template clipboard, reminders, notification filters, security dialog, backup/restore and secure-wipe callbacks |
+| `test_ui_smoke.py` | offscreen `MainWindow` with a fake session provider: construction, switching, add/remove, focus, lock/unlock, privacy mode, preferences save (including AI tab), detached windows, find bar (including `Esc`), template clipboard, reminders, notification filters, security dialog, backup/restore, secure-wipe callbacks, AI-tools sidebar/shortcut and assistant rebuild |
 
 Also: `python -m compileall -q whatsduo whatsduo.py windows` (syntax check).
 
@@ -118,3 +120,24 @@ Run before tagging a release. Results should be recorded in the release PR.
     disabled-by-default with no toggle; call `OpenSecurity` via `gdbus`; with
     and without `secret-tool` installed confirm the status label is honest and
     no plaintext passphrase file is created.
+29. **AI capability matrix:** open AI text tools and confirm the offline local
+    provider offers only rewrite/tidy. Select the external provider and confirm
+    rewrite and translation appear; with a SOCKS5 proxy configured, confirm the
+    external provider has no operations and explains why. Call `OpenAITools`
+    via `gdbus` and press `Ctrl+Shift+A`.
+30. **AI consent and disclosure:** paste text, confirm the exact request body
+    (including the fixed instruction) is shown, and change one character to
+    verify consent resets. Confirm Run stays disabled until the one-request
+    checkbox is checked and that consent is cleared after a run. Confirm the
+    result is read-only and **Copy result** uses the clipboard only.
+31. **AI credentials:** with and without GNOME Keyring / KDE Wallet, confirm the
+    key status is honest. Store, use and forget an external API key; verify no
+    `api_key`, key value, prompt or result appears in `config.json`, a backup or
+    logs. Confirm no plaintext fallback is created when Secret Service is
+    unavailable.
+32. **External AI request:** point the provider at a local mock HTTPS/loopback
+    endpoint (or a real test account) and verify the POST body contains only
+    the exact pasted text, fixed instruction, model and operation metadata.
+    Confirm no WhatsApp cookies, account IDs or profile paths are sent, no
+    request occurs without consent, telemetry stays disabled, and a configured
+    HTTP proxy is used while loopback endpoints bypass it.

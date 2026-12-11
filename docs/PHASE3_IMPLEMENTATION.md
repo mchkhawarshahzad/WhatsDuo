@@ -179,7 +179,8 @@ plaintext credential storage was added.
   QtWebEngine teardown; it does not read or decrypt E2EE content.
 * Permission audit covers browser feature permissions, not chat permissions.
 * Telemetry remains hard-disabled; no external AI or third-party requests were
-  added.
+  added in Phase 3. Phase 4a later adds optional consent-gated external AI;
+  see `docs/PHASE4_IMPLEMENTATION.md`.
 * No plaintext credentials or backup passphrases are stored; the PIN remains a
   PBKDF2 verifier only.
 
@@ -206,6 +207,8 @@ features.
 * Backup passphrases cannot be recovered and cannot be zeroised in memory.
 * Chromium profile cookies remain unencrypted on disk during normal use.
 * Per-account proxies still require one OS process per account (Phase 4).
-* Phase 4 (consent-gated AI and process isolation) and Phase 5 (signed plugin
-  ecosystem, validated non-DEB packages, signed updates) are untouched.
+* Phase 4a (consent-gated AI text tools) is implemented in v1.10.0; see
+  `docs/PHASE4_IMPLEMENTATION.md`. Phase 4b (per-account process isolation)
+  and Phase 5 (signed plugin ecosystem, validated non-DEB packages, signed
+  updates) remain future work.
 * The legacy `windows/whatsduo_win.py` fork is still unchanged.

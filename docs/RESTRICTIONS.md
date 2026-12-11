@@ -25,9 +25,9 @@ technically restricted features.
 | Chat folders/categories, favourites/pins, unread chat filter, conversation reminders | Requires chat metadata and write access to WhatsApp's UI state. | Nothing. These are not faked with inert UI controls. The notification centre's "unread" filter applies only to WhatsDuo's local notification history, not WhatsApp chats |
 | Message templates inserted into the compose box | Requires DOM injection. | Clipboard-only template manager: search, add, edit, delete and **Copy to clipboard**. The user pastes manually; there is no "insert into chat" control |
 | WhatsApp conversation reminders | Requires chat metadata and a provider-side reminder API. | Local **account-level** reminders only: title, note, due time and repeat interval stored in `config.json`; a due reminder focuses an account. They are clearly labelled as app-level, never attached to a conversation |
-| Message summarisation, suggested replies, grammar correction, rewriting, incoming/outgoing translation, voice transcription | All require message content, which this app deliberately does not read. | Phase 4 design: explicit-consent AI on user-pasted/selected text only, with a provider disclosure |
+| Message-content summarisation, suggested replies, grammar correction, rewriting, incoming/outgoing translation, voice transcription | All require message content, which this app deliberately does not read. | Implemented in Phase 4a: optional rewrite/translation on text the user explicitly pastes into a separate AI dialog, with an exact request-body preview, per-request consent and provider disclosure. No automatic conversation AI exists |
 | Actual WhatsApp connection/auth state (connected, QR pending, logged out, banned) | Internal application state, not exposed. | Page load state only, clearly labelled |
-| Per-account proxy settings | QtWebEngine has no per-profile proxy API; Chromium proxy flags are process-wide. | Global proxy at startup (restart required); per-account proxies deferred to Phase 4 process isolation |
+| Per-account proxy settings | QtWebEngine has no per-profile proxy API; Chromium proxy flags are process-wide. | Global proxy at startup (restart required); per-account proxies deferred to Phase 4b process isolation |
 | Encrypted Chromium session storage | QtWebEngine writes cookies/IndexedDB itself; the app cannot transparently encrypt it. | `0700` dirs, UI lock, explicit cache/session clearing, best-effort secure wipe after teardown, documented fscrypt/LUKS recommendation |
 | WhatsApp chat backup / restore | Requires message content and a provider-supported export API. | Encrypted WhatsDuo configuration backups only. They explicitly exclude WhatsApp conversations, Chromium session cookies, profile directories and downloaded files |
 | Guaranteed physical erasure of session data | SSD wear levelling, journaling, copy-on-write filesystems and snapshots can retain overwritten blocks. | Best-effort overwrite + unlink after QtWebEngine teardown, with an honest report; full-disk encryption is the real mitigation |
@@ -45,8 +45,12 @@ technically restricted features.
   credential, session cookie or chat content is written to a backup file.
 * Secure wipe is best effort, not a guarantee of physical erasure; full-disk
   encryption is recommended.
-* No telemetry, analytics or third-party requests other than WhatsApp Web
-  itself and links the user explicitly opens. Telemetry is hard-disabled and
-  cannot be enabled through configuration.
-* Every future AI/provider integration must be opt-in per request and must
-  display exactly which text will be transmitted.
+* No telemetry, analytics or automatic third-party requests other than
+  WhatsApp Web itself and links the user explicitly opens. Telemetry is
+  hard-disabled and cannot be enabled through configuration. Optional external
+  AI requests occur only after per-request consent and exact disclosure.
+* Phase 4a implements the AI rule: every AI request is opt-in per request,
+  displays exactly which text and fixed instruction will be transmitted, and
+  binds consent to that exact text, operation, endpoint, model and provider
+  disclosure. No AI prompt, result or API key is persisted in config or backups;
+  results are clipboard-only and never injected into a chat.

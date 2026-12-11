@@ -25,6 +25,13 @@ def test_fresh_config_is_private_and_has_one_account(tmp_path):
         assert _mode(store.session_dir(cfg.accounts[0].id)) == 0o700
 
 
+def test_fresh_config_contains_all_default_shortcuts(tmp_path):
+    cfg = ConfigStore(tmp_path / "data").load()
+    assert cfg.settings.shortcuts["find_in_page"] == "Alt+F"
+    assert cfg.settings.shortcuts["security_center"] == "Ctrl+Shift+B"
+    assert cfg.settings.shortcuts["ai_tools"] == "Ctrl+Shift+A"
+
+
 def test_legacy_migration_preserves_ids_and_directories(tmp_path):
     root = tmp_path / "data"
     root.mkdir()

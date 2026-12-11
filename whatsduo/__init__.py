@@ -9,6 +9,6 @@ The package is split into three layers:
 See ``docs/ASSESSMENT.md`` for the architecture review and roadmap.
 """
 
-__version__ = "1.9.0"
+__version__ = "1.10.0"
 APP_ID = "org.whatsduo.WhatsDuo"
 APP_NAME = "WhatsDuo"
