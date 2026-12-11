@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "whatsduo"
-version = "1.8.0"
+version = "1.9.0"
 description = "Lightweight, privacy-focused multi-account Linux messaging workspace"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -23,6 +23,7 @@ classifiers = [
 dependencies = [
   "PyQt6>=6.6",
   "PyQt6-WebEngine>=6.6",
+  "cryptography>=42",
 ]
 
 [project.optional-dependencies]

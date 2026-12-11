@@ -264,8 +264,11 @@ manager/custom directory/cache cleanup, detached/mini/always-on-top windows —
 were already delivered in Phase 1 and are not duplicated. Phase 2 (v1.8.0)
 adds the remaining clipboard-only template manager, local *account-level*
 reminders, capability-gated in-page find, richer notification-history filtering
-and matching D-Bus actions. See `docs/PHASE2_IMPLEMENTATION.md`. Phases 3–5
-remain future work.
+and matching D-Bus actions; see `docs/PHASE2_IMPLEMENTATION.md`. Phase 3
+(v1.9.0) adds encrypted configuration backups, best-effort secure cache/
+session wipe, a permission audit and an explicit telemetry policy; the Secret
+Service adapter was already delivered in Phase 1 and is not duplicated. See
+`docs/PHASE3_IMPLEMENTATION.md`. Phases 4–5 remain future work.
 
 ---
 
@@ -339,6 +342,15 @@ with empty arrays. Both arrays are validated and trimmed in place by
 | Notification action abuse | **Low** | Only actions exposed are `Open chat` (mapped to the official `QWebEngineNotification.click()`) and `Open notification centre` | None |
 | Future plugins/AI exfiltration | **High (future)** | Capability matrix + explicit consent + no session/credential access in the plugin API | Design-stage control only; enforced in Phase 5 |
 | Telemetry | **Low** | `telemetry_enabled: false`, no network calls except WhatsApp Web + user-initiated link | None |
+
+**Phase 3 update:** encrypted backups use AES-256-GCM with a PBKDF2-derived key
+and an explicit passphrase that is never stored; the backup header is bound to
+the ciphertext as AEAD associated data. Secure wipe overwrites app-managed
+profile/cache files after QtWebEngine teardown, but is explicitly documented as
+best effort on SSD/CoW/snapshot filesystems. A permission audit exposes and can
+revoke remembered web-feature decisions. Telemetry remains hard-disabled. These
+controls do **not** encrypt live Chromium profile data or create a WhatsApp chat
+backup.
 
 **Non-goals:** no bypass of WhatsApp authentication, no decryption of E2EE content, no DOM scraping, no unofficial API clients, no storage of WhatsApp credentials by the application.
 

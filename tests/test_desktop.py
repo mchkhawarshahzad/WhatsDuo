@@ -132,7 +132,7 @@ def test_reminder_scheduler_repeats(qapp, tmp_path):
     assert len(fired) == 2
 
 
-def test_dbus_service_exposes_phase2_methods(qapp):
+def test_dbus_service_exposes_phase2_and_3_methods(qapp):
     from whatsduo.desktop.dbus_service import AppDBusService
 
     service = AppDBusService({})
@@ -140,7 +140,7 @@ def test_dbus_service_exposes_phase2_methods(qapp):
         service.metaObject().method(i).methodSignature().data().decode()
         for i in range(service.metaObject().methodOffset(), service.metaObject().methodCount())
     ]
-    for name in ("OpenTemplates()", "OpenReminders()", "FindInPage()"):
+    for name in ("OpenTemplates()", "OpenReminders()", "FindInPage()", "OpenSecurity()"):
         assert name in signatures
 
 

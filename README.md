@@ -4,12 +4,13 @@ A lightweight, privacy-focused **Linux messaging workspace** for multiple
 WhatsApp Web accounts — not just a browser wrapper. Built with Python and
 PyQt6/QtWebEngine.
 
-> Version 1.8.0 is the **Phase 2 productivity** release (Phase 1 shipped as
-> 1.7.0). See [`docs/ASSESSMENT.md`](docs/ASSESSMENT.md) for the full
-> architecture review and roadmap,
-> [`docs/PHASE1_IMPLEMENTATION.md`](docs/PHASE1_IMPLEMENTATION.md) for the
-> foundation, and [`docs/PHASE2_IMPLEMENTATION.md`](docs/PHASE2_IMPLEMENTATION.md)
-> for exactly what was added, tested and deferred in this phase.
+> Version 1.9.0 is the **Phase 3 security** release (Phase 1 shipped as 1.7.0,
+> Phase 2 as 1.8.0). See [`docs/ASSESSMENT.md`](docs/ASSESSMENT.md) for the
+> full architecture review and roadmap,
+> [`docs/PHASE1_IMPLEMENTATION.md`](docs/PHASE1_IMPLEMENTATION.md),
+> [`docs/PHASE2_IMPLEMENTATION.md`](docs/PHASE2_IMPLEMENTATION.md), and
+> [`docs/PHASE3_IMPLEMENTATION.md`](docs/PHASE3_IMPLEMENTATION.md) for exactly
+> what was added, tested and deferred in each phase.
 
 ## Features
 
@@ -25,8 +26,9 @@ PyQt6/QtWebEngine.
 - **Focus mode** — manual or scheduled quiet hours (including overnight).
 - **Security baseline** — PIN lock with inactivity timeout, privacy mode,
   preview redaction, PBKDF2 verifier (no plaintext PIN), explicit permission
-  consent, Secret Service adapter, cache/session clearing, and **telemetry
-  disabled by default**.
+  consent, Secret Service adapter, AES-256-GCM encrypted configuration
+  backups, best-effort secure cache/session wipe, permission audit with revoke
+  controls, and **telemetry disabled by default**.
 - **Desktop integration** — system tray with account switching, configurable
   close/minimise/start-hidden behaviour, XDG autostart, light/dark/system
   theme, desktop entry + AppStream metadata, and a D-Bus app service for
@@ -48,7 +50,10 @@ insertion, conversation reminders, message summarisation/translation/
 transcription, or per-account proxies within one process. Templates are
 clipboard-only, reminders are local account reminders, and the find bar searches
 the rendered page via `QWebEngineView.findText()` — none of these read WhatsApp
-conversation data. QtWebEngine session cookies are not encrypted on disk.
+conversation data. Encrypted backups contain WhatsDuo configuration only —
+not WhatsApp chats, Chromium session cookies or downloaded files — and secure
+wipe is best effort, not a guarantee on SSD/CoW/snapshot filesystems.
+QtWebEngine session cookies are not encrypted on disk.
 See [`docs/RESTRICTIONS.md`](docs/RESTRICTIONS.md).
 
 ## Install
@@ -65,7 +70,7 @@ python3 -m venv .venv
 
 ```bash
 ./scripts/build-deb.sh
-sudo dpkg -i ./pkg/whatsduo_1.8.0_all.deb && sudo apt -f install -y
+sudo dpkg -i ./pkg/whatsduo_1.9.0_all.deb && sudo apt -f install -y
 ```
 
 Flatpak, Snap, RPM, Arch and AppImage recipes live in `packaging/` as
@@ -89,10 +94,11 @@ when the Qt runtime is unavailable. Manual desktop checklist:
 | Document | Contents |
 | --- | --- |
 | `docs/ASSESSMENT.md` | Existing feature inventory, gap analysis, architecture review, priority matrix, roadmap, config changes, security assessment, performance plan, testing strategy |
-| `docs/ARCHITECTURE.md` | Architecture decision records (ADR-1 … ADR-14), Phase 4/5 design sketches |
+| `docs/ARCHITECTURE.md` | Architecture decision records (ADR-1 … ADR-17), Phase 4/5 design sketches |
 | `docs/RESTRICTIONS.md` | Exactly what WhatsApp Web / QtWebEngine do and do not expose |
 | `docs/PHASE1_IMPLEMENTATION.md` | Phase 1 files, implementation details, dependencies, tests, limitations and docs per feature |
 | `docs/PHASE2_IMPLEMENTATION.md` | Phase 2 files, implementation details, dependencies, tests, limitations and docs per feature |
+| `docs/PHASE3_IMPLEMENTATION.md` | Phase 3 files, implementation details, dependencies, tests, limitations and docs per feature |
 | `docs/USER_GUIDE.md` | Installation, configuration, shortcuts, D-Bus commands, troubleshooting |
 | `docs/TESTING.md` | Automated + manual test strategy |
 | `CHANGELOG.md` | Version history |

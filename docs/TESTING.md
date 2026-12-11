@@ -15,21 +15,23 @@ machines without a usable Qt runtime. CI runs the same command
 
 | Test file | Coverage |
 | --- | --- |
-| `test_models.py` | config validation, unsafe ids, proxy flags, telemetry policy, round-trips, v2 collections and shortcuts |
+| `test_models.py` | config validation, unsafe ids, proxy flags, telemetry policy, round-trips, v2 collections, in-place backup restore, shortcuts |
 | `test_config.py` | 0600/0700 permissions, atomic writes, legacy migration, corrupt-file quarantine, in-place history trimming |
+| `test_backup.py` | AES-256-GCM round-trip, wrong passphrase, tampered header/ciphertext, truncated files, `0600` atomic writes, no plaintext config fields, header inspection |
+| `test_secure_wipe.py` | overwrite, size cap, symlink/path-traversal refusal, nested directories, special files, report counts |
 | `test_phase2_config.py` | additive v1 → v2 migration, preservation of v1 data, template/reminder round-trip |
 | `test_templates.py` | CRUD, search, bounds, validation, serialisation of clipboard-only templates |
 | `test_reminders.py` | due/fired semantics, repeating reminders, bounds, validation, account cleanup, serialisation |
-| `test_accounts.py` | CRUD, duplicate names, path traversal, session dir purge, notification history and reminder cleanup |
+| `test_accounts.py` | CRUD, duplicate names, path traversal, session dir purge (standard + secure), notification history and reminder cleanup |
 | `test_focus.py` | overnight quiet hours, weekday gating, manual focus |
 | `test_notifications.py` | per-account mute, preview redaction, focus suppression, bounded history |
 | `test_security.py` | PBKDF2 verifier, tampering, Secret Service unavailability |
 | `test_downloads.py` | filename sanitising, deduplication, directory escape |
 | `test_capabilities.py` | exact host allowlist (`evilwhatsapp.com` rejected), capability matrix |
 | `test_packaging.py` | desktop entry, AppStream XML, version single-sourcing, metadata consistency |
-| `test_desktop.py` | XDG autostart file, theme tokens, D-Bus service registration without a bus, sound player behaviour, local reminder notifications, scheduler fire/repeat/persistence, Phase 2 D-Bus methods |
-| `test_session_adapter.py` | fake QtWebEngine adapter, including capability-gated `findText()` flags and clearing highlights |
-| `test_ui_smoke.py` | offscreen `MainWindow` with a fake session provider: construction, switching, add/remove, focus, lock/unlock, privacy mode, preferences save, detached windows, find bar (including `Esc`), template clipboard, reminders, notification filters |
+| `test_desktop.py` | XDG autostart file, theme tokens, D-Bus service registration without a bus, sound player behaviour, local reminder notifications, scheduler fire/repeat/persistence, Phase 2/3 D-Bus methods |
+| `test_session_adapter.py` | fake QtWebEngine adapter, capability-gated `findText()` flags, clearing highlights, ordered secure wipe and directory recreation |
+| `test_ui_smoke.py` | offscreen `MainWindow` with a fake session provider: construction, switching, add/remove, focus, lock/unlock, privacy mode, preferences save, detached windows, find bar (including `Esc`), template clipboard, reminders, notification filters, security dialog, backup/restore and secure-wipe callbacks |
 
 Also: `python -m compileall -q whatsduo whatsduo.py windows` (syntax check).
 
@@ -95,3 +97,24 @@ Run before tagging a release. Results should be recorded in the release PR.
     controls remain reachable by scrolling; call `OpenTemplates`,
     `OpenReminders` and `FindInPage` with `gdbus` on GNOME and KDE, X11 and
     Wayland.
+24. **Encrypted backup:** create a backup with a 12+ character passphrase;
+    verify the file is `0600`, contains no plaintext account/template text, and
+    can be inspected without the passphrase. Restore with the correct
+    passphrase on a clean profile; confirm accounts, settings, templates,
+    reminders, history and PIN verifier return, then scan QR codes again.
+25. **Backup failure modes:** wrong passphrase, one-byte header change, one-byte
+    ciphertext change, truncated file and a file from a future schema version
+    are all rejected with a clear message and no partial config write.
+26. **Secure wipe:** create several accounts, pair them, then run the secure
+    wipe. Confirm every session is released, residual profile files are
+    overwritten/unlinked according to the report, the UI rebuilds without
+    stale widgets, and QR pairing is required again. Test on ext4 and (if
+    available) btrfs to confirm the limitation note is accurate.
+27. **Permission audit:** remember `allow` and `deny` decisions for two
+    accounts; verify they appear in the audit table, change one, revoke one
+    selected row and revoke all; restart and confirm only the intended
+    decisions persist.
+28. **Telemetry / D-Bus / Secret Service:** confirm the policy text says
+    disabled-by-default with no toggle; call `OpenSecurity` via `gdbus`; with
+    and without `secret-tool` installed confirm the status label is honest and
+    no plaintext passphrase file is created.

@@ -1,4 +1,4 @@
-# Architecture decisions (Phase 1 and 2)
+# Architecture decisions (Phase 1, 2 and 3)
 
 ## ADR-1 — Split the monolith into three layers
 
@@ -187,6 +187,72 @@ in the `desktop`/`ui` layers; the core stays pure Python.
 **Consequences:** search is per rendered page, not across chats or accounts;
 "unread" refers to notification history, not WhatsApp unread counts. New
 providers must declare `page_search=True` before the find control is offered.
+
+## ADR-15 — Authenticated configuration backups, not chat backups
+
+**Context:** Phase 3 requires encrypted backup/restore with an explicit
+passphrase, but WhatsApp Web exposes no chat-export API and QtWebEngine profile
+directories are not app-managed secrets. A "backup" that silently included
+Chromium cookies would be misleading and would duplicate unencrypted session
+data outside the `0700` profile tree.
+
+**Decision:** `core/backup.py` writes a versioned binary file containing only
+`AppConfig.to_dict()` plus metadata. AES-256-GCM provides confidentiality and
+integrity; the key is PBKDF2-HMAC-SHA256 (600k iterations, random 16-byte salt)
+derived from a user-supplied passphrase of at least 12 characters. The magic,
+format version, header length and JSON header are used as AEAD associated data,
+so tampering with KDF parameters or metadata fails authentication. Files are
+written atomically with `0600` permissions. The passphrase is never stored and
+`AppSettings.from_dict()` continues to hard-disable telemetry on restore.
+`AppConfig.replace_from()` mutates the live config's settings object and record
+lists in place, preserving references held by stores and the UI.
+
+**Consequences:** one new runtime dependency (`cryptography>=42`) is justified
+by the need for a vetted AEAD primitive; all packaging recipes declare it.
+Backups do not restore QR logins, and losing the passphrase makes the backup
+unrecoverable. Python strings are immutable, so passphrases cannot be reliably
+zeroised in memory. No schema change was needed: config remains v2.
+
+## ADR-16 — Best-effort secure wipe after ordered teardown
+
+**Context:** Phase 1 already had a standard "clear caches and session data"
+action using QtWebEngine APIs. Phase 3 asks for a *secure* wipe, but the app
+cannot guarantee physical erasure on modern storage, and deleting live Chromium
+profile files would corrupt or crash the session.
+
+**Decision:** `core/secure_wipe.py` provides `secure_delete_tree()` for direct
+children of the data root only. It refuses symlinks and path traversal, skips
+special files, overwrites regular files up to a configurable size cap with
+random bytes, fsyncs, then unlinks. `SessionManager.secure_clear_all_data()`
+first clears HTTP caches/cookies through Qt APIs, calls `release_all()`,
+processes deferred deletions, and only then wipes each profile directory.
+`MainWindow` resets its stack and detached windows and recreates sessions
+lazily. `AccountRegistry.purge_session_dir(secure=True)` uses the same helper.
+
+**Consequences:** the UI reports exactly how many files were overwritten or
+skipped and never claims guaranteed erasure. SSD wear levelling, journaling,
+copy-on-write filesystems and snapshots can retain old blocks; filesystem
+encryption remains the documented mitigation. The action signs the user out of
+every account.
+
+## ADR-17 — Permission audit and explicit telemetry policy
+
+**Context:** remembered web-feature permissions are security-relevant but were
+only editable one account at a time in the account dialog. Telemetry was
+hard-disabled in the model but not surfaced as a clear policy in a dedicated
+security view.
+
+**Decision:** `ui/security_dialog.py` adds a Privacy & permissions tab listing
+only remembered non-default `allow`/`deny` decisions across accounts, with
+revoke-selected, revoke-all and apply controls backed by `ConfigStore.save()`.
+The same view states that telemetry is disabled by default, not configurable,
+and that no third-party requests are made beyond WhatsApp Web and user-opened
+links. It also reports Secret Service availability and the PBKDF2 PIN policy.
+`OpenSecurity()` is exposed over D-Bus and bound to `Ctrl+Shift+B`.
+
+**Consequences:** no fake toggle is added for telemetry; the audit covers
+QtWebEngine feature permissions only, not WhatsApp chat permissions. Phase 4/5
+plugin or AI permissions will need their own scoped audit when implemented.
 
 ## Phase 4/5 design sketches (not implemented)
 

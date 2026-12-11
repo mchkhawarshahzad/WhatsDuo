@@ -60,6 +60,17 @@ def test_remove_also_drops_local_reminders(registry):
     assert [r.id for r in store.load().reminders] == ["r2"]
 
 
+def test_secure_purge_overwrites_profile_files(registry):
+    reg, store, _ = registry
+    account = reg.add("Work")
+    directory = reg.session_dir(account.id)
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "Cookies").write_bytes(b"fake-session-cookie")
+    assert reg.purge_session_dir(account.id, secure=True) is True
+    assert not directory.exists()
+    assert store.load().accounts[0].id != account.id
+
+
 def test_purge_session_dir_only_removes_direct_children(registry, tmp_path):
     reg, store, _ = registry
     account = reg.add("Work")

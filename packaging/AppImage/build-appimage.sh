@@ -24,5 +24,5 @@ exec python3 -m whatsduo "$@"
 EOF
 chmod +x "$APPDIR/AppRun"
 
-appimagetool "$APPDIR" "$ROOT/pkg/WhatsDuo-1.8.0-x86_64.AppImage"
-echo "Built $ROOT/pkg/WhatsDuo-1.8.0-x86_64.AppImage"
+appimagetool "$APPDIR" "$ROOT/pkg/WhatsDuo-1.9.0-x86_64.AppImage"
+echo "Built $ROOT/pkg/WhatsDuo-1.9.0-x86_64.AppImage"

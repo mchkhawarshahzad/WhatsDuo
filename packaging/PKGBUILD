@@ -1,12 +1,12 @@
 # Arch Linux PKGBUILD — STARTING POINT, not yet CI-tested.
 pkgname=whatsduo
-pkgver=1.8.0
+pkgver=1.9.0
 pkgrel=1
 pkgdesc="Lightweight, privacy-focused multi-account WhatsApp Web workspace"
 arch=('any')
 url="https://github.com/mchkhawarshahzad/WhatsDuo"
 license=('MIT')
-depends=('python>=3.9' 'python-pyqt6' 'python-pyqt6-webengine')
+depends=('python>=3.9' 'python-pyqt6' 'python-pyqt6-webengine' 'python-cryptography')
 optdepends=('libnotify: notification fallback' 'libsecret: Secret Service integration')
 makedepends=('python-build' 'python-installer' 'python-wheel')
 source=("$pkgname-$pkgver.tar.gz")

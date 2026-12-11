@@ -312,7 +312,9 @@ class PreferencesDialog(QDialog):
         warning = QLabel(
             "Note: QtWebEngine stores WhatsApp session cookies unencrypted in "
             "0700 profile directories. The PIN is a UI lock, not disk encryption. "
-            "Use filesystem encryption for full at-rest protection."
+            "Use filesystem encryption for full at-rest protection. For encrypted "
+            "backups, best-effort secure wipe and the permission audit, use "
+            "Security & backup in the sidebar."
         )
         warning.setWordWrap(True)
         form.addRow("", warning)

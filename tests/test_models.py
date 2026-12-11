@@ -1,6 +1,9 @@
 from whatsduo.core.models import (
-    Account, AppConfig, AppSettings, ProxyConfig, SCHEMA_VERSION, default_shortcuts,
+    Account, AppConfig, AppSettings, NotificationRecord, ProxyConfig,
+    SCHEMA_VERSION, default_shortcuts,
 )
+from whatsduo.core.reminders import Reminder
+from whatsduo.core.templates import MessageTemplate
 
 
 def test_proxy_chromium_flags():
@@ -104,6 +107,34 @@ def test_phase2_collections_and_shortcuts():
     assert len(cfg.reminders) == 1 and cfg.reminders[0].note == "n"
     assert cfg.to_dict()["templates"][0]["id"] == "t1"
     assert cfg.to_dict()["reminders"][0]["id"] == "r1"
-    for key in ("find_in_page", "templates", "reminders"):
+    for key in ("find_in_page", "templates", "reminders", "security_center"):
         assert key in default_shortcuts()
         assert key in AppSettings.from_dict({}).shortcuts
+
+
+def test_replace_from_preserves_object_and_list_identity():
+    cfg = AppConfig(accounts=[Account("acc-old", "Old")])
+    settings_ref = cfg.settings
+    accounts_ref = cfg.accounts
+    history_ref = cfg.notification_history
+    templates_ref = cfg.templates
+    reminders_ref = cfg.reminders
+
+    restored = AppConfig(
+        schema_version=SCHEMA_VERSION,
+        settings=AppSettings.from_dict({"theme": "dark", "notification_history_limit": 7}),
+        accounts=[Account("acc-new", "New")],
+        notification_history=[NotificationRecord("acc-new", "t", "b", 1.0)],
+        templates=[MessageTemplate("t1", "Title", "Body", 1.0)],
+        reminders=[Reminder("r1", "acc-new", "Check", 2.0)],
+        pin={"salt": "00", "hash": "11", "iterations": 1000},
+    )
+    cfg.replace_from(restored)
+    assert cfg.settings is settings_ref and cfg.settings.theme == "dark"
+    assert cfg.settings.notification_history_limit == 7
+    assert cfg.accounts is accounts_ref and cfg.accounts[0].name == "New"
+    assert cfg.notification_history is history_ref and len(history_ref) == 1
+    assert cfg.templates is templates_ref and templates_ref[0].title == "Title"
+    assert cfg.reminders is reminders_ref and reminders_ref[0].title == "Check"
+    assert cfg.pin == {"salt": "00", "hash": "11", "iterations": 1000}
+    assert cfg.to_dict()["accounts"][0]["id"] == "acc-new"

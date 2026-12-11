@@ -1,7 +1,7 @@
 # Snap recipe — STARTING POINT, not yet CI-tested.
 name: whatsduo
 base: core22
-version: '1.8.0'
+version: '1.9.0'
 summary: Lightweight multi-account WhatsApp Web workspace
 description: |
   WhatsDuo runs several isolated WhatsApp Web accounts in one Qt window with
@@ -35,6 +35,7 @@ parts:
     python-packages:
       - PyQt6
       - PyQt6-WebEngine
+      - cryptography
     stage-packages:
       - libnotify-bin
       - libsecret-tools

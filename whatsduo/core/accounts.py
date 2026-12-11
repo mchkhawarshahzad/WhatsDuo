@@ -10,6 +10,7 @@ from pathlib import Path
 from .config import ConfigStore
 from .models import SAFE_ID, Account, AppConfig
 from .reminders import ReminderStore
+from .secure_wipe import secure_delete_tree
 
 log = logging.getLogger(__name__)
 
@@ -100,11 +101,12 @@ class AccountRegistry:
         self.store.save(self.config)
         return account
 
-    def purge_session_dir(self, account_id: str) -> bool:
+    def purge_session_dir(self, account_id: str, *, secure: bool = False) -> bool:
         """Delete the Chromium profile for a removed account.
 
         Refuses anything that is not a direct, safe-named child of the data
-        directory, and never follows symlinks.
+        directory, and never follows symlinks. With ``secure=True`` regular
+        files are overwritten with random bytes before unlinking (best effort).
         """
         path = self.session_dir(account_id)
         root = self.store.root.resolve()
@@ -117,6 +119,11 @@ class AccountRegistry:
             return False
         if not path.exists():
             return False
-        # Best-effort: Chromium may still hold handles on some filesystems.
-        shutil.rmtree(path, ignore_errors=True)
+        if secure:
+            report = secure_delete_tree(path, root=self.store.root)
+            if report.errors:
+                log.warning("Secure wipe reported issues for %s: %s", path, report.errors)
+        else:
+            # Best-effort: Chromium may still hold handles on some filesystems.
+            shutil.rmtree(path, ignore_errors=True)
         return not path.exists()

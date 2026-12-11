@@ -342,6 +342,26 @@ def test_manager_clear_all_data(manager):
     assert view.profile.cache_cleared >= 1
 
 
+def test_manager_secure_clear_all_data_wipes_and_recreates_dirs(manager):
+    mgr, store, config, registry = manager
+    account_id = config.accounts[0].id
+    directory = store.session_dir(account_id)
+    (directory / "Cookies").write_bytes(b"session-cookie")
+    view = mgr.acquire(account_id)
+    view.ensure_loaded()
+
+    report = mgr.secure_clear_all_data()
+    assert report["accounts"] == 1
+    assert report["files"] == 1
+    assert report["overwritten"] == 1
+    assert report["errors"] == []
+    assert mgr.sessions == {}
+    assert view.profile.cache_cleared >= 1
+    # store.save() recreates 0700 directories for the next lazy load.
+    assert directory.is_dir()
+    assert not (directory / "Cookies").exists()
+
+
 def test_manager_find_text_uses_official_api_and_flags(manager, session_module):
     mgr, store, config, registry = manager
     account_id = config.accounts[0].id
