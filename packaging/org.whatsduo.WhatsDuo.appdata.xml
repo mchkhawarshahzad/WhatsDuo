@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata. Install as /usr/share/metainfo/org.whatsduo.WhatsDuo.appdata.xml -->
+<component type="desktop-application">
+  <id>org.whatsduo.WhatsDuo</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>WhatsDuo</name>
+  <summary>Lightweight multi-account messaging workspace for Linux</summary>
+  <description>
+    <p>
+      WhatsDuo runs multiple isolated WhatsApp Web accounts in one window with
+      native desktop notifications, a system tray, per-account notification
+      policies, an application lock and light/dark theme integration.
+    </p>
+    <p>
+      It is a desktop wrapper around WhatsApp Web, not an unofficial API
+      client: features requiring access to message content (quick reply from
+      notifications, global chat search, chat folders, AI summaries) are not
+      offered. No telemetry is collected.
+    </p>
+  </description>
+  <launchable type="desktop-id">org.whatsduo.WhatsDuo.desktop</launchable>
+  <url type="homepage">https://github.com/mchkhawarshahzad/WhatsDuo</url>
+  <url type="bugtracker">https://github.com/mchkhawarshahzad/WhatsDuo/issues</url>
+  <developer_name>SamraLabs</developer_name>
+  <categories>
+    <category>Network</category>
+    <category>InstantMessaging</category>
+  </categories>
+  <provides>
+    <binary>whatsduo</binary>
+  </provides>
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-chat">intense</content_attribute>
+  </content_rating>
+  <releases>
+    <release version="1.7.0" date="2026-12-11">
+      <description>
+        <p>Phase 1 foundation: modular architecture, hardened multi-account isolation, D-Bus notifications with actions, per-account settings, application lock, theme integration, XDG autostart and Linux packaging metadata.</p>
+      </description>
+    </release>
+  </releases>
+</component>

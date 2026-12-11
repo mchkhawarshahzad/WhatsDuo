@@ -1,0 +1,15 @@
+Package: whatsduo
+Version: 1.7.0
+Section: net
+Priority: optional
+Architecture: all
+Maintainer: SamraLabs <samralabs@example.com>
+Depends: python3 (>= 3.9), python3-pyqt6, python3-pyqt6.qtwebengine | python3-pyqt6-webengine, libnotify-bin
+Recommends: libsecret-tools
+Description: lightweight multi-account WhatsApp Web workspace for Linux
+ WhatsDuo runs several fully isolated WhatsApp Web sessions in one Qt
+ application with native notifications, system tray integration, per-account
+ notification settings, an application PIN lock and XDG autostart.
+ .
+ It does not access message content outside the web view and collects no
+ telemetry. See /usr/share/doc/whatsduo/ for the feature and restriction docs.

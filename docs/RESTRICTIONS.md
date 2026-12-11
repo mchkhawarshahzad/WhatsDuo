@@ -1,0 +1,42 @@
+# WhatsApp Web capability boundary
+
+This document is the single source of truth for what the application will and
+will not claim. Rule 10 of the project brief forbids bypassing authentication,
+encryption or platform security; rule 9 requires clearly identifying
+technically restricted features.
+
+## What QtWebEngine legitimately exposes to a wrapper
+
+| Surface | API | Used for |
+| --- | --- | --- |
+| Web notifications | `QWebEngineNotification` (title, body, tag, origin, icon, `click()`, `close()`) | Native notifications, notification history, "Open chat" action |
+| Page load state | `loadStarted`, `loadFinished`, `urlChanged` | Honest status indicator |
+| Feature permissions | `QWebEnginePermission` / `featurePermissionRequested` | Consent dialog |
+| Downloads | `QWebEngineDownloadRequest` | Download manager |
+| In-page text search | `QWebEngineView.findText()` | Per-page search only |
+| Persistent profiles | `QWebEngineProfile` | Isolated sessions |
+
+## What WhatsApp Web does NOT expose
+
+| Requested feature | Why it cannot be shipped | What we do instead |
+| --- | --- | --- |
+| Quick reply from notification | Needs DOM/compose-box injection or an unofficial API. `QWebEngineNotification` has no reply field and freedesktop inline-reply is a nonstandard DE extension. | One real notification action: **Open chat** (`notification.click()` + focus account) |
+| Global chat search across accounts | Requires reading WhatsApp's chat database/state. | Nothing; per-page `Ctrl+F` remains available inside the web view |
+| Chat folders/categories, favourites/pins, unread filter, conversation reminders | Requires chat metadata and write access to WhatsApp's UI state. | Nothing. These are not faked with inert UI controls |
+| Message templates inserted into the compose box | Requires DOM injection. | A clipboard-based template manager may be added later (copy only, no injection) |
+| Message summarisation, suggested replies, grammar correction, rewriting, incoming/outgoing translation, voice transcription | All require message content, which this app deliberately does not read. | Phase 4 design: explicit-consent AI on user-pasted/selected text only, with a provider disclosure |
+| Actual WhatsApp connection/auth state (connected, QR pending, logged out, banned) | Internal application state, not exposed. | Page load state only, clearly labelled |
+| Per-account proxy settings | QtWebEngine has no per-profile proxy API; Chromium proxy flags are process-wide. | Global proxy at startup (restart required); per-account proxies deferred to Phase 4 process isolation |
+| Encrypted Chromium session storage | QtWebEngine writes cookies/IndexedDB itself; the app cannot transparently encrypt it. | `0700` dirs, UI lock, explicit cache/session clearing, documented fscrypt/LUKS recommendation |
+| KDE Connect integration | KDE Connect mirrors notifications on its own; there is no public "reply to WhatsApp" API. | Not applicable; no fake control |
+| True global keyboard shortcuts on Wayland | Wayland forbids X11-style global key grabs. | D-Bus service (`org.whatsduo.WhatsDuo`) that the user binds to a DE shortcut |
+
+## Policy
+
+* No JavaScript is injected into `web.whatsapp.com`.
+* No unofficial WhatsApp API/library is used.
+* No interception or decryption of E2EE content.
+* No telemetry, analytics or third-party requests other than WhatsApp Web
+  itself and links the user explicitly opens.
+* Every future AI/provider integration must be opt-in per request and must
+  display exactly which text will be transmitted.

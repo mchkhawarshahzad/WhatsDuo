@@ -1,0 +1,86 @@
+from whatsduo.core.models import (
+    Account, AppConfig, AppSettings, ProxyConfig, SCHEMA_VERSION, default_shortcuts,
+)
+
+
+def test_proxy_chromium_flags():
+    assert ProxyConfig.from_dict({"type": "http", "host": "proxy.local", "port": 8080}).chromium_flag() == (
+        "--proxy-server=http://proxy.local:8080"
+    )
+    assert ProxyConfig.from_dict({"type": "socks5", "host": "10.0.0.1", "port": 1080}).chromium_flag() == (
+        "--proxy-server=socks5://10.0.0.1:1080"
+    )
+    assert ProxyConfig.from_dict({"type": "none"}).chromium_flag() is None
+
+
+def test_proxy_invalid_values_fall_back_to_none():
+    assert ProxyConfig.from_dict({"type": "http"}).type == "none"
+    assert ProxyConfig.from_dict({"type": "http", "host": "x", "port": 99999}).type == "none"
+    assert ProxyConfig.from_dict({"type": "bogus", "host": "x", "port": 1}).type == "none"
+
+
+def test_proxy_has_no_password_field():
+    # Proxy credentials must never live in the JSON config.
+    proxy = ProxyConfig.from_dict({"type": "http", "host": "h", "port": 1, "password": "secret"})
+    assert "password" not in proxy.to_dict()
+
+
+def test_account_rejects_unsafe_ids():
+    assert Account.from_dict({"id": "../etc", "name": "bad"}) is None
+    assert Account.from_dict({"id": "acc/evil", "name": "bad"}) is None
+    assert Account.from_dict({"id": "ok-id_1", "name": "Good"}) is not None
+    assert Account.from_dict({"id": "ok", "name": "   "}) is None
+
+
+def test_account_defaults_and_roundtrip():
+    account = Account.from_dict({"id": "acc-1", "name": "Work"})
+    assert account.load_on_startup is True
+    assert account.notifications_enabled is True
+    assert account.hide_previews is False
+    assert account.permission_for("MediaAudioCapture") == "ask"
+    account.set_permission("MediaAudioCapture", "deny")
+    assert Account.from_dict(account.to_dict()).permission_for("MediaAudioCapture") == "deny"
+
+
+def test_settings_telemetry_cannot_be_enabled_by_config():
+    settings = AppSettings.from_dict({"telemetry_enabled": True, "theme": "neon"})
+    assert settings.telemetry_enabled is False
+    assert settings.to_dict()["telemetry_enabled"] is False
+    assert settings.theme == "system"
+
+
+def test_settings_shortcuts_default_and_bounds():
+    settings = AppSettings.from_dict({"shortcuts": {}})
+    assert settings.shortcuts == default_shortcuts()
+    partial = AppSettings.from_dict({"shortcuts": {"next_account": "Ctrl+J"}})
+    assert partial.shortcuts["next_account"] == "Ctrl+J"
+    assert partial.shortcuts["lock"] == default_shortcuts()["lock"]
+    clamped = AppSettings.from_dict({"idle_suspend_minutes": 99999, "http_cache_mb": -5})
+    assert clamped.idle_suspend_minutes == 480
+    assert clamped.http_cache_mb == 0
+
+
+def test_appconfig_roundtrip_and_deduplication():
+    raw = {
+        "schema_version": 1,
+        "accounts": [
+            {"id": "acc-1", "name": "One"},
+            {"id": "acc-1", "name": "Duplicate"},
+            {"id": "bad/../id", "name": "Bad"},
+        ],
+        "settings": {"theme": "light"},
+        "notification_history": [{"account_id": "acc-1", "title": "t", "body": "b", "ts": 1}],
+    }
+    cfg = AppConfig.from_dict(raw)
+    assert SCHEMA_VERSION == cfg.schema_version
+    assert len(cfg.accounts) == 1
+    assert cfg.settings.theme == "light"
+    assert len(cfg.notification_history) == 1
+    assert AppConfig.from_dict(cfg.to_dict()).to_dict() == cfg.to_dict()
+
+
+def test_replace_helper():
+    cfg = AppConfig(accounts=[Account("a", "A")])
+    other = cfg.replace(settings=AppSettings.from_dict({"theme": "dark"}))
+    assert other.settings.theme == "dark"
+    assert cfg.settings.theme == "system"

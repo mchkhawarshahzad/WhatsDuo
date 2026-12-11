@@ -1,0 +1,37 @@
+# Flatpak manifest — STARTING POINT, not yet CI-tested.
+# Build: flatpak-builder --user --install build-dir packaging/org.whatsduo.WhatsDuo.yml
+# Requires the org.freedesktop.Platform//24.08 SDK and network access to PyPI.
+app-id: org.whatsduo.WhatsDuo
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+command: whatsduo
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=x11
+  - --socket=wayland
+  - --socket=pulseaudio
+  - --socket=session-bus
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.secrets
+  - --filesystem=xdg-download
+  - --filesystem=xdg-config/autostart:create
+  - --device=dri
+  - --env=QT_QPA_PLATFORM=wayland;xcb
+modules:
+  - name: python3-pip-deps
+    buildsystem: simple
+    build-commands:
+      - pip3 install --no-cache-dir --prefix=/app PyQt6 PyQt6-WebEngine
+  - name: whatsduo
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 whatsduo.py /app/bin/whatsduo
+      - cp -r whatsduo /app/lib/whatsduo
+      - install -Dm644 whatsduo.svg /app/share/icons/hicolor/scalable/apps/whatsduo.svg
+      - install -Dm644 packaging/org.whatsduo.WhatsDuo.desktop /app/share/applications/org.whatsduo.WhatsDuo.desktop
+      - install -Dm644 packaging/org.whatsduo.WhatsDuo.appdata.xml /app/share/metainfo/org.whatsduo.WhatsDuo.appdata.xml
+    sources:
+      - type: dir
+        path: ..

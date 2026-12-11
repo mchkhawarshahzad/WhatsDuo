@@ -1,0 +1,22 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test dependencies
+        run: pip install pytest
+      - name: Run domain, packaging and desktop tests
+        # Qt-based tests skip themselves when the Qt runtime is unavailable.
+        run: QT_QPA_PLATFORM=minimal python -m pytest tests -q
+      - name: Validate Python syntax
+        run: python -m compileall -q whatsduo whatsduo.py windows

@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=WhatsDuo
+GenericName=Messaging Workspace
+Comment=Lightweight, privacy-focused multi-account WhatsApp Web client
+Exec=whatsduo
+Icon=whatsduo
+Terminal=false
+Categories=Network;InstantMessaging;
+Keywords=chat;messaging;whatsapp;
+StartupNotify=true
+StartupWMClass=whatsduo
+X-GNOME-UsesNotifications=true
+X-KDE-Notifications=true

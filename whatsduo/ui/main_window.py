@@ -1,0 +1,644 @@
+"""Main application window.
+
+This module deliberately does not import QtWebEngine: it talks to a
+``SessionManager`` through a small interface, which makes the window logic
+testable offscreen with a fake session provider.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from typing import Any
+
+from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSlot
+from PyQt6.QtGui import QKeySequence
+from PyQt6.QtWidgets import (
+    QApplication, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
+    QPushButton, QStackedWidget, QVBoxLayout, QWidget,
+)
+
+from .. import APP_NAME, __version__
+from ..core.accounts import AccountRegistry
+from ..core.config import ConfigStore
+from ..core.models import AppConfig
+from ..core.security import verify_pin
+from ..desktop.autostart import AutostartManager
+from ..desktop.icons import app_icon
+from ..desktop.theme import ThemeManager
+from .detached_window import DetachedWindow
+from .dialogs import (
+    AccountDialog, DownloadsDialog, NotificationCenterDialog, PreferencesDialog, show_about,
+)
+from .lock_overlay import LockOverlay
+
+log = logging.getLogger(__name__)
+
+STATUS_LABELS = {
+    "suspended": "💤 Suspended",
+    "loading": "◌ Loading",
+    "ready": "● Page ready",
+    "failed": "▲ Page failed",
+    "external": "↗ External",
+}
+
+
+class MainWindow(QMainWindow):
+    def __init__(
+        self,
+        config: AppConfig,
+        store: ConfigStore,
+        registry: AccountRegistry,
+        sessions: Any,
+        notifications: Any = None,
+        theme: ThemeManager | None = None,
+        autostart: AutostartManager | None = None,
+        tray: Any = None,
+        downloads: Any = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.config = config
+        self.store = store
+        self.registry = registry
+        self.sessions = sessions
+        self.notifications = notifications
+        self.theme = theme
+        self.autostart = autostart
+        self.tray = tray
+        self.downloads = downloads
+
+        self.setWindowTitle(f"{APP_NAME} {__version__}")
+        self.setWindowIcon(app_icon())
+        self.resize(1240, 780)
+
+        self._stack_ids: list[str] = []
+        self._stack_widgets: dict[str, QWidget] = {}
+        self.account_buttons: list[QPushButton] = []
+        self.detached: dict[str, DetachedWindow] = {}
+        self._locked = False
+        self._last_activity = time.monotonic()
+
+        self.central = QWidget()
+        self.setCentralWidget(self.central)
+        main_layout = QHBoxLayout(self.central)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
+
+        self.sidebar = self._build_sidebar()
+        self.toggle_btn = QPushButton("◀")
+        self.toggle_btn.setObjectName("EdgeButton")
+        self.toggle_btn.setFixedWidth(26)
+        self.toggle_btn.setToolTip("Hide / show sidebar (Alt+S)")
+        self.toggle_btn.clicked.connect(self.toggle_sidebar)
+
+        self.stack = QStackedWidget()
+        self.placeholder = self._make_placeholder(
+            "No account selected", "Use “Add account” to create your first isolated session."
+        )
+        self.privacy_page = self._make_privacy_page()
+        self.stack.addWidget(self.placeholder)
+        self.stack.addWidget(self.privacy_page)
+
+        main_layout.addWidget(self.sidebar)
+        main_layout.addWidget(self.toggle_btn)
+        main_layout.addWidget(self.stack, 1)
+
+        self.lock_overlay = LockOverlay(self._verify_pin, self.central)
+        self.lock_overlay.hide()
+        self.lock_overlay.unlocked.connect(self._unlock)
+
+        self._connect_services()
+        self._rebuild_accounts()
+        self._apply_privacy_state()
+        if self.config.accounts:
+            self.switch_account(0)
+
+        QApplication.instance().installEventFilter(self)
+        self.idle_timer = QTimer(self)
+        self.idle_timer.timeout.connect(self._on_idle_tick)
+        self.idle_timer.start(60_000)
+        self.activity_timer = QTimer(self)
+        self.activity_timer.timeout.connect(self._check_inactivity)
+        self.activity_timer.start(10_000)
+
+    # -- construction helpers ---------------------------------------------
+    def _build_sidebar(self) -> QWidget:
+        sidebar = QWidget()
+        sidebar.setObjectName("Sidebar")
+        sidebar.setFixedWidth(180)
+        layout = QVBoxLayout(sidebar)
+        layout.setContentsMargins(10, 12, 10, 12)
+        layout.setSpacing(6)
+        brand = QLabel(APP_NAME)
+        brand.setObjectName("Brand")
+        brand.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(brand)
+
+        self.account_layout = QVBoxLayout()
+        self.account_layout.setSpacing(6)
+        layout.addLayout(self.account_layout)
+
+        add = QPushButton("+ Add account")
+        add.setObjectName("AccentButton")
+        add.clicked.connect(self.add_account)
+        layout.addWidget(add)
+
+        for label, callback in (
+            ("Account settings", self.edit_active_account),
+            ("Notification centre", self.open_notification_center),
+            ("Downloads", self.open_downloads),
+            ("Focus mode", self.toggle_focus),
+            ("Preferences", self.open_preferences),
+            ("Detach to window", self.detach_active),
+            ("Mini chat window", self.detach_mini),
+            ("Lock now", self.lock),
+            ("Free RAM", self.free_memory),
+            ("Reload (F5)", self.reload_active),
+            ("Remove active", self.remove_active),
+            ("About", lambda: show_about(self)),
+            ("Quit", self.quit_app),
+        ):
+            button = QPushButton(label)
+            button.setObjectName("SideButton")
+            button.clicked.connect(callback)
+            layout.addWidget(button)
+            if label == "Focus mode":
+                self.focus_button = button
+
+        layout.addStretch()
+        self.status_label = QLabel("Ready")
+        self.status_label.setObjectName("StatusLabel")
+        self.status_label.setWordWrap(True)
+        layout.addWidget(self.status_label)
+        hint = QLabel("Alt+1..9 switch · Alt+S sidebar")
+        hint.setObjectName("Hint")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        return sidebar
+
+    def _make_placeholder(self, title: str, detail: str) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        heading = QLabel(title)
+        heading.setObjectName("Placeholder")
+        heading.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        sub = QLabel(detail)
+        sub.setObjectName("Placeholder")
+        sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(heading)
+        layout.addWidget(sub)
+        return page
+
+    def _make_privacy_page(self) -> QWidget:
+        page = self._make_placeholder(
+            "Privacy mode is on",
+            "Conversation content is hidden. Turn it off to show your chats again.",
+        )
+        button = QPushButton("Show conversation content")
+        button.setObjectName("SideButton")
+        button.clicked.connect(self._disable_privacy)
+        page.layout().addWidget(button)
+        return page
+
+    def _connect_services(self) -> None:
+        if self.sessions is not None and hasattr(self.sessions, "statusChanged"):
+            self.sessions.statusChanged.connect(self._on_session_status)
+        if self.notifications is not None and hasattr(self.notifications, "openAccount"):
+            self.notifications.openAccount.connect(self.switch_to_account)
+        if self.notifications is not None and hasattr(self.notifications, "historyChanged"):
+            self.notifications.historyChanged.connect(self._update_unread)
+        if self.tray is not None:
+            self.tray.openRequested.connect(self.show_normal)
+            self.tray.quitRequested.connect(self.quit_app)
+            self.tray.accountRequested.connect(self.switch_to_account)
+            self.tray.focusToggled.connect(self.toggle_focus)
+            self.tray.centerRequested.connect(self.open_notification_center)
+            if hasattr(self.tray, "lockRequested"):
+                self.tray.lockRequested.connect(self.lock)
+        if self.theme is not None:
+            self.theme.changed.connect(lambda _tokens: self._refresh_account_buttons())
+
+    # -- account list ------------------------------------------------------
+    def _rebuild_accounts(self) -> None:
+        while self.account_layout.count():
+            item = self.account_layout.takeAt(0)
+            widget = item.widget()
+            if widget:
+                widget.deleteLater()
+        self.account_buttons.clear()
+        for index, account in enumerate(self.config.accounts):
+            button = QPushButton(account.name)
+            button.setObjectName("AccountButton")
+            button.setCheckable(True)
+            button.clicked.connect(lambda checked=False, i=index: self.switch_account(i))
+            button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            button.customContextMenuRequested.connect(
+                lambda _pos, i=index: self._account_context_menu(i)
+            )
+            self.account_layout.addWidget(button)
+            self.account_buttons.append(button)
+        self._refresh_account_buttons()
+        if self.tray is not None:
+            self.tray.rebuild_accounts(self.config.accounts, self.sessions.status_map() if self.sessions else {})
+            self.tray.set_focus_checked(self.config.settings.focus_mode)
+
+    def _refresh_account_buttons(self) -> None:
+        statuses = self.sessions.status_map() if self.sessions else {}
+        for index, (button, account) in enumerate(zip(self.account_buttons, self.config.accounts)):
+            status = statuses.get(account.id, "suspended")
+            short = " 💤" if status == "suspended" else ""
+            prefix = f"{index + 1}. " if index < 9 else ""
+            button.setText(f"{prefix}{account.name}{short}")
+            button.setToolTip(f"{account.name} — {STATUS_LABELS.get(status, status)} (page state)")
+            button.setStyleSheet(
+                f"QPushButton#AccountButton:checked {{ background-color: {account.accent}; color: #111b21; }}"
+            )
+        if self.focus_button:
+            self.focus_button.setText("Focus mode: ON" if self.config.settings.focus_mode else "Focus mode")
+
+    @pyqtSlot(str, str)
+    def _on_session_status(self, account_id: str, status: str) -> None:
+        self._refresh_account_buttons()
+        if self.tray is not None:
+            self.tray.rebuild_accounts(self.config.accounts, self.sessions.status_map())
+
+    def _account_context_menu(self, index: int) -> None:
+        # A real, small action: open the settings dialog for the right-clicked account.
+        if 0 <= index < len(self.config.accounts):
+            self.switch_account(index)
+            self.edit_active_account()
+
+    # -- session hosting ---------------------------------------------------
+    def _widget_for(self, account_id: str) -> QWidget | None:
+        # QStackedWidget indices include the placeholder and privacy pages, so
+        # account ids must be mapped to widgets, not to stack positions.
+        existing = self._stack_widgets.get(account_id)
+        if existing is not None:
+            return existing
+        try:
+            widget = self.sessions.acquire(account_id)
+        except Exception as exc:
+            log.warning("Could not create session for %s: %s", account_id, exc)
+            self.status_label.setText(f"Session unavailable: {exc}")
+            return None
+        self.stack.addWidget(widget)
+        self._stack_widgets[account_id] = widget
+        self._stack_ids.append(account_id)
+        return widget
+
+    @pyqtSlot(int)
+    def switch_account(self, index: int) -> None:
+        if not (0 <= index < len(self.config.accounts)):
+            return
+        account = self.config.accounts[index]
+        if account.id in self.detached:
+            self.sessions.mark_active(account.id)
+            window = self.detached[account.id]
+            window.showNormal()
+            window.raise_()
+            window.activateWindow()
+            return
+        widget = self._widget_for(account.id)
+        if widget is not None:
+            self.stack.setCurrentWidget(widget)
+        self.sessions.mark_active(account.id)
+        if self.config.settings.privacy_mode:
+            self.stack.setCurrentWidget(self.privacy_page)
+        for i, button in enumerate(self.account_buttons):
+            button.setChecked(i == index)
+        self._refresh_account_buttons()
+        self.status_label.setText(f"{account.name}: {STATUS_LABELS.get(self.sessions.status_map().get(account.id, 'suspended'), '')}")
+
+    @pyqtSlot(str)
+    def switch_to_account(self, account_id: str) -> None:
+        for index, account in enumerate(self.config.accounts):
+            if account.id == account_id:
+                self.show_normal()
+                self.switch_account(index)
+                return
+
+    def next_account(self) -> None:
+        if len(self.config.accounts) > 1:
+            self.switch_account((self._current_index() + 1) % len(self.config.accounts))
+
+    def previous_account(self) -> None:
+        if len(self.config.accounts) > 1:
+            self.switch_account((self._current_index() - 1) % len(self.config.accounts))
+
+    def _current_index(self) -> int:
+        active_id = getattr(self.sessions, "active_id", None)
+        for i, account in enumerate(self.config.accounts):
+            if account.id == active_id:
+                return i
+        current = self.stack.currentWidget()
+        for i, account in enumerate(self.config.accounts):
+            if self._stack_widgets.get(account.id) is current:
+                return i
+        return 0
+
+    # -- account CRUD ------------------------------------------------------
+    def add_account(self) -> None:
+        dialog = AccountDialog(
+            sound_tester=self.notifications.test_sound if self.notifications else None,
+            parent=self,
+        )
+        if dialog.exec() != AccountDialog.DialogCode.Accepted:
+            return
+        values = dialog.values()
+        name = values.pop("name")
+        try:
+            account = self.registry.add(name, **values)
+        except ValueError as exc:
+            QMessageBox.warning(self, "Add account", str(exc))
+            return
+        self._rebuild_accounts()
+        self.switch_account(len(self.config.accounts) - 1)
+        self.status_label.setText(f"Added {account.name}")
+
+    def edit_active_account(self) -> None:
+        account = self.config.accounts[self._current_index()] if self.config.accounts else None
+        if account is None:
+            return
+        dialog = AccountDialog(
+            account,
+            sound_tester=self.notifications.test_sound if self.notifications else None,
+            parent=self,
+        )
+        if dialog.exec() == AccountDialog.DialogCode.Accepted:
+            self.registry.update(account.id, **dialog.values())
+            self._rebuild_accounts()
+
+    def remove_active(self) -> None:
+        if not self.config.accounts:
+            return
+        index = self._current_index()
+        account = self.config.accounts[index]
+        answer = QMessageBox.question(
+            self, "Remove account",
+            f"Remove “{account.name}” and delete its saved WhatsApp session?",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        if account.id in self.detached:
+            self.detached.pop(account.id).close()
+        if account.id in self._stack_widgets:
+            widget = self._stack_widgets.pop(account.id)
+            self.stack.removeWidget(widget)
+            if account.id in self._stack_ids:
+                self._stack_ids.remove(account.id)
+        self.registry.remove(account.id)
+        self.sessions.release(account.id, purge=True)
+        self._rebuild_accounts()
+        if self.config.accounts:
+            self.switch_account(min(index, len(self.config.accounts) - 1))
+        else:
+            self.stack.setCurrentWidget(self.placeholder)
+        self.status_label.setText(f"Removed {account.name}")
+
+    # -- actions -----------------------------------------------------------
+    def reload_active(self) -> None:
+        account = self.config.accounts[self._current_index()] if self.config.accounts else None
+        if account and self.sessions:
+            self.sessions.reload(account.id)
+
+    def free_memory(self) -> None:
+        count = self.sessions.free_inactive_memory() if self.sessions else 0
+        self._refresh_account_buttons()
+        self.status_label.setText(f"Suspended {count} inactive account(s); caches cleared")
+
+    def toggle_sidebar(self) -> None:
+        visible = not self.sidebar.isVisible()
+        self.sidebar.setVisible(visible)
+        self.toggle_btn.setText("◀" if visible else "▶")
+
+    def toggle_focus(self) -> None:
+        self.config.settings.focus_mode = not self.config.settings.focus_mode
+        self.store.save()
+        if self.tray:
+            self.tray.set_focus_checked(self.config.settings.focus_mode)
+        self._refresh_account_buttons()
+        self.status_label.setText("Focus mode on" if self.config.settings.focus_mode else "Focus mode off")
+
+    def open_preferences(self) -> None:
+        dialog = PreferencesDialog(
+            self.config, self.store, self.autostart,
+            on_clear_data=self.clear_session_data, parent=self,
+        )
+        if dialog.exec() != PreferencesDialog.DialogCode.Accepted:
+            return
+        if self.theme and dialog.change_report.get("theme_changed"):
+            self.theme.apply()
+        if self.notifications:
+            self.notifications.history.set_limit(self.config.settings.notification_history_limit)
+        if dialog.change_report.get("restart_required"):
+            QMessageBox.information(
+                self, "Restart required",
+                "Proxy changes apply to the whole application process and take "
+                "effect the next time WhatsDuo starts.",
+            )
+        self._rebuild_accounts()
+        self._apply_privacy_state()
+        self.status_label.setText("Preferences saved")
+
+    def open_notification_center(self) -> None:
+        if not self.notifications:
+            return
+        dialog = NotificationCenterDialog(self.notifications, self.registry, self)
+        dialog.accountRequested.connect(self.switch_to_account)
+        dialog.exec()
+
+    def open_downloads(self) -> None:
+        if self.downloads:
+            DownloadsDialog(self.downloads, self).exec()
+
+    def clear_session_data(self) -> None:
+        if hasattr(self.sessions, "clear_all_data"):
+            self.sessions.clear_all_data()
+        self.store.save()
+        self.status_label.setText("Caches and session cookies cleared")
+
+    def _disable_privacy(self) -> None:
+        self.config.settings.privacy_mode = False
+        self.store.save()
+        self._apply_privacy_state()
+
+    def _apply_privacy_state(self) -> None:
+        if self.config.settings.privacy_mode:
+            self.stack.setCurrentWidget(self.privacy_page)
+        elif self.config.accounts:
+            self.switch_account(self._current_index())
+        else:
+            self.stack.setCurrentWidget(self.placeholder)
+
+    # -- detached windows --------------------------------------------------
+    def _detach(self, mini: bool) -> None:
+        if not self.config.accounts:
+            return
+        account = self.config.accounts[self._current_index()]
+        if account.id in self.detached:
+            self.detached[account.id].showNormal()
+            return
+        if account.id not in self._stack_widgets:
+            return
+        widget = self._stack_widgets.pop(account.id)
+        self.stack.removeWidget(widget)
+        if account.id in self._stack_ids:
+            self._stack_ids.remove(account.id)
+        widget.setParent(None)
+        window = DetachedWindow(widget, account.id, account.name, self.windowIcon(), mini=mini, parent=self)
+        window.returning.connect(self._return_widget)
+        self.detached[account.id] = window
+        if not self._stack_ids:
+            self.stack.setCurrentWidget(self.placeholder)
+        else:
+            first_id = self._stack_ids[0]
+            for index, acc in enumerate(self.config.accounts):
+                if acc.id == first_id:
+                    self.switch_account(index)
+                    break
+
+    def detach_active(self) -> None:
+        self._detach(False)
+
+    def detach_mini(self) -> None:
+        self._detach(True)
+
+    @pyqtSlot(object, str)
+    def _return_widget(self, widget: QWidget, account_id: str) -> None:
+        self.detached.pop(account_id, None)
+        self.stack.addWidget(widget)
+        self._stack_widgets[account_id] = widget
+        self._stack_ids.append(account_id)
+        self.switch_to_account(account_id)
+
+    # -- lock --------------------------------------------------------------
+    def _verify_pin(self, pin: str) -> bool:
+        return verify_pin(pin, self.config.pin)
+
+    def lock(self) -> None:
+        if not self.config.settings.lock_enabled or not self.config.pin:
+            self.status_label.setText("App lock is disabled (enable it in Preferences)")
+            return
+        self._locked = True
+        self.stack.hide()
+        self.lock_overlay.setGeometry(self.central.rect())
+        self.lock_overlay.show()
+        self.lock_overlay.raise_()
+        self.lock_overlay.reset()
+
+    def _unlock(self) -> None:
+        self._locked = False
+        self.lock_overlay.hide()
+        self.stack.show()
+        self._last_activity = time.monotonic()
+
+    def _check_inactivity(self) -> None:
+        minutes = self.config.settings.lock_timeout_minutes
+        if (
+            self.config.settings.lock_enabled
+            and minutes > 0
+            and not self._locked
+            and time.monotonic() - self._last_activity > minutes * 60
+        ):
+            self.lock()
+
+    # -- tray / window lifecycle ------------------------------------------
+    @pyqtSlot()
+    def show_normal(self) -> None:
+        self.show()
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def _on_idle_tick(self) -> None:
+        if self.sessions and hasattr(self.sessions, "suspend_idle"):
+            count = self.sessions.suspend_idle()
+            if count:
+                self._refresh_account_buttons()
+                self.status_label.setText(f"Suspended {count} idle account(s)")
+
+    def _update_unread(self) -> None:
+        if self.tray and self.notifications:
+            self.tray.set_unread(self.notifications.history.unread())
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self.lock_overlay.isVisible():
+            self.lock_overlay.setGeometry(self.central.rect())
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if (
+            event.type() == QEvent.Type.WindowStateChange
+            and self.isMinimized()
+            and self.config.settings.minimize_to_tray
+            and self.tray is not None
+        ):
+            QTimer.singleShot(0, self.hide)
+
+    def closeEvent(self, event) -> None:
+        if self.config.settings.close_to_tray and self.tray is not None:
+            event.ignore()
+            self.hide()
+            return
+        event.accept()
+        self.quit_app()
+
+    @pyqtSlot()
+    def quit_app(self) -> None:
+        if hasattr(self.sessions, "release_all"):
+            self.sessions.release_all()
+        self.store.save()
+        QApplication.instance().quit()
+
+    # -- keyboard ----------------------------------------------------------
+    def eventFilter(self, obj, event) -> bool:
+        if event.type() in (
+            QEvent.Type.KeyPress, QEvent.Type.MouseButtonPress,
+            QEvent.Type.MouseMove, QEvent.Type.Wheel,
+        ):
+            self._last_activity = time.monotonic()
+        if event.type() != QEvent.Type.KeyPress or self._locked:
+            return super().eventFilter(obj, event)
+        if not self.isActiveWindow():
+            return super().eventFilter(obj, event)
+
+        focus = QApplication.focusWidget()
+        focus_class = focus.metaObject().className() if focus else ""
+        in_web_view = "QWebEngine" in focus_class
+        sequence = QKeySequence(event.keyCombination()).toString()
+        modifiers = event.modifiers()
+        # Do not steal Ctrl/Cmd shortcuts from the WhatsApp Web page (bug B8).
+        if in_web_view and (modifiers & Qt.KeyboardModifier.ControlModifier):
+            return super().eventFilter(obj, event)
+
+        shortcuts = self.config.settings.shortcuts
+        if Qt.Key.Key_1 <= event.key() <= Qt.Key.Key_9 and (modifiers & Qt.KeyboardModifier.AltModifier):
+            index = event.key() - Qt.Key.Key_1
+            if index < len(self.account_buttons):
+                self.switch_account(index)
+                return True
+        if sequence == shortcuts.get("next_account"):
+            self.next_account()
+            return True
+        if sequence == shortcuts.get("previous_account"):
+            self.previous_account()
+            return True
+        if sequence == shortcuts.get("toggle_sidebar"):
+            self.toggle_sidebar()
+            return True
+        if sequence == shortcuts.get("reload"):
+            self.reload_active()
+            return True
+        if sequence == shortcuts.get("lock"):
+            self.lock()
+            return True
+        if sequence == shortcuts.get("focus_mode"):
+            self.toggle_focus()
+            return True
+        if sequence == shortcuts.get("notification_center"):
+            self.open_notification_center()
+            return True
+        return super().eventFilter(obj, event)

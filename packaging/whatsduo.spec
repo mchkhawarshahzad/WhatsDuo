@@ -1,0 +1,48 @@
+# Fedora/RPM spec — STARTING POINT, not yet CI-tested.
+Name:           whatsduo
+Version:        1.7.0
+Release:        1%{?dist}
+Summary:        Lightweight multi-account WhatsApp Web workspace
+License:        MIT
+URL:            https://github.com/mchkhawarshahzad/WhatsDuo
+Source0:        %{name}-%{version}.tar.gz
+BuildArch:      noarch
+Requires:       python3 >= 3.9
+Requires:       python3-pyqt6
+Requires:       python3-pyqt6-webengine
+Recommends:     libnotify
+Recommends:     libsecret
+
+%description
+WhatsDuo runs several isolated WhatsApp Web sessions in one Qt application
+with native notifications, a system tray, per-account notification settings,
+an application PIN lock and light/dark theme integration.
+
+%prep
+%autosetup
+
+%build
+# Pure Python; nothing to compile.
+
+%install
+mkdir -p %{buildroot}%{python3_sitelib}
+cp -r whatsduo %{buildroot}%{python3_sitelib}/
+install -Dm755 packaging/rpm/whatsduo-wrapper %{buildroot}%{_bindir}/whatsduo
+install -Dm644 packaging/org.whatsduo.WhatsDuo.desktop %{buildroot}%{_datadir}/applications/org.whatsduo.WhatsDuo.desktop
+install -Dm644 packaging/org.whatsduo.WhatsDuo.appdata.xml %{buildroot}%{_datadir}/metainfo/org.whatsduo.WhatsDuo.appdata.xml
+install -Dm644 whatsduo.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/whatsduo.svg
+install -Dm644 README.md %{buildroot}%{_docdir}/whatsduo/README.md
+
+%files
+%license LICENSE
+%{python3_sitelib}/whatsduo/
+%{_bindir}/whatsduo
+%{_datadir}/applications/org.whatsduo.WhatsDuo.desktop
+%{_datadir}/metainfo/org.whatsduo.WhatsDuo.appdata.xml
+%{_datadir}/icons/hicolor/scalable/apps/whatsduo.svg
+%{_docdir}/whatsduo/README.md
+
+%changelog
+* Fri Dec 11 2026 SamraLabs - 1.7.0-1
+- Phase 1 foundation release: modular architecture, hardened multi-account isolation,
+  D-Bus notifications, application lock, theme integration, Linux packaging metadata.

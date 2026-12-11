@@ -1,20 +1,94 @@
 # WhatsDuo
 
-A lightweight, low-RAM multi-account desktop client for WhatsApp Web on **Linux** and **Windows**, built with Python and PyQt6.
+A lightweight, privacy-focused **Linux messaging workspace** for multiple
+WhatsApp Web accounts — not just a browser wrapper. Built with Python and
+PyQt6/QtWebEngine.
+
+> Version 1.7.0 is the **Phase 1 foundation** release. See
+> [`docs/ASSESSMENT.md`](docs/ASSESSMENT.md) for the full architecture review
+> and roadmap, and [`docs/PHASE1_IMPLEMENTATION.md`](docs/PHASE1_IMPLEMENTATION.md)
+> for exactly what was implemented, tested and deferred.
 
 ## Features
-- **Unlimited Isolated Accounts:** Add (`+ Add Account`) or remove accounts anytime with persistent login sessions
-- **Low-RAM Engine:** Lazy account loading (`💤`), 15-minute idle tab suspension, and a 1-click **Free RAM** button
-- **Collapsible Sidebar:** Click the green **`◀` / `▶`** edge strip or press `Alt+S` / `Ctrl+B` for full-screen chat
-- **Instant Shortcuts:** Switch accounts with `Alt+1` through `Alt+9`, cycle with `Alt+Left` / `Alt+Right`, or reload with `F5`
-- **Auto-Start & System Tray:** Launches on boot and minimizes cleanly to the system tray
 
-## Installation
-### Linux (Linux Mint / Ubuntu / Debian)
-Download `whatsduo_1.6.2_all.deb` from Releases and run:
+- **Isolated multi-account sessions** — one `QWebEngineProfile` per account in
+  a `0700` directory; lazy loading, idle suspension, configurable cache budget
+  and a real "Free RAM" action.
+- **Per-account settings** — load on startup, mute, custom notification sound,
+  hide previews, accent colour, and remembered camera/microphone/clipboard
+  permission decisions.
+- **Native Linux notifications** — D-Bus `org.freedesktop.Notifications` with
+  a working **Open chat** action, per-account grouping, `notify-send` and tray
+  fallbacks, and an in-app notification centre/history.
+- **Focus mode** — manual or scheduled quiet hours (including overnight).
+- **Security baseline** — PIN lock with inactivity timeout, privacy mode,
+  preview redaction, PBKDF2 verifier (no plaintext PIN), explicit permission
+  consent, Secret Service adapter, cache/session clearing, and **telemetry
+  disabled by default**.
+- **Desktop integration** — system tray with account switching, configurable
+  close/minimise/start-hidden behaviour, XDG autostart, light/dark/system
+  theme, desktop entry + AppStream metadata, and a D-Bus app service for
+  system-wide shortcut binding (works on Wayland).
+- **Productivity** — customisable in-app shortcuts, download manager with
+  custom directory, multiple windows / mini always-on-top chat window,
+  notification centre, and exact-host external-link handling.
+- **Honest capability model** — provider abstraction with an explicit
+  capability matrix; restricted features are documented, never faked.
+
+### What this app does **not** do
+
+WhatsApp Web exposes no supported API for message content or chat metadata,
+so the following are **not offered**: quick reply from notifications, global
+chat search, chat folders/pins, unread filters, compose-box template
+insertion, message summarisation/translation/transcription, or per-account
+proxies within one process. QtWebEngine session cookies are not encrypted on
+disk. See [`docs/RESTRICTIONS.md`](docs/RESTRICTIONS.md).
+
+## Install
+
+### From source
+
 ```bash
-sudo dpkg -i ./whatsduo_1.6.2_all.deb && sudo apt -f install -y
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m whatsduo      # or: .venv/bin/python whatsduo.py
 ```
 
-### Windows (Windows 10 / 11)
-Download `WhatsDuo.exe` from Releases (or the latest GitHub Actions build artifact) and double-click to run.
+### Debian / Ubuntu
+
+```bash
+./scripts/build-deb.sh
+sudo dpkg -i ./pkg/whatsduo_1.7.0_all.deb && sudo apt -f install -y
+```
+
+Flatpak, Snap, RPM, Arch and AppImage recipes live in `packaging/` as
+**untested starting points** for Phase 5. Full instructions, configuration
+paths, shortcuts and troubleshooting: [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
+
+## Development
+
+```bash
+.venv/bin/pip install -r requirements-dev.txt
+QT_QPA_PLATFORM=minimal .venv/bin/python -m pytest tests -q
+python -m compileall -q whatsduo whatsduo.py windows
+```
+
+Domain tests are pure Python and need no display; Qt tests skip themselves
+when the Qt runtime is unavailable. Manual desktop checklist:
+[`docs/TESTING.md`](docs/TESTING.md).
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| `docs/ASSESSMENT.md` | Existing feature inventory, gap analysis, architecture review, priority matrix, roadmap, config changes, security assessment, performance plan, testing strategy |
+| `docs/ARCHITECTURE.md` | Architecture decision records (ADR-1 … ADR-11), Phase 4/5 design sketches |
+| `docs/RESTRICTIONS.md` | Exactly what WhatsApp Web / QtWebEngine do and do not expose |
+| `docs/PHASE1_IMPLEMENTATION.md` | Files, implementation details, dependencies, tests, limitations and docs per feature |
+| `docs/USER_GUIDE.md` | Installation, configuration, shortcuts, D-Bus commands, troubleshooting |
+| `docs/TESTING.md` | Automated + manual test strategy |
+| `CHANGELOG.md` | Version history |
+
+## License
+
+MIT — see [`LICENSE`](LICENSE). Developed by SamraLabs.
