@@ -1,0 +1,20 @@
+name: Build Windows EXE
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install PyQt6 PyQt6-WebEngine pyinstaller
+      - run: cd windows && pyinstaller --noconfirm --onefile --windowed --name "WhatsDuo" --icon "whatsduo.ico" --add-data "whatsduo.ico;." whatsduo_win.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WhatsDuo-Windows
+          path: windows/dist/WhatsDuo.exe
