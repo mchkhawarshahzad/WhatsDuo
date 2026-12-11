@@ -71,7 +71,7 @@ def test_required_docs_exist_and_are_linked_from_readme():
     for name in (
         "ASSESSMENT.md", "ARCHITECTURE.md", "RESTRICTIONS.md",
         "PHASE1_IMPLEMENTATION.md", "PHASE2_IMPLEMENTATION.md",
-        "USER_GUIDE.md", "TESTING.md",
+        "PHASE3_IMPLEMENTATION.md", "USER_GUIDE.md", "TESTING.md",
     ):
         assert (ROOT / "docs" / name).is_file()
         assert f"docs/{name}" in readme
@@ -102,3 +102,16 @@ def test_ci_workflow_runs_tests():
     workflow = (ROOT / ".github/workflows/test.yml").read_text(encoding="utf-8")
     assert "pytest" in workflow
     assert "compileall" in workflow
+    assert "cryptography" in workflow
+
+
+def test_encrypted_backup_dependency_is_declared_everywhere():
+    assert "cryptography" in (ROOT / "requirements.txt").read_text().lower()
+    with (ROOT / "pyproject.toml").open("rb") as handle:
+        deps = " ".join(tomllib.load(handle)["project"]["dependencies"]).lower()
+    assert "cryptography" in deps
+    assert "python3-cryptography" in (ROOT / "packaging/deb/DEBIAN/control").read_text()
+    assert "python3-cryptography" in (ROOT / "packaging/whatsduo.spec").read_text()
+    assert "python-cryptography" in (ROOT / "packaging/PKGBUILD").read_text()
+    assert "cryptography" in (ROOT / "packaging/snapcraft.yaml").read_text()
+    assert "cryptography" in (ROOT / "packaging/org.whatsduo.WhatsDuo.yml").read_text()

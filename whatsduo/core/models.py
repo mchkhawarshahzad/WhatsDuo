@@ -298,6 +298,7 @@ def default_shortcuts() -> dict[str, str]:
         "find_in_page": "Alt+F",
         "templates": "Ctrl+Shift+T",
         "reminders": "Ctrl+Shift+R",
+        "security_center": "Ctrl+Shift+B",
     }
 
 
@@ -372,3 +373,20 @@ class AppConfig:
         values = {f.name: getattr(self, f.name) for f in fields(self)}
         values.update(changes)
         return AppConfig(**values)
+
+    def replace_from(self, other: "AppConfig") -> None:
+        """Replace all contents **in place** after restoring a backup.
+
+        Existing stores, the account registry, the theme manager and the main
+        window all hold references to this config's settings object and to its
+        record lists. Replacing the whole AppConfig object would leave those
+        references pointing at stale data, so mutate those objects instead.
+        """
+        self.schema_version = other.schema_version
+        for descriptor in fields(other.settings):
+            setattr(self.settings, descriptor.name, getattr(other.settings, descriptor.name))
+        self.accounts[:] = other.accounts
+        self.notification_history[:] = other.notification_history
+        self.templates[:] = other.templates
+        self.reminders[:] = other.reminders
+        self.pin = dict(other.pin) if isinstance(other.pin, dict) else None

@@ -106,6 +106,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "open_templates": window.open_templates,
             "open_reminders": window.open_reminders,
             "find_in_page": window.open_find,
+            "open_security": window.open_security_center,
             "quit": window.quit_app,
         }
     )

@@ -28,7 +28,9 @@ technically restricted features.
 | Message summarisation, suggested replies, grammar correction, rewriting, incoming/outgoing translation, voice transcription | All require message content, which this app deliberately does not read. | Phase 4 design: explicit-consent AI on user-pasted/selected text only, with a provider disclosure |
 | Actual WhatsApp connection/auth state (connected, QR pending, logged out, banned) | Internal application state, not exposed. | Page load state only, clearly labelled |
 | Per-account proxy settings | QtWebEngine has no per-profile proxy API; Chromium proxy flags are process-wide. | Global proxy at startup (restart required); per-account proxies deferred to Phase 4 process isolation |
-| Encrypted Chromium session storage | QtWebEngine writes cookies/IndexedDB itself; the app cannot transparently encrypt it. | `0700` dirs, UI lock, explicit cache/session clearing, documented fscrypt/LUKS recommendation |
+| Encrypted Chromium session storage | QtWebEngine writes cookies/IndexedDB itself; the app cannot transparently encrypt it. | `0700` dirs, UI lock, explicit cache/session clearing, best-effort secure wipe after teardown, documented fscrypt/LUKS recommendation |
+| WhatsApp chat backup / restore | Requires message content and a provider-supported export API. | Encrypted WhatsDuo configuration backups only. They explicitly exclude WhatsApp conversations, Chromium session cookies, profile directories and downloaded files |
+| Guaranteed physical erasure of session data | SSD wear levelling, journaling, copy-on-write filesystems and snapshots can retain overwritten blocks. | Best-effort overwrite + unlink after QtWebEngine teardown, with an honest report; full-disk encryption is the real mitigation |
 | KDE Connect integration | KDE Connect mirrors notifications on its own; there is no public "reply to WhatsApp" API. | Not applicable; no fake control |
 | True global keyboard shortcuts on Wayland | Wayland forbids X11-style global key grabs. | D-Bus service (`org.whatsduo.WhatsDuo`) that the user binds to a DE shortcut |
 
@@ -39,7 +41,12 @@ technically restricted features.
 * No interception or decryption of E2EE content.
 * Templates, local reminders and notification history are local data only; the
   app never reads WhatsApp message content to populate them.
+* Encrypted backups contain local configuration only; no passphrase, plaintext
+  credential, session cookie or chat content is written to a backup file.
+* Secure wipe is best effort, not a guarantee of physical erasure; full-disk
+  encryption is recommended.
 * No telemetry, analytics or third-party requests other than WhatsApp Web
-  itself and links the user explicitly opens.
+  itself and links the user explicitly opens. Telemetry is hard-disabled and
+  cannot be enabled through configuration.
 * Every future AI/provider integration must be opt-in per request and must
   display exactly which text will be transmitted.

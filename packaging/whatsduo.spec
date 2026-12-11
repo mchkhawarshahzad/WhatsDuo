@@ -1,6 +1,6 @@
 # Fedora/RPM spec — STARTING POINT, not yet CI-tested.
 Name:           whatsduo
-Version:        1.8.0
+Version:        1.9.0
 Release:        1%{?dist}
 Summary:        Lightweight multi-account WhatsApp Web workspace
 License:        MIT
@@ -10,6 +10,7 @@ BuildArch:      noarch
 Requires:       python3 >= 3.9
 Requires:       python3-pyqt6
 Requires:       python3-pyqt6-webengine
+Requires:       python3-cryptography
 Recommends:     libnotify
 Recommends:     libsecret
 
@@ -43,6 +44,10 @@ install -Dm644 README.md %{buildroot}%{_docdir}/whatsduo/README.md
 %{_docdir}/whatsduo/README.md
 
 %changelog
+* Fri Dec 11 2026 SamraLabs - 1.9.0-1
+- Phase 3 security release: encrypted configuration backups, best-effort secure
+  session/cache wipe, permission audit, telemetry policy, cryptography dependency.
+
 * Fri Dec 11 2026 SamraLabs - 1.8.0-1
 - Phase 2 productivity release: clipboard-only templates, local account reminders,
   in-page find, notification-history filters, D-Bus actions and config schema v2.

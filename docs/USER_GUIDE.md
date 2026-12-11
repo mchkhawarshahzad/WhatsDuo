@@ -1,4 +1,4 @@
-# WhatsDuo user guide (v1.8.0)
+# WhatsDuo user guide (v1.9.0)
 
 ## Install
 
@@ -12,18 +12,20 @@ python3 -m venv .venv
 ```
 
 System packages are also fine (Debian/Ubuntu: `python3-pyqt6`,
-`python3-pyqt6.qtwebengine`; Fedora: `python3-pyqt6`,
-`python3-pyqt6-webengine`; Arch: `python-pyqt6`,
-`python-pyqt6-webengine`). Optional system tools: `libnotify-bin` /
-`libnotify` (notification fallback), `libsecret-tools` / `libsecret`
-(Secret Service status), and any of `canberra-gtk-play`, `paplay`, `pw-play`,
-`aplay` or `ffplay` for custom notification sounds.
+`python3-pyqt6.qtwebengine`, `python3-cryptography`; Fedora: `python3-pyqt6`,
+`python3-pyqt6-webengine`, `python3-cryptography`; Arch: `python-pyqt6`,
+`python-pyqt6-webengine`, `python-cryptography`). Optional system tools:
+`libnotify-bin` / `libnotify` (notification fallback), `libsecret-tools` /
+`libsecret` (Secret Service status), and any of `canberra-gtk-play`, `paplay`,
+`pw-play`, `aplay` or `ffplay` for custom notification sounds.
+`python3-cryptography` is required only for encrypted backups and is included
+by `requirements.txt` and the DEB dependencies.
 
 ### Debian / Ubuntu DEB
 
 ```bash
 ./scripts/build-deb.sh
-sudo dpkg -i ./pkg/whatsduo_1.8.0_all.deb
+sudo dpkg -i ./pkg/whatsduo_1.9.0_all.deb
 sudo apt -f install -y          # resolve PyQt6 dependencies if needed
 whatsduo                        # or launch "WhatsDuo" from the app menu
 sudo dpkg -r whatsduo           # removal
@@ -67,6 +69,7 @@ reachable.
 | Downloads | Live download list with cancel, pause/resume, open folder, clear finished |
 | Focus mode | Suppress all app notifications (manual or scheduled quiet hours), including reminder notifications |
 | Preferences | All settings (see below) |
+| Security & backup | Encrypted configuration backups, restore, best-effort secure wipe, telemetry policy and permission audit |
 | Detach to window / Mini chat window | Move the active account into a real second window (mini = small + always-on-top); closing it returns the session |
 | Lock now | Hide all conversation content behind a PIN |
 | Free RAM | Suspend inactive accounts and clear HTTP caches |
@@ -152,6 +155,51 @@ title and body. The history limit is configurable in Preferences.
   disk. Use filesystem encryption (LUKS/fscrypt) for full protection; the PIN
   is a UI lock. See `docs/ARCHITECTURE.md` ADR-10.
 
+## Security & backup
+
+Open **Security & backup** from the sidebar or press `Ctrl+Shift+B`.
+
+### Encrypted backups
+
+**Create encrypted backup…** asks for a passphrase twice (minimum 12
+characters) and writes a `*.whatsduobak` file with AES-256-GCM authenticated
+encryption. The key is derived with PBKDF2-HMAC-SHA256 and a random salt; the
+passphrase is never stored. The file is written atomically with `0600`
+permissions and its header is authenticated together with the ciphertext.
+
+A backup contains **WhatsDuo configuration only**: accounts, settings,
+templates, local reminders, bounded notification history and the PBKDF2 PIN
+verifier. It does **not** contain WhatsApp conversations, Chromium session
+cookies, profile directories or downloaded files. Restoring replaces the
+current configuration and reloads sessions; you will likely need to scan the QR
+code again. Keep the passphrase safe — there is no recovery mechanism.
+
+### Best-effort secure wipe
+
+**Securely wipe caches and session data…** first clears QtWebEngine HTTP caches
+and cookies, releases every session, then overwrites residual profile files
+with random data before deleting them. Symlinks are not followed and only
+direct child directories of the data root are touched. The dialog reports how
+many files were overwritten, skipped and removed.
+
+This is **best effort**, not a guarantee: SSD wear levelling, journaling,
+copy-on-write filesystems and snapshots can retain old blocks. Use full-disk
+encryption (fscrypt/LUKS/gocryptfs) for guaranteed at-rest protection. The
+action signs you out of every account.
+
+### Permission audit and telemetry
+
+The **Privacy & permissions** tab lists remembered `allow` / `deny` decisions
+for QtWebEngine web features (camera, microphone, clipboard, location, …). You
+can change a decision, revoke selected rows or revoke all; `ask` is the secure
+default. These are browser feature permissions, not WhatsApp chat permissions.
+
+The same tab states the fixed telemetry policy: **disabled by default, not
+configurable**, with no analytics and no third-party requests beyond WhatsApp
+Web and links you explicitly open. It also shows whether the freedesktop
+Secret Service is available and reminds you that the PIN is stored only as a
+PBKDF2 verifier.
+
 ## Keyboard shortcuts
 
 Default in-app shortcuts (editable in Preferences → Shortcuts):
@@ -168,6 +216,7 @@ Default in-app shortcuts (editable in Preferences → Shortcuts):
 | Find in page | `Alt+F` |
 | Templates | `Ctrl+Shift+T` |
 | Reminders | `Ctrl+Shift+R` |
+| Security & backup | `Ctrl+Shift+B` |
 
 All of these can be changed in Preferences → Shortcuts. Ctrl/Cmd shortcuts are
 deliberately ignored while the chat page has keyboard focus so WhatsApp Web
@@ -196,7 +245,7 @@ gdbus call --session --dest org.whatsduo.WhatsDuo \
 ```
 
 Other methods: `Hide`, `SwitchTo <account-id>`, `OpenNotifications`,
-`OpenTemplates`, `OpenReminders`, `FindInPage`, `Quit`. For example:
+`OpenTemplates`, `OpenReminders`, `FindInPage`, `OpenSecurity`, `Quit`. For example:
 
 ```bash
 gdbus call --session --dest org.whatsduo.WhatsDuo \
@@ -239,6 +288,8 @@ suspension, HTTP cache budgets and "Free RAM" control memory use.
 | No notifications | Check a notification daemon is running; `notify-send` is the fallback; check focus mode and per-account mute |
 | No sound | Install `paplay`/`pw-play`/`canberra-gtk-play` or use a `.wav` file with QtMultimedia |
 | Reminder did not appear | Check focus mode, quiet hours and the account's notification mute; suppressed events are still recorded in the notification centre. Repeating reminders do not replay missed intervals while the app was closed |
+| Backup will not restore | Use the exact passphrase; the file is authenticated, so a wrong passphrase or any tampering is rejected. Backups do not restore QR logins |
+| Secure wipe did not remove every trace | Overwriting is best effort on SSD/CoW/journaling/snapshot filesystems; use full-disk encryption for guaranteed erasure. Check the wipe report for skipped files or errors |
 | Template was not inserted | By design: use **Copy to clipboard**, then paste into WhatsApp Web yourself. Compose-box injection is not supported |
 | Session keeps asking for QR | Check the `0700` profile directory still exists and was not cleared by "Clear caches and session data" |
 | Corrupt config | The app quarantines it as `config.json.corrupt-<timestamp>` and starts with defaults; your old file is kept |

@@ -24,6 +24,7 @@ from whatsduo.core.models import Account, AppSettings
 from whatsduo.core.security import hash_pin
 from whatsduo.ui.dialogs import NotificationCenterDialog, PreferencesDialog
 from whatsduo.ui.main_window import MainWindow
+from whatsduo.ui.security_dialog import PassphraseDialog, SecurityDialog
 
 
 class FakeProfile:
@@ -89,6 +90,13 @@ class FakeSessions(QObject):
 
     def clear_all_data(self):
         return 0
+
+    def secure_clear_all_data(self):
+        self.secure_wipe_calls = getattr(self, "secure_wipe_calls", 0) + 1
+        return {
+            "accounts": 1, "files": 2, "overwritten": 2, "skipped_large": 0,
+            "directories": 1, "bytes_overwritten": 512, "errors": [],
+        }
 
     def supports_page_search(self, account_id):
         return True
@@ -385,3 +393,131 @@ def test_notification_center_filters_and_copies(window):
     clipboard = QApplication.clipboard()
     if clipboard is not None:
         assert "Meeting" in clipboard.text()
+
+
+# -- Phase 3 ---------------------------------------------------------------
+def test_passphrase_dialog_validation():
+    from PyQt6.QtWidgets import QDialog
+
+    dialog = PassphraseDialog(confirm=True)
+    dialog.first.setText("short")
+    dialog.second.setText("short")
+    dialog._accept()
+    assert dialog.result() != QDialog.DialogCode.Accepted
+
+    dialog.first.setText("long enough passphrase")
+    dialog.second.setText("mismatch")
+    dialog._accept()
+    assert dialog.result() != QDialog.DialogCode.Accepted
+
+    dialog.second.setText("long enough passphrase")
+    dialog._accept()
+    assert dialog.result() == QDialog.DialogCode.Accepted
+    assert dialog.passphrase() == "long enough passphrase"
+
+
+def test_security_dialog_permission_audit(window):
+    win, store, config, registry, sessions, notifications, tray = window
+    first = config.accounts[0]
+    first.set_permission("MediaAudioCapture", "allow")
+    second = registry.add("Work")
+    second.set_permission("ClipboardReadWrite", "deny")
+    store.save()
+
+    changes: list[str] = []
+    dialog = SecurityDialog(
+        config, store, registry,
+        on_create_backup=lambda path, pw: {},
+        on_restore_backup=lambda path, pw: {},
+        on_secure_clear_data=lambda: {},
+        on_permission_change=lambda: changes.append("changed"),
+        parent=win,
+    )
+    assert dialog.audit_table.rowCount() == 2
+    assert dialog.audit_summary.text().endswith("2")
+
+    key = dialog.audit_row_keys[0]
+    dialog.audit_combos[key].setCurrentText("deny")
+    dialog._apply_permissions()
+    assert first.permission_for(key[1]) == "deny"
+    assert changes == ["changed"]
+
+    dialog._revoke_all()
+    assert first.permission_policy == {}
+    assert second.permission_policy == {}
+    assert dialog.audit_table.rowCount() == 0
+    assert dialog.audit_summary.text().endswith("0")
+    assert not dialog.revoke_all.isEnabled()
+    dialog.close()
+
+
+def test_main_window_backup_restore_and_secure_wipe(window, tmp_path):
+    win, store, config, registry, sessions, notifications, tray = window
+    passphrase = "correct horse battery staple"
+    path = tmp_path / "config.whatsduobak"
+
+    config.settings.theme = "dark"
+    config.accounts[0].name = "Renamed account"
+    win.templates.add("Greeting", "Hello there")
+    meta = win.create_backup(path, passphrase)
+    assert path.is_file() and meta["cipher"] == "AES-256-GCM"
+
+    config.settings.theme = "light"
+    config.accounts[0].name = "Changed account"
+    win.templates.clear()
+    win.restore_backup(path, passphrase)
+
+    assert config.settings.theme == "dark"
+    assert config.accounts[0].name == "Renamed account"
+    assert [t.title for t in config.templates] == ["Greeting"]
+    assert store.load().settings.theme == "dark"
+    assert sessions.active_id == config.accounts[0].id
+    assert list(win._stack_widgets) == [config.accounts[0].id]
+
+    report = win.secure_clear_session_data()
+    assert sessions.secure_wipe_calls == 1
+    assert report["overwritten"] == 2
+    assert "Secure wipe complete" in win.status_label.text()
+    QApplication.processEvents()
+
+
+def test_security_dialog_file_flows(window, tmp_path, monkeypatch):
+    from PyQt6.QtWidgets import QDialog, QFileDialog, QMessageBox
+
+    import whatsduo.ui.security_dialog as security_dialog
+
+    win, store, config, registry, sessions, notifications, tray = window
+    calls: list[tuple] = []
+    passphrase = "correct horse battery staple"
+    dialog = SecurityDialog(
+        config, store, registry,
+        on_create_backup=lambda path, pw: calls.append(("create", path, pw)) or {"size": 10, "kdf_iterations": 600000},
+        on_restore_backup=lambda path, pw: calls.append(("restore", path, pw)) or {},
+        on_secure_clear_data=lambda: calls.append(("wipe",)) or {"accounts": 1, "overwritten": 2, "skipped_large": 0, "directories": 1, "errors": []},
+        on_permission_change=lambda: calls.append(("permission",)),
+        parent=win,
+    )
+    path = tmp_path / "flow.whatsduobak"
+    monkeypatch.setattr(security_dialog.QFileDialog, "getSaveFileName", lambda *a, **k: (str(path), ""))
+    monkeypatch.setattr(security_dialog.QFileDialog, "getOpenFileName", lambda *a, **k: (str(path), ""))
+    monkeypatch.setattr(security_dialog.QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes)
+    monkeypatch.setattr(security_dialog.QMessageBox, "warning", lambda *a, **k: QMessageBox.StandardButton.Yes)
+    monkeypatch.setattr(security_dialog.QMessageBox, "information", lambda *a, **k: QMessageBox.StandardButton.Ok)
+    monkeypatch.setattr(security_dialog.QMessageBox, "critical", lambda *a, **k: QMessageBox.StandardButton.Ok)
+    monkeypatch.setattr(security_dialog.PassphraseDialog, "exec", lambda self: QDialog.DialogCode.Accepted)
+    monkeypatch.setattr(security_dialog.PassphraseDialog, "passphrase", lambda self: passphrase)
+
+    dialog._create_backup()
+    assert calls[-1][0] == "create"
+    assert calls[-1][1].name.endswith(".whatsduobak")
+    assert calls[-1][2] == passphrase
+    assert "Created" in dialog.security_status.text()
+
+    dialog._restore_backup()
+    assert calls[-1][0] == "restore"
+    assert calls[-1][2] == passphrase
+
+    dialog._secure_wipe()
+    assert calls[-1][0] == "wipe"
+    assert "Wiped" in dialog.security_status.text()
+    dialog.close()

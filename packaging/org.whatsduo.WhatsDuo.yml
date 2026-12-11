@@ -23,7 +23,7 @@ modules:
   - name: python3-pip-deps
     buildsystem: simple
     build-commands:
-      - pip3 install --no-cache-dir --prefix=/app PyQt6 PyQt6-WebEngine
+      - pip3 install --no-cache-dir --prefix=/app PyQt6 PyQt6-WebEngine cryptography
   - name: whatsduo
     buildsystem: simple
     build-commands:

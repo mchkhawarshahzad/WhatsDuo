@@ -3,6 +3,50 @@
 All notable changes to this project are documented here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.9.0] — 2026-12-11 — Phase 3: Security
+
+### Added
+
+- **Encrypted configuration backups**: AES-256-GCM authenticated encryption
+  with a PBKDF2-HMAC-SHA256 key derived from an explicit user passphrase.
+  Backups are atomic `0600` files with a versioned, tamper-bound header. They
+  contain WhatsDuo configuration only (accounts, settings, templates, local
+  reminders, notification history, PIN verifier) — never WhatsApp chats,
+  Chromium session cookies or downloaded files.
+- **Best-effort secure cache/session wipe**: clears QtWebEngine caches and
+  cookies, releases every session, then overwrites residual profile files with
+  random data before deletion. Symlinks are never followed and paths are
+  constrained to direct children of the data root.
+- **Security & backup centre**: create/restore backup dialogs with passphrase
+  confirmation, secure-wipe report, telemetry policy, Secret Service status,
+  and a web-feature permission audit with revoke-selected / revoke-all / apply
+  controls.
+- New `Ctrl+Shift+B` shortcut, sidebar button and D-Bus `OpenSecurity()` method.
+- Dedicated Phase 3 implementation report and expanded user/testing docs.
+
+### Changed
+
+- `cryptography>=42` is now a runtime dependency; all packaging recipes and CI
+  declare it. No schema change: config remains v2, and restoring a backup
+  mutates the existing `AppConfig` in place so all stores keep valid references.
+- `AccountRegistry.purge_session_dir()` gained an opt-in `secure=True` mode.
+- `SessionManager` gained `secure_clear_all_data()` with ordered teardown.
+- Version metadata, AppStream release notes and RPM changelog updated to 1.9.0.
+
+### Known limitations
+
+- Secure wipe is **best effort only**: SSD wear levelling, journaling,
+  copy-on-write filesystems and snapshots can retain old blocks. Full-disk
+  encryption remains the recommended protection.
+- Backup passphrases are never stored; losing one makes the backup
+  unrecoverable. Python strings are immutable, so a passphrase cannot be
+  reliably zeroised in memory.
+- Restoring a backup does not restore WhatsApp QR sessions; scan again.
+- Real GNOME/KDE Secret Service, notification, tray, audio, X11/Wayland and
+  QtWebEngine runtime behaviour still require the manual checklist in
+  `docs/TESTING.md`. Flatpak/Snap/RPM/Arch/AppImage recipes remain untested
+  starting points; release signing and automatic updates are not implemented.
+
 ## [1.8.0] — 2026-12-11 — Phase 2: Productivity
 
 ### Added

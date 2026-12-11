@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import time
+from pathlib import Path
 from typing import Any
 
 from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSlot
@@ -35,6 +36,7 @@ from .dialogs import (
 from .find_bar import FindBar
 from .lock_overlay import LockOverlay
 from .reminders_dialog import RemindersDialog
+from .security_dialog import SecurityDialog
 from .templates_dialog import TemplatesDialog
 
 log = logging.getLogger(__name__)
@@ -181,6 +183,7 @@ class MainWindow(QMainWindow):
             ("Downloads", self.open_downloads),
             ("Focus mode", self.toggle_focus),
             ("Preferences", self.open_preferences),
+            ("Security & backup", self.open_security_center),
             ("Detach to window", self.detach_active),
             ("Mini chat window", self.detach_mini),
             ("Lock now", self.lock),
@@ -527,6 +530,83 @@ class MainWindow(QMainWindow):
     def open_reminders(self) -> None:
         RemindersDialog(self.reminders, self.config.accounts, self.store.save, self).exec()
 
+    # -- Phase 3: encrypted backups, secure wipe, permission audit --------
+    def open_security_center(self) -> None:
+        SecurityDialog(
+            self.config,
+            self.store,
+            self.registry,
+            on_create_backup=self.create_backup,
+            on_restore_backup=self.restore_backup,
+            on_secure_clear_data=self.secure_clear_session_data,
+            on_permission_change=self.store.save,
+            parent=self,
+        ).exec()
+
+    def create_backup(self, path: Path, passphrase: str) -> dict[str, Any]:
+        from ..core.backup import create_backup as write_backup
+
+        meta = write_backup(self.config, path, passphrase)
+        self.status_label.setText(f"Encrypted backup created: {Path(path).name}")
+        return meta
+
+    def restore_backup(self, path: Path, passphrase: str) -> dict[str, Any]:
+        from ..core.backup import read_backup
+
+        restored, meta = read_backup(path, passphrase)
+        # Mutate in place: every store and the account registry hold references
+        # to this config's lists and settings object.
+        self.config.replace_from(restored)
+        self.store.save()
+        self._reset_after_config_reload()
+        self.status_label.setText("Encrypted backup restored")
+        return meta
+
+    def _reset_after_config_reload(self) -> None:
+        if self.notifications is not None and hasattr(self.notifications, "history"):
+            self.notifications.history.set_limit(self.config.settings.notification_history_limit)
+        if self.theme is not None and hasattr(self.theme, "apply"):
+            self.theme.apply()
+        self._reset_session_widgets()
+        self._rebuild_accounts()
+        self._apply_privacy_state()
+
+    def _reset_session_widgets(self) -> None:
+        """Release all session widgets before rebuilding after a config reload."""
+        for window in list(self.detached.values()):
+            try:
+                window.returning.disconnect(self._return_widget)
+            except (TypeError, RuntimeError):
+                pass
+            window.close()
+            window.deleteLater()
+        self.detached.clear()
+        if hasattr(self.sessions, "release_all"):
+            self.sessions.release_all()
+        for widget in list(self._stack_widgets.values()):
+            self.stack.removeWidget(widget)
+            widget.setParent(None)
+            widget.deleteLater()
+        self._stack_widgets.clear()
+        self._stack_ids.clear()
+        self.stack.setCurrentWidget(self.placeholder)
+        QApplication.processEvents()
+
+    def secure_clear_session_data(self) -> dict[str, Any]:
+        if hasattr(self.sessions, "secure_clear_all_data"):
+            report: dict[str, Any] = self.sessions.secure_clear_all_data()
+        else:  # pragma: no cover - defensive fallback for injected test doubles
+            report = {
+                "accounts": 0, "files": 0, "overwritten": 0, "skipped_large": 0,
+                "directories": 0, "bytes_overwritten": 0, "errors": [],
+            }
+        self._reset_session_widgets()
+        self._rebuild_accounts()
+        self._apply_privacy_state()
+        self.store.save()
+        self.status_label.setText("Secure wipe complete; scan QR codes again")
+        return report
+
     @pyqtSlot(object)
     def _on_reminder_due(self, reminder: object) -> None:
         account_id = str(getattr(reminder, "account_id", ""))
@@ -735,5 +815,8 @@ class MainWindow(QMainWindow):
             return True
         if sequence == shortcuts.get("reminders"):
             self.open_reminders()
+            return True
+        if sequence == shortcuts.get("security_center"):
+            self.open_security_center()
             return True
         return super().eventFilter(obj, event)

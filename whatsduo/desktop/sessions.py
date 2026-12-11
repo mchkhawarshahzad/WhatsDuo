@@ -12,12 +12,13 @@ import logging
 import time
 from typing import Any
 
-from PyQt6.QtCore import QObject, QTimer, QUrl, pyqtSignal
+from PyQt6.QtCore import QCoreApplication, QEvent, QObject, QTimer, QUrl, pyqtSignal
 from PyQt6.QtWidgets import QCheckBox, QMessageBox
 
 from ..core.accounts import AccountRegistry
 from ..core.config import ConfigStore
 from ..core.permissions import decide, label_for
+from ..core.secure_wipe import secure_delete_tree
 from .downloads import DownloadManager
 from .notifications import NotificationService
 from .session import ChatSession
@@ -170,6 +171,50 @@ class SessionManager(QObject):
             except Exception as exc:
                 log.warning("Could not clear data for %s: %s", session.account.id, exc)
         return count
+
+    def secure_clear_all_data(self) -> dict[str, object]:
+        """Unload every profile, then best-effort wipe its on-disk directory.
+
+        The caller must rebuild the UI's session widgets afterwards: this
+        releases all QWebEngineViews so Chromium no longer holds the files.
+        This is an explicit user action and signs the user out of every
+        account (QR pairing is required again).
+        """
+        for session in self.sessions.values():
+            try:
+                session.profile.clearHttpCache()
+                cookie_store = session.profile.cookieStore()
+                if cookie_store is not None:
+                    cookie_store.deleteAllCookies()
+                session.setUrl(QUrl("about:blank"))
+                session.is_loaded = False
+            except Exception as exc:
+                log.warning("Could not clear web data before wipe: %s", exc)
+        self.release_all()
+        # deleteLater() is deferred; process it before touching profile files.
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        QCoreApplication.processEvents()
+
+        summary: dict[str, object] = {
+            "accounts": 0, "files": 0, "overwritten": 0, "skipped_large": 0,
+            "directories": 0, "bytes_overwritten": 0, "errors": [],
+        }
+        errors: list[str] = []
+        for account in self.registry.list():
+            path = self.store.session_dir(account.id)
+            try:
+                report = secure_delete_tree(path, root=self.store.root)
+            except (OSError, ValueError) as exc:
+                errors.append(f"{account.id}: {exc}")
+                continue
+            summary["accounts"] = int(summary["accounts"]) + 1
+            for key in ("files", "overwritten", "skipped_large", "directories", "bytes_overwritten"):
+                summary[key] = int(summary[key]) + getattr(report, key)
+            errors.extend(f"{account.id}: {msg}" for msg in report.errors)
+        summary["errors"] = errors[:20]
+        # Recreate 0700 session directories for the next lazy profile load.
+        self.store.save()
+        return summary
 
     def reload(self, account_id: str) -> None:
         session = self.sessions.get(account_id)
