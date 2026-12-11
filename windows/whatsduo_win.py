@@ -1,5 +1,4 @@
-import json, os, re, shutil, sys, time
-import sys
+import json, os, re, shutil, subprocess, sys, time
 def resource_path(rel):
     return os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), rel)
 
@@ -19,7 +18,6 @@ def set_windows_autostart(enable=True):
         pass
 
 
-# Must be set before QApplication / QtWebEngine initializes
 os.environ.setdefault(
     "QTWEBENGINE_CHROMIUM_FLAGS",
     "--process-per-site --renderer-process-limit=2 --disable-dev-shm-usage "
@@ -28,17 +26,18 @@ os.environ.setdefault(
 )
 
 from PyQt6.QtCore import QUrl, Qt, QEvent, QTimer
-from PyQt6.QtGui import QAction, QIcon, QKeySequence
+from PyQt6.QtGui import QAction, QIcon, QKeySequence, QDesktopServices
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QHBoxLayout, QVBoxLayout,
     QPushButton, QStackedWidget, QSystemTrayIcon, QMenu, QFileDialog,
     QLabel, QInputDialog, QMessageBox
 )
-from PyQt6.QtWebEngineCore import QWebEngineProfile, QWebEnginePage, QWebEngineDownloadRequest
+from PyQt6.QtWebEngineCore import QWebEngineProfile, QWebEnginePage, QWebEngineDownloadRequest, QWebEngineScript
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 
 CHROME_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 WA_URL = "https://" + "web." + "whatsapp.com"
+STUDIO_URL = "https://" + "samralabs.com"
 
 def get_icon():
     for p in (resource_path("whatsduo.ico"), os.path.expanduser("~/WhatsDuo/whatsduo.svg")):
@@ -46,9 +45,54 @@ def get_icon():
             return QIcon(p)
     return QIcon.fromTheme("internet-chat")
 
+class ExternalLinkPage(QWebEnginePage):
+    def __init__(self, profile, parent=None):
+        super().__init__(profile, parent)
+        self._popup_helper = None
+
+    def javaScriptConsoleMessage(self, level, message, lineNumber, sourceID):
+        if message.startswith("__WHATSDUO_NOTIFY__:"):
+            parts = message.split(":", 3)
+            if len(parts) == 4:
+                _, acc_label, title, body = parts
+                full_title = f"[{acc_label}] {title}"
+                body_text = body or "New message"
+                sent = False
+                if sys.platform.startswith("linux") and shutil.which("notify-send"):
+                    try:
+                        subprocess.Popen(["notify-send", "-a", "WhatsDuo", "-i", "whatsduo", "-u", "normal", full_title, body_text])
+                        sent = True
+                    except Exception:
+                        pass
+                if not sent:
+                    tray = QApplication.instance().property("tray")
+                    if tray:
+                        tray.showMessage(full_title, body_text, get_icon(), 5000)
+            return
+        super().javaScriptConsoleMessage(level, message, lineNumber, sourceID)
+
+    def acceptNavigationRequest(self, url, nav_type, is_main_frame):
+        host = url.host().lower()
+        if nav_type == QWebEnginePage.NavigationType.NavigationTypeLinkClicked and host and not host.endswith("whatsapp.com"):
+            QDesktopServices.openUrl(url)
+            return False
+        return super().acceptNavigationRequest(url, nav_type, is_main_frame)
+
+    def createWindow(self, win_type):
+        # Catch target="_blank" external links and open them in the user's default browser
+        helper = QWebEnginePage(self.profile(), self)
+        def _open_and_cleanup(url):
+            if url.isValid() and url.scheme() in ("http", "https"):
+                QDesktopServices.openUrl(url)
+            helper.deleteLater()
+        helper.urlChanged.connect(_open_and_cleanup)
+        self._popup_helper = helper
+        return helper
+
 class ChatSession(QWebEngineView):
-    def __init__(self, profile_id, storage_dir):
+    def __init__(self, account_label, profile_id, storage_dir):
         super().__init__()
+        self.account_label = account_label
         self.profile_id = profile_id
         self.storage_dir = storage_dir
         self.is_loaded = False
@@ -58,13 +102,13 @@ class ChatSession(QWebEngineView):
         self.profile = QWebEngineProfile(profile_id, self)
         self.profile.setPersistentStoragePath(storage_dir)
         self.profile.setCachePath(os.path.join(storage_dir, "cache"))
-        self.profile.setHttpCacheMaximumSize(40 * 1024 * 1024)  # Cap disk/mem cache to 40 MB
+        self.profile.setHttpCacheMaximumSize(40 * 1024 * 1024)
         self.profile.setHttpUserAgent(CHROME_UA)
         self.profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
         self.profile.setNotificationPresenter(self.show_notification)
         self.profile.downloadRequested.connect(self.handle_download)
 
-        self.web_page = QWebEnginePage(self.profile, self)
+        self.web_page = ExternalLinkPage(self.profile, self)
         self.web_page.featurePermissionRequested.connect(self.on_permission)
         self.setPage(self.web_page)
 
@@ -81,13 +125,22 @@ class ChatSession(QWebEngineView):
             self.is_loaded = False
 
     def on_permission(self, origin, feature):
-        if feature in (QWebEnginePage.Feature.Notifications, QWebEnginePage.Feature.MediaAudioCapture, QWebEnginePage.Feature.MediaVideoCapture):
-            self.web_page.setFeaturePermission(origin, feature, QWebEnginePage.PermissionPolicy.PermissionGrantedByUser)
+        self.web_page.setFeaturePermission(origin, feature, QWebEnginePage.PermissionPolicy.PermissionGrantedByUser)
 
     def show_notification(self, notification):
-        tray = QApplication.instance().property("tray")
-        if tray:
-            tray.showMessage(notification.title(), notification.message())
+        title = f"[{self.account_label}] {notification.title()}"
+        body = notification.message() or "New message"
+        sent_native = False
+        if sys.platform.startswith("linux") and shutil.which("notify-send"):
+            try:
+                subprocess.Popen(["notify-send", "-a", "WhatsDuo", "-i", "whatsduo", "-u", "normal", "-t", "6000", title, body])
+                sent_native = True
+            except Exception:
+                pass
+        if not sent_native:
+            tray = QApplication.instance().property("tray")
+            if tray:
+                tray.showMessage(title, body, get_icon(), 6000)
         notification.show()
 
     def handle_download(self, download: QWebEngineDownloadRequest):
@@ -97,7 +150,6 @@ class ChatSession(QWebEngineView):
             download.setDownloadDirectory(os.path.dirname(save_path))
             download.setDownloadFileName(os.path.basename(save_path))
             download.accept()
-
 class WhatsDuoWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -120,10 +172,10 @@ class WhatsDuoWindow(QMainWindow):
         main_layout.setSpacing(0)
 
         self.sidebar = QWidget()
-        self.sidebar.setFixedWidth(150)
+        self.sidebar.setFixedWidth(155)
         self.sidebar.setStyleSheet("background-color: #111b21;")
         side_layout = QVBoxLayout(self.sidebar)
-        side_layout.setContentsMargins(10, 14, 10, 14)
+        side_layout.setContentsMargins(10, 14, 10, 12)
         side_layout.setSpacing(8)
 
         brand = QLabel("WhatsDuo")
@@ -148,7 +200,6 @@ class WhatsDuoWindow(QMainWindow):
         side_layout.addWidget(hint)
 
         free_ram_btn = QPushButton("Free RAM")
-        free_ram_btn.setToolTip("Sleep inactive accounts & clear cache to save memory")
         free_ram_btn.setStyleSheet("color: #53bdeb; background: #202c33; border-radius: 6px; padding: 8px; font-weight: bold;")
         free_ram_btn.clicked.connect(self.free_inactive_memory)
         side_layout.addWidget(free_ram_btn)
@@ -163,6 +214,13 @@ class WhatsDuoWindow(QMainWindow):
         remove_btn.setStyleSheet("color: #f15c6d; background: #202c33; border-radius: 6px; padding: 8px;")
         remove_btn.clicked.connect(self.remove_current_account)
         side_layout.addWidget(remove_btn)
+
+        dev_btn = QPushButton("Developed by\nSamraLabs")
+        dev_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        dev_btn.setToolTip("Visit SamraLabs.com (v1.6.2)")
+        dev_btn.setStyleSheet("QPushButton { color: #8696a0; background: #182229; border: 1px solid #202c33; border-radius: 6px; padding: 6px; font-size: 11px; } QPushButton:hover { color: #00a884; border-color: #00a884; }")
+        dev_btn.clicked.connect(self.show_about)
+        side_layout.addWidget(dev_btn)
 
         self.toggle_btn = QPushButton("◀")
         self.toggle_btn.setFixedWidth(26)
@@ -185,10 +243,21 @@ class WhatsDuoWindow(QMainWindow):
             self.switch_account(0)
         QApplication.instance().installEventFilter(self)
 
-        # Auto-sleep background tabs idle for > 15 minutes
         self.idle_timer = QTimer(self)
         self.idle_timer.timeout.connect(self.auto_sleep_idle)
         self.idle_timer.start(180_000)
+
+    def show_about(self):
+        box = QMessageBox(self)
+        box.setWindowTitle("About WhatsDuo")
+        box.setIconPixmap(get_icon().pixmap(64, 64))
+        box.setText("<b>WhatsDuo v1.6.2</b><br>Lightweight Multi-Account Desktop Client")
+        box.setInformativeText("Developed by <b>SamraLabs</b><br>Website: <a href='https://samralabs.com'>samralabs.com</a>")
+        visit_btn = box.addButton("Visit SamraLabs.com", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("Close", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        if box.clickedButton() == visit_btn:
+            QDesktopServices.openUrl(QUrl(STUDIO_URL))
 
     def reload_active(self):
         w = self.stack.currentWidget()
@@ -292,7 +361,7 @@ class WhatsDuoWindow(QMainWindow):
         btn.clicked.connect(lambda checked, b=btn: self.switch_account(self.buttons.index(b)))
         self.account_btn_layout.addWidget(btn)
         self.buttons.append(btn)
-        view = ChatSession(profile_id, os.path.join(self.base_dir, profile_id))
+        view = ChatSession(name, profile_id, os.path.join(self.base_dir, profile_id))
         self.stack.addWidget(view)
 
     def add_account(self):
