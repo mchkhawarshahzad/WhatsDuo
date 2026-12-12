@@ -24,6 +24,10 @@ machines without a usable Qt runtime. CI runs the same command
 | `test_process_isolation.py` | independent worker proxy flags/profiles, global-proxy exclusion, API-only-provider rejection, handshake tampering, bounded typed IPC, command whitelist, proxy-host injection, worker CLI before Qt import |
 | `test_matrix_provider.py` | bare-HTTPS homeserver validation, exact official endpoints, bearer header, timeout, no `/sync` or `/messages`, response cap, room-ID bounds, malformed JSON and sanitised HTTP errors with a fake opener |
 | `test_phase4b_qt.py` | offscreen `QProcess` environment, disabled/enabled workspace, independent plans, Matrix disclosure, Secret Service fake and bounded result view |
+| `test_signed_packages.py` | canonical Ed25519 package signing, trusted keys, exact content hashes, app-version range, permission allowlist, bounded ZIP/content parsing, symlink and tampering rejection, no plugin-code execution |
+| `test_releases.py` | signed release manifests, signature-before-disclosure, untrusted/tampered payloads, bare HTTPS/loopback URL validation, one bounded GET, response caps, malformed JSON, sanitised HTTP errors and unsafe redirects |
+| `test_ecosystem.py` | atomic plugin registry, `0600`/`0700` storage, explicit grants, read-only panels, count-only notification hook, signed theme overlay, post-install tamper rejection, removal, corrupt-registry quarantine and no secret/session metadata |
+| `test_phase5_qt.py` | offscreen plugin/update dialogs, exact disclosure, per-permission consent refusal, install/enable/apply/restore, theme overlay and signature-before-metadata verification |
 | `test_phase2_config.py` | additive v1 → v2 migration, preservation of v1 data, template/reminder round-trip |
 | `test_templates.py` | CRUD, search, bounds, validation, serialisation of clipboard-only templates |
 | `test_reminders.py` | due/fired semantics, repeating reminders, bounds, validation, account cleanup, serialisation |
@@ -33,12 +37,15 @@ machines without a usable Qt runtime. CI runs the same command
 | `test_security.py` | PBKDF2 verifier, tampering, Secret Service unavailability |
 | `test_downloads.py` | filename sanitising, deduplication, directory escape |
 | `test_capabilities.py` | exact host allowlist (`evilwhatsapp.com` rejected), capability matrix |
-| `test_packaging.py` | desktop entry, AppStream XML, version single-sourcing, metadata consistency |
+| `test_packaging.py` | desktop entry, AppStream XML, version single-sourcing, metadata consistency, Phase 5a docs, signed examples, validation scripts/workflow and D-Bus activation in every packaging recipe |
 | `test_desktop.py` | XDG autostart file, theme tokens, D-Bus service registration without a bus, sound player behaviour, local reminder notifications, scheduler fire/repeat/persistence, Phase 2/3/4a/4b D-Bus methods |
 | `test_session_adapter.py` | fake QtWebEngine adapter, capability-gated `findText()` flags, clearing highlights, ordered secure wipe and directory recreation |
-| `test_ui_smoke.py` | offscreen `MainWindow` with a fake session provider: construction, switching, add/remove, focus, lock/unlock, privacy mode, preferences save (including AI and Network tabs), detached windows, find bar (including `Esc`), template clipboard, reminders, notification filters, security dialog, backup/restore, secure-wipe callbacks, AI-tools sidebar/shortcut and assistant rebuild, Phase 4b sidebar/workspace/Matrix wiring and per-account proxy values |
+| `test_ui_smoke.py` | offscreen `MainWindow` with a fake session provider: construction, switching, add/remove, focus, lock/unlock, privacy mode, preferences save (including AI and Network tabs), detached windows, find bar (including `Esc`), template clipboard, reminders, notification filters, security dialog, backup/restore, secure-wipe callbacks, AI-tools sidebar/shortcut and assistant rebuild, Phase 4b sidebar/workspace/Matrix wiring and per-account proxy values, Phase 5a sidebar/shortcut/dialog wiring, plain-text signed panels and theme-overlay clearing |
 
-Also: `python -m compileall -q whatsduo whatsduo.py windows` (syntax check).
+Also: `python -m compileall -q whatsduo whatsduo.py windows` (syntax check),
+`bash -n` on shell recipes, `./scripts/verify-ecosystem.py` for bundled signed
+artifacts and `./scripts/validate-packages.sh` for the full local packaging
+harness. CI mirrors the packaging checks in `.github/workflows/packages.yml`.
 
 ## Manual checklist (requires a real Linux desktop)
 
@@ -182,3 +189,43 @@ Run before tagging a release. Results should be recorded in the release PR.
     honest warning with no plaintext token file. On a headless machine confirm
     Qt tests skip or use stubs and the app does not claim live Chromium proxy
     validation.
+
+39. **Signed package verification:** build a panel and a theme with
+    `scripts/sign-package.py`, install each through Plugins & themes, and
+    confirm the manifest, exact SHA-256, trusted key, API/app-version range and
+    permission allowlist are enforced. Tamper with content, signature, manifest
+    and ZIP members (including symlinks/unexpected files); confirm each is
+    rejected without crashing and without exposing plugin-supplied text.
+40. **Consent and lifecycle:** install the bundled examples, try to enable a
+    package with one permission unchecked and confirm activation is refused.
+    Grant every permission, confirm a read-only plain-text sidebar panel,
+    count-only notification hook, bounded theme overlay and bounded lifecycle
+    dispatch. Disable/remove packages and confirm grants, panels, active theme
+    and local copies are cleared. Modify an installed package on disk and
+    confirm re-verification fails closed.
+41. **Theme recovery:** apply a signed theme on system/light/dark, then use
+    **Restore built-in theme** and Preferences theme changes. Confirm every
+    built-in palette returns, no plugin CSS/font/URL is accepted, and the
+    active-theme setting is cleared on restore.
+42. **Explicit verified update check:** with no manifest URL configured, start
+    the app and confirm no update request occurs. Configure a local mock
+    manifest, press **Check now**, and confirm exactly one bounded GET,
+    signature-before-metadata display, a sanitised result and a verified
+    bare-HTTPS open button. Try tampered/untrusted/malformed/oversized
+    manifests, unsafe redirects and HTTP errors; confirm no link is enabled,
+    no download/install occurs and no account/cookie/telemetry data is sent.
+43. **D-Bus activation:** install a DEB on a real session bus and confirm
+    `gdbus call --session --dest org.whatsduo.WhatsDuo --object-path
+    /org/whatsduo/WhatsDuo --method org.whatsduo.WhatsDuo.OpenPlugins`
+    activates the app or opens the plugin manager. Check `CheckForUpdates()`
+    opens the dialog but makes no network request by itself. Verify
+    `share/dbus-1/services/org.whatsduo.WhatsDuo.service` is present in each
+    package format and uses `/usr/bin/whatsduo`; separately validate
+    Flatpak/Snap launch paths and bus proxies before claiming activation there.
+44. **Packaging and production keys:** run `./scripts/validate-packages.sh`
+    and confirm the CI package workflow succeeds. Install/test DEB, RPM, Arch,
+    Snap, Flatpak and AppImage builds on real distributions; verify D-Bus
+    activation, X11/Wayland, GNOME/KDE, theme and update dialogs. Replace
+    bundled example trust anchors with maintainer-controlled production keys,
+    sign real packages/release manifests, and verify key rotation and rollback
+    before any executable SDK, marketplace or automatic-update design.

@@ -4,15 +4,17 @@ A lightweight, privacy-focused **Linux messaging workspace** for multiple
 WhatsApp Web accounts — not just a browser wrapper. Built with Python and
 PyQt6/QtWebEngine.
 
-> Version 1.11.0 is the **Phase 4b process-isolation** release (Phase 1 shipped
-> as 1.7.0, Phase 2 as 1.8.0, Phase 3 as 1.9.0, Phase 4a as 1.10.0). See
+> Version 1.12.0 is the **Phase 5a ecosystem foundation** release (Phase 1
+> shipped as 1.7.0, Phase 2 as 1.8.0, Phase 3 as 1.9.0, Phase 4a as 1.10.0,
+> Phase 4b as 1.11.0). See
 > [`docs/ASSESSMENT.md`](docs/ASSESSMENT.md) for the full architecture review
 > and roadmap, and
 > [`docs/PHASE1_IMPLEMENTATION.md`](docs/PHASE1_IMPLEMENTATION.md),
 > [`docs/PHASE2_IMPLEMENTATION.md`](docs/PHASE2_IMPLEMENTATION.md),
 > [`docs/PHASE3_IMPLEMENTATION.md`](docs/PHASE3_IMPLEMENTATION.md), and
-> [`docs/PHASE4_IMPLEMENTATION.md`](docs/PHASE4_IMPLEMENTATION.md) and
-> [`docs/PHASE4B_IMPLEMENTATION.md`](docs/PHASE4B_IMPLEMENTATION.md) for
+> [`docs/PHASE4_IMPLEMENTATION.md`](docs/PHASE4_IMPLEMENTATION.md),
+> [`docs/PHASE4B_IMPLEMENTATION.md`](docs/PHASE4B_IMPLEMENTATION.md), and
+> [`docs/PHASE5_IMPLEMENTATION.md`](docs/PHASE5_IMPLEMENTATION.md) for
 > exactly what was added, tested and deferred in each phase.
 
 ## Features
@@ -57,6 +59,17 @@ PyQt6/QtWebEngine.
 - **Honest capability model** — messenger and AI provider abstractions with
   explicit capability matrices; restricted features are documented, never
   faked.
+- **Signed local ecosystem (Phase 5a)** — Ed25519-verified declarative panel
+  and theme packages, explicit per-permission consent, read-only sidebar
+  panels, bounded theme tokens, and re-verification before every use. No
+  third-party plugin code is executed.
+- **Explicit verified update checks (Phase 5a)** — a user-configured signed
+  release manifest is fetched and verified only after **Check now**; release
+  notes and a bare HTTPS link appear only after verification. No automatic
+  download, install or telemetry.
+- **Packaging validation (Phase 5a)** — signed-example verification, DEB
+  content checks, version single-sourcing, D-Bus activation and Linux recipe
+  syntax checks in `./scripts/validate-packages.sh` and CI.
 
 ### What this app does **not** do
 
@@ -74,7 +87,10 @@ QtWebEngine session cookies are not encrypted on disk. Optional consent-gated
 AI text tools operate only on text you paste into their own dialog; they do
 not read conversations, inject results or send anything automatically. No
 automatic third-party requests are made beyond WhatsApp Web and links you
-explicitly open; external AI requests require per-request consent.
+explicitly open; external AI requests require per-request consent. Update checks make a
+network request only after you configure a manifest URL and press **Check
+now**; plugins/themes are local declarative data, not executable code, and
+there is no marketplace or automatic application update.
 See [`docs/RESTRICTIONS.md`](docs/RESTRICTIONS.md).
 
 ## Install
@@ -91,12 +107,14 @@ python3 -m venv .venv
 
 ```bash
 ./scripts/build-deb.sh
-sudo dpkg -i ./pkg/whatsduo_1.11.0_all.deb && sudo apt -f install -y
+sudo dpkg -i ./pkg/whatsduo_1.12.0_all.deb && sudo apt -f install -y
 ```
 
-Flatpak, Snap, RPM, Arch and AppImage recipes live in `packaging/` as
-**untested starting points** for Phase 5. Full instructions, configuration
-paths, shortcuts and troubleshooting: [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
+Flatpak, Snap, RPM, Arch and AppImage recipes live in `packaging/` and are
+**syntax/metadata validated** by `./scripts/validate-packages.sh` and CI, but
+are not install-tested on real distributions. Full instructions, configuration
+paths, shortcuts and troubleshooting:
+[`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
 
 ## Development
 
@@ -115,13 +133,14 @@ when the Qt runtime is unavailable. Manual desktop checklist:
 | Document | Contents |
 | --- | --- |
 | `docs/ASSESSMENT.md` | Existing feature inventory, gap analysis, architecture review, priority matrix, roadmap, config changes, security assessment, performance plan, testing strategy |
-| `docs/ARCHITECTURE.md` | Architecture decision records (ADR-1 … ADR-20), remaining Phase 5 design sketches |
+| `docs/ARCHITECTURE.md` | Architecture decision records (ADR-1 … ADR-22) and remaining Phase 5b design work |
 | `docs/RESTRICTIONS.md` | Exactly what WhatsApp Web / QtWebEngine do and do not expose |
 | `docs/PHASE1_IMPLEMENTATION.md` | Phase 1 files, implementation details, dependencies, tests, limitations and docs per feature |
 | `docs/PHASE2_IMPLEMENTATION.md` | Phase 2 files, implementation details, dependencies, tests, limitations and docs per feature |
 | `docs/PHASE3_IMPLEMENTATION.md` | Phase 3 files, implementation details, dependencies, tests, limitations and docs per feature |
 | `docs/PHASE4_IMPLEMENTATION.md` | Phase 4a consent-gated AI files, implementation details, dependencies, tests, limitations and docs per feature |
 | `docs/PHASE4B_IMPLEMENTATION.md` | Phase 4b process isolation, per-account proxies and official-API Matrix prototype: files, details, dependencies, tests, limitations and docs per feature |
+| `docs/PHASE5_IMPLEMENTATION.md` | Phase 5a signed declarative ecosystem, capability-gated manager/UI, explicit verified update checks, D-Bus activation and packaging validation: files, details, dependencies, tests, limitations and docs per feature |
 | `docs/USER_GUIDE.md` | Installation, configuration, shortcuts, D-Bus commands, troubleshooting |
 | `docs/TESTING.md` | Automated + manual test strategy |
 | `CHANGELOG.md` | Version history |

@@ -13,6 +13,8 @@ from PyQt6.QtCore import QObject, pyqtSignal
 from PyQt6.QtGui import QPalette
 from PyQt6.QtWidgets import QApplication
 
+from ..core.signed_packages import validate_theme_tokens
+
 log = logging.getLogger(__name__)
 
 DARK: dict[str, str] = {
@@ -81,6 +83,22 @@ class ThemeManager(QObject):
 
     def apply(self) -> dict[str, str]:
         self.tokens = self.resolve()
+        app = QApplication.instance()
+        if app is not None:
+            app.setStyleSheet(self.stylesheet(self.tokens))
+        self.changed.emit(dict(self.tokens))
+        return dict(self.tokens)
+
+    def apply_custom(self, tokens: dict[str, str]) -> dict[str, str]:
+        """Overlay bounded tokens from a verified signed theme package.
+
+        The overlay is runtime-only: ``apply()`` restores the built-in
+        system/light/dark theme. The plugin store persists which signed theme
+        is active; no plugin-supplied CSS or executable code is accepted.
+        """
+        clean = validate_theme_tokens(tokens)
+        self.tokens = self.resolve()
+        self.tokens.update(clean)
         app = QApplication.instance()
         if app is not None:
             app.setStyleSheet(self.stylesheet(self.tokens))

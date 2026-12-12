@@ -1,4 +1,4 @@
-# WhatsDuo user guide (v1.11.0)
+# WhatsDuo user guide (v1.12.0)
 
 ## Install
 
@@ -25,7 +25,7 @@ by `requirements.txt` and the DEB dependencies.
 
 ```bash
 ./scripts/build-deb.sh
-sudo dpkg -i ./pkg/whatsduo_1.11.0_all.deb
+sudo dpkg -i ./pkg/whatsduo_1.12.0_all.deb
 sudo apt -f install -y          # resolve PyQt6 dependencies if needed
 whatsduo                        # or launch "WhatsDuo" from the app menu
 sudo dpkg -r whatsduo           # removal
@@ -75,6 +75,8 @@ reachable.
 | AI text tools | Consent-gated rewrite/translation on text you paste; exact request preview, Secret Service API-key management and clipboard-only results |
 | Isolated processes | Opt-in one-process-per-account workspace with real per-account proxies, capability negotiation and separate worker windows (`Ctrl+Shift+P`) |
 | Matrix API prototype | Verify a Matrix access token and list joined room IDs through two official endpoints; exact disclosure and Secret Service token storage |
+| Plugins & themes | Install local signed declarative packages, grant each permission explicitly, enable read-only panels and apply/restores verified theme tokens (`Ctrl+Shift+E`) |
+| Check for updates | Configure a signed manifest URL and verify a release only after pressing **Check now**; no automatic download/install |
 | Detach to window / Mini chat window | Move the active account into a real second window (mini = small + always-on-top); closing it returns the session |
 | Lock now | Hide all conversation content behind a PIN |
 | Free RAM | Suspend inactive accounts and clear HTTP caches |
@@ -322,6 +324,7 @@ Default in-app shortcuts (editable in Preferences → Shortcuts):
 | Security & backup | `Ctrl+Shift+B` |
 | AI text tools | `Ctrl+Shift+A` |
 | Isolated processes | `Ctrl+Shift+P` |
+| Plugins & themes | `Ctrl+Shift+E` |
 
 All of these can be changed in Preferences → Shortcuts. Ctrl/Cmd shortcuts are
 deliberately ignored while the chat page has keyboard focus so WhatsApp Web
@@ -351,7 +354,8 @@ gdbus call --session --dest org.whatsduo.WhatsDuo \
 
 Other methods: `Hide`, `SwitchTo <account-id>`, `OpenNotifications`,
 `OpenTemplates`, `OpenReminders`, `FindInPage`, `OpenSecurity`, `OpenAITools`,
-`OpenIsolatedWorkspace`, `OpenMatrixPrototype`, `Quit`. For example:
+`OpenIsolatedWorkspace`, `OpenMatrixPrototype`, `OpenPlugins`,
+`CheckForUpdates`, `Quit`. For example:
 
 ```bash
 gdbus call --session --dest org.whatsduo.WhatsDuo \
@@ -360,7 +364,11 @@ gdbus call --session --dest org.whatsduo.WhatsDuo \
 ```
 
 These are ordinary D-Bus calls, so a desktop shortcut bound to one works on
-both X11 and Wayland without a global key grab.
+both X11 and Wayland without a global key grab. Installed system packages also
+ship `org.whatsduo.WhatsDuo.service`, a D-Bus activation file pointing at
+`/usr/bin/whatsduo`; source checkouts and portable AppImage runs do not provide
+system activation, and Flatpak/Snap activation paths need package-specific
+validation.
 
 ## Autostart, tray and themes
 
@@ -394,6 +402,75 @@ sanitised, non-clobbering filenames. Optionally ask for a location each time.
 The download manager shows progress and can cancel/pause. Idle account
 suspension, HTTP cache budgets and "Free RAM" control memory use.
 
+## Signed plugins, themes and verified updates
+
+Phase 5a adds a **local, signed declarative ecosystem**. A `.wdplugin` file is
+a bounded ZIP containing a canonical Ed25519-signed manifest, one SHA-256-bound
+`panel.json` or `theme.json` file and a signature. It contains **no executable
+code**. Bundled example packages use development trust anchors whose private
+keys were discarded; distributors replacing the keys in
+`whatsduo/ecosystem/keys.py` must sign their own packages.
+
+### Install and enable a package
+
+1. Open **Tools → Plugins & themes**, or press `Ctrl+Shift+E`. Read the
+   disclosure: packages are declarative data, not code, and cannot access
+   chats, accounts, web views, cookies, sessions, credentials or the network.
+2. Choose **Install from file…** to select a local `.wdplugin`, or **Install
+   bundled examples** to load two signed examples shipped with the app. A
+   package is accepted only after its signature, content hash, app-version
+   range and allowed permissions are verified.
+3. Select a package and inspect its name, id, version, declared permissions
+   and verification status. To enable it, check **each** permission separately;
+   a single unchecked permission prevents activation. Disable or remove it at
+   any time. Removing a package deletes its verified local copy and clears any
+   active theme it supplied.
+
+The only supported permissions are:
+
+| Permission | What the package can do |
+| --- | --- |
+| `ui.panel` | Show one bounded, read-only, plain-text panel in the sidebar. At most three panels are displayed. |
+| `notifications.count` | Receive an integer count in a local lifecycle hook. It never receives a title, body, account id or chat metadata. |
+| `theme.tokens` | Supply bounded hex colour tokens that overlay the built-in theme. No CSS, font, URL or plugin stylesheet is accepted. |
+
+Packages are re-verified **every time** their data is used. If a local package
+or its signature is changed after installation, its panel/theme is ignored.
+The plugin registry (`plugins.json`) and local package copies are stored under
+your app data directory with `0600`/`0700` POSIX permissions and contain no
+session data or credentials. A corrupt registry is quarantined and the app
+starts with an empty plugin list rather than crashing.
+
+### Apply or restore a signed theme
+
+After enabling a verified theme package, press **Apply theme** in its details.
+The verified hex tokens are overlaid on the current built-in system/light/dark
+palette. **Restore built-in theme** removes the overlay. Changing the built-in
+theme in Preferences also clears an active signed theme, so you can always
+recover the standard appearance.
+
+### Check for a signed update
+
+By default no update manifest URL is configured and **no update request is
+made at startup**. To configure one, enter an HTTPS (or loopback HTTP for local
+testing) manifest URL in Preferences → About → **Signed release manifest URL**,
+or in **Tools → Check for updates**. Open **Tools → Check for updates** and
+press **Check now**.
+
+WhatsDuo then makes one bounded GET, verifies the canonical Ed25519 signature
+against its trusted release key, and only afterwards shows the version, date,
+notes and comparison with the installed version. If verification fails, no
+release metadata is shown. The **Open verified release page** button becomes
+available only for a verified bare HTTPS link; the app never downloads or
+installs an update. No account id, cookie, credential, telemetry or automatic
+request is sent. D-Bus `CheckForUpdates()` opens this dialog but does not
+perform the request itself.
+
+Maintainers can create a release manifest with `scripts/sign-release.py` and a
+private key kept outside the repository. See `examples/ecosystem/README.md`.
+Automatic updates, signed binary distribution and key rotation are not
+implemented.
+
 ## Troubleshooting
 
 | Symptom | Action |
@@ -407,3 +484,6 @@ suspension, HTTP cache budgets and "Free RAM" control memory use.
 | Template was not inserted | By design: use **Copy to clipboard**, then paste into WhatsApp Web yourself. Compose-box injection is not supported |
 | Session keeps asking for QR | Check the `0700` profile directory still exists and was not cleared by "Clear caches and session data" |
 | Corrupt config | The app quarantines it as `config.json.corrupt-<timestamp>` and starts with defaults; your old file is kept |
+| Plugin will not enable | Install a signed `.wdplugin` with a compatible app-version range; tick every declared permission checkbox; check the package has not been modified after installation |
+| Signed theme looks wrong | Use **Restore built-in theme** in Plugins & themes, or change the built-in theme in Preferences; only bounded hex tokens from verified packages are applied |
+| Update check does nothing | Configure a non-empty HTTPS manifest URL, then press **Check now**. An invalid signature or HTTP error shows a sanitised warning; nothing is downloaded |

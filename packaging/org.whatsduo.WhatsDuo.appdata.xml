@@ -35,6 +35,11 @@
     <content_attribute id="social-chat">intense</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.12.0" date="2026-12-11">
+      <description>
+        <p>Phase 5a ecosystem foundation: signed declarative plugin and theme packages with explicit permission grants, a local plugin manager, signed release manifests with user-initiated update checks, D-Bus activation, and a Linux packaging validation harness. No executable plugin code, chat access or telemetry is added.</p>
+      </description>
+    </release>
     <release version="1.11.0" date="2026-12-11">
       <description>
         <p>Phase 4b: opt-in one-process-per-account workspace with true per-account proxies, capability negotiation over bounded IPC, and a Matrix official-API prototype that verifies a token and lists joined room IDs. No message content is read or sent; no new runtime dependencies.</p>
