@@ -3,7 +3,7 @@
 These files demonstrate the Phase 5a package formats. They are **declarative
 data**, not executable plugin code.
 
-- `hello-panel.wdplugin` — a signed read-only sidebar panel and a
+- `hello-panel.wdplugin` — a signed read-only top-navigation-bar panel and a
   notification-count-only lifecycle hook.
 - `accent-theme.wdplugin` — a signed theme overriding three colour tokens.
 - `release-1.12.0.json` — a signed release manifest for an explicit update

@@ -25,9 +25,9 @@ DISCLOSURE = (
     "Plugins are signed declarative data packages, not executable code. They "
     "cannot read chats, cookies, Chromium profiles, session directories or "
     "Secret Service keys. Only three permissions exist: ui.panel adds a "
-    "read-only plain-text sidebar panel, notifications.count receives a count "
-    "only, and theme.tokens overrides bounded colour tokens. Every permission "
-    "must be granted explicitly before a package is enabled."
+    "read-only plain-text panel in the top navigation bar, notifications.count "
+    "receives a count only, and theme.tokens overrides bounded colour tokens. "
+    "Every permission must be granted explicitly before a package is enabled."
 )
 
 

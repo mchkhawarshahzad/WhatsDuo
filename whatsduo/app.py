@@ -30,6 +30,12 @@ def _configure_chromium(config) -> None:
         "--disable-breakpad",
         "--disable-crash-reporter",
         "--js-flags=--max-old-space-size=256",
+        # QUIC and GPU acceleration are disabled by default: they are common
+        # sources of connection resets and driver-dependent rendering faults
+        # in embedded QtWebEngine builds. Users can still override the whole
+        # QTWEBENGINE_CHROMIUM_FLAGS value before starting the app.
+        "--disable-quic",
+        "--disable-gpu",
     ]
     proxy_flag = config.settings.global_proxy.chromium_flag()
     if proxy_flag:

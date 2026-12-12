@@ -22,6 +22,7 @@ machines without a usable Qt runtime. CI runs the same command
 | `test_ai.py` | AI capability matrices, consent fingerprint binding, local offline rewrite, external payload shape, Secret Service keys, HTTP/SOCKS5 proxy routing, endpoint validation, no plaintext API key in config |
 | `test_ai_dialog.py` | offscreen capability-driven operations, exact payload preview, consent reset on text change, API-key management, external request with fake opener, clipboard-only result, SOCKS5-disabled controls |
 | `test_process_isolation.py` | independent worker proxy flags/profiles, global-proxy exclusion, API-only-provider rejection, handshake tampering, bounded typed IPC, command whitelist, proxy-host injection, worker CLI before Qt import |
+| `test_app.py` | main-process Chromium flag defaults, including `--disable-quic` and `--disable-gpu`, proxy flag composition and respect for a user-supplied `QTWEBENGINE_CHROMIUM_FLAGS` |
 | `test_matrix_provider.py` | bare-HTTPS homeserver validation, exact official endpoints, bearer header, timeout, no `/sync` or `/messages`, response cap, room-ID bounds, malformed JSON and sanitised HTTP errors with a fake opener |
 | `test_phase4b_qt.py` | offscreen `QProcess` environment, disabled/enabled workspace, independent plans, Matrix disclosure, Secret Service fake and bounded result view |
 | `test_signed_packages.py` | canonical Ed25519 package signing, trusted keys, exact content hashes, app-version range, permission allowlist, bounded ZIP/content parsing, symlink and tampering rejection, no plugin-code execution |
@@ -40,7 +41,7 @@ machines without a usable Qt runtime. CI runs the same command
 | `test_packaging.py` | desktop entry, AppStream XML, version single-sourcing, metadata consistency, Phase 5a docs, signed examples, validation scripts/workflow and D-Bus activation in every packaging recipe |
 | `test_desktop.py` | XDG autostart file, theme tokens, D-Bus service registration without a bus, sound player behaviour, local reminder notifications, scheduler fire/repeat/persistence, Phase 2/3/4a/4b D-Bus methods |
 | `test_session_adapter.py` | fake QtWebEngine adapter, capability-gated `findText()` flags, clearing highlights, ordered secure wipe and directory recreation |
-| `test_ui_smoke.py` | offscreen `MainWindow` with a fake session provider: construction, switching, add/remove, focus, lock/unlock, privacy mode, preferences save (including AI and Network tabs), detached windows, find bar (including `Esc`), template clipboard, reminders, notification filters, security dialog, backup/restore, secure-wipe callbacks, AI-tools sidebar/shortcut and assistant rebuild, Phase 4b sidebar/workspace/Matrix wiring and per-account proxy values, Phase 5a sidebar/shortcut/dialog wiring, plain-text signed panels and theme-overlay clearing |
+| `test_ui_smoke.py` | offscreen `MainWindow` with a fake session provider: construction, switching, add/remove, focus, lock/unlock, privacy mode, preferences save (including AI and Network tabs), detached windows, find bar (including `Esc`), template clipboard, reminders, notification filters, security dialog, backup/restore, secure-wipe callbacks, top-navbar layout/toggle and grouped menu actions, AI-tools menu/shortcut and assistant rebuild, Phase 4b workspace/Matrix wiring and per-account proxy values, Phase 5a menu/shortcut/dialog wiring, plain-text signed panels in the top strip and theme-overlay clearing |
 
 Also: `python -m compileall -q whatsduo whatsduo.py windows` (syntax check),
 `bash -n` on shell recipes, `./scripts/verify-ecosystem.py` for bundled signed
@@ -97,16 +98,16 @@ Run before tagging a release. Results should be recorded in the release PR.
 20. **Templates:** add/edit/search/delete a template; copy it with the dialog
     and paste into WhatsApp Web yourself. Confirm no "insert into chat" control
     exists and no page script is injected.
-21. **Find in page:** open with `Alt+F` and from the sidebar, search forward,
-    backward and with Match case; verify highlight status, `Esc` closes and
+21. **Find in page:** open with `Alt+F` and from Chat → Find in page, search
+    forward, backward and with Match case; verify highlight status, `Esc` closes and
     clears highlights. Confirm search is limited to the current page.
 22. **Reminders:** create one-off and repeating reminders for two accounts;
     confirm native notification, **Open account** action, done/repeat state
     after restart, focus-mode suppression with history entry, and that removing
     an account removes its reminders.
-23. **Notification centre / sidebar / D-Bus:** filter by text, account and
-    unread state; copy selected text; add >10 accounts and confirm sidebar
-    controls remain reachable by scrolling; call `OpenTemplates`,
+23. **Notification centre / top navigation bar / D-Bus:** filter by text,
+    account and unread state; copy selected text; add >10 accounts and confirm
+    the top account strip remains reachable by horizontal scrolling; call `OpenTemplates`,
     `OpenReminders` and `FindInPage` with `gdbus` on GNOME and KDE, X11 and
     Wayland.
 24. **Encrypted backup:** create a backup with a 12+ character passphrase;
@@ -198,8 +199,8 @@ Run before tagging a release. Results should be recorded in the release PR.
     rejected without crashing and without exposing plugin-supplied text.
 40. **Consent and lifecycle:** install the bundled examples, try to enable a
     package with one permission unchecked and confirm activation is refused.
-    Grant every permission, confirm a read-only plain-text sidebar panel,
-    count-only notification hook, bounded theme overlay and bounded lifecycle
+    Grant every permission, confirm a read-only plain-text panel in the
+    top navigation strip, count-only notification hook, bounded theme overlay and bounded lifecycle
     dispatch. Disable/remove packages and confirm grants, panels, active theme
     and local copies are cleared. Modify an installed package on disk and
     confirm re-verification fails closed.

@@ -120,6 +120,8 @@ def test_line_protocol_is_bounded_and_typed():
 def test_base_flags_are_hardening_only_and_never_credentialed():
     flags = chromium_flags(None)
     assert "--disable-dev-shm-usage" in flags
+    assert "--disable-quic" in flags
+    assert "--disable-gpu" in flags
     assert all(not flag.startswith("--proxy-server=") for flag in flags)
     assert all("password" not in flag and "token" not in flag for flag in flags)
 

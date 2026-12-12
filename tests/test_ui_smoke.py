@@ -14,8 +14,12 @@ except ImportError as exc:  # missing system Qt libraries, not just the wheel
     pytest.skip(f"Qt runtime unavailable: {exc}", allow_module_level=True)
 
 from PyQt6.QtCore import QObject, Qt, pyqtSignal
+from PyQt6.QtGui import QAction
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QPushButton, QWidget
+from PyQt6.QtWidgets import (
+    QApplication, QHBoxLayout, QLabel, QMenu, QMenuBar, QPushButton,
+    QScrollArea, QVBoxLayout, QWidget,
+)
 
 from whatsduo.core.accounts import AccountRegistry
 from whatsduo.core.config import ConfigStore
@@ -190,12 +194,55 @@ def window(qapp, tmp_path):
     win.close()
 
 
+def _navbar_action_texts(win):
+    return [
+        action.text() for action in win.findChildren(QAction)
+        if action.text() and not action.text().startswith("&")
+    ]
+
+
 def test_window_constructs_with_one_account(window):
     win, store, config, registry, sessions, notifications, tray = window
     assert "WhatsDuo" in win.windowTitle()
     assert len(win.account_buttons) == 1
     assert sessions.active_id == config.accounts[0].id
     assert win.stack.count() >= 3  # placeholder + privacy page + session
+
+
+def test_window_uses_top_navbar_instead_of_sidebar(window):
+    win, store, config, registry, sessions, notifications, tray = window
+    assert isinstance(win.central.layout(), QVBoxLayout)
+    assert isinstance(win.navbar, QWidget)
+    assert win.navbar.objectName() == "TopNavbar"
+    assert win.sidebar is None
+    assert win.findChild(QScrollArea, "Sidebar") is None
+    assert isinstance(win.menu_bar, QMenuBar)
+    menu_titles = [
+        menu.title().replace("&", "")
+        for menu in win.menu_bar.findChildren(QMenu)
+        if menu.title()
+    ]
+    assert menu_titles == ["Accounts", "Chat", "Tools", "View", "Settings", "Help"]
+    assert isinstance(win.account_layout, QHBoxLayout)
+    assert win.account_scroll.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAsNeeded
+    assert win.toggle_btn.toolTip().startswith("Hide / show navigation bar")
+    assert "Alt+S navigation" in win.navbar_hint.text()
+    assert win.statusBar().findChild(type(win.status_label)) is not None
+
+
+def test_navbar_toggle_collapses_menu_and_account_rows(window):
+    win, store, config, registry, sessions, notifications, tray = window
+    assert not win.menu_bar.isHidden()
+    assert not win.navbar_content.isHidden()
+    win.toggle_navbar()
+    assert win.menu_bar.isHidden()
+    assert win.navbar_content.isHidden()
+    assert win.toggle_btn.text() == "▼"
+    assert not win.toggle_btn.isHidden()
+    win.toggle_sidebar()  # compatibility alias
+    assert not win.menu_bar.isHidden()
+    assert not win.navbar_content.isHidden()
+    assert win.toggle_btn.text() == "▲"
 
 
 def test_switch_add_remove_accounts(window):
@@ -218,10 +265,12 @@ def test_focus_toggle_persists(window):
     win, store, config, registry, sessions, notifications, tray = window
     win.toggle_focus()
     assert config.settings.focus_mode is True
+    assert "ON" in win.focus_button.text()
     assert tray.focus_checked is True
     assert store.load().settings.focus_mode is True
     win.toggle_focus()
     assert config.settings.focus_mode is False
+    assert win.focus_button.text() == "Focus mode"
 
 
 def test_lock_and_unlock(window):
@@ -231,6 +280,7 @@ def test_lock_and_unlock(window):
     win.show()  # a child widget is only visible when its parent window is
     win.lock()
     assert win.lock_overlay.isVisible() is True
+    assert win.statusBar().isHidden() is True
     win.lock_overlay.input.setText("wrong")
     win.lock_overlay.try_unlock()
     assert win.lock_overlay.isVisible() is True
@@ -238,6 +288,7 @@ def test_lock_and_unlock(window):
     win.lock_overlay.try_unlock()
     assert win.lock_overlay.isVisible() is False
     assert win.stack.isVisible() is True
+    assert win.statusBar().isHidden() is False
 
 
 def test_privacy_mode_hides_content(window):
@@ -261,6 +312,15 @@ def test_preferences_save_updates_config(window):
     reloaded = store.load()
     assert reloaded.settings.theme == "light"
     assert reloaded.settings.notification_history_limit == 42
+
+
+def test_shortcuts_tab_labels_toggle_navigation_bar(window):
+    win, store, config, registry, sessions, notifications, tray = window
+    dialog = PreferencesDialog(config, store, None, on_clear_data=lambda: None, parent=win)
+    labels = [label.text() for label in dialog.findChildren(QLabel)]
+    assert "Toggle navigation bar" in labels
+    assert "Toggle Sidebar" not in labels
+    dialog.close()
 
 
 def test_notification_center_shows_real_history(window):
@@ -401,10 +461,7 @@ def test_main_window_exposes_ai_tools_and_rebuilds_assistant(window, monkeypatch
     import whatsduo.ui.main_window as main_window_module
 
     assert config.settings.shortcuts["ai_tools"] == "Ctrl+Shift+A"
-    assert any(
-        button.text() == "AI text tools"
-        for button in win.findChildren(QPushButton)
-    )
+    assert "AI text tools" in _navbar_action_texts(win)
 
     calls = {}
 
@@ -589,11 +646,12 @@ def test_security_dialog_file_flows(window, tmp_path, monkeypatch):
 
 
 # -- Phase 4b --------------------------------------------------------------
-def test_phase4b_sidebar_actions_are_exposed(window):
+def test_phase4b_top_navbar_actions_are_exposed(window):
     win, store, config, *_rest = window
-    labels = [button.text() for button in win.findChildren(QPushButton)]
+    labels = _navbar_action_texts(win)
     assert "Isolated processes" in labels
     assert "Matrix API prototype" in labels
+    assert win.nav_actions["Isolated processes"] in win.nav_menus["tools"].actions()
     assert config.settings.shortcuts["process_workspace"] == "Ctrl+Shift+P"
 
 
@@ -680,13 +738,14 @@ def test_account_dialog_proxy_is_exposed_only_when_isolation_is_enabled(window):
 
 
 # -- Phase 5a --------------------------------------------------------------
-def test_phase5a_sidebar_actions_shortcut_and_dialog_wiring(window, monkeypatch):
+def test_phase5a_top_navbar_actions_shortcut_and_dialog_wiring(window, monkeypatch):
     win, store, config, *_rest = window
     import whatsduo.ui.main_window as main_window_module
 
-    labels = [button.text() for button in win.findChildren(QPushButton)]
+    labels = _navbar_action_texts(win)
     assert "Plugins & themes" in labels
     assert "Check for updates" in labels
+    assert win.nav_actions["Plugins & themes"] in win.nav_menus["settings"].actions()
     assert config.settings.shortcuts["plugins"] == "Ctrl+Shift+E"
 
     calls = []
@@ -751,6 +810,8 @@ def test_phase5a_panels_render_as_plain_text_and_theme_changes_clear_overlay(win
     fake = FakePluginManager()
     win.plugin_manager = fake
     win.refresh_plugin_panels()
+    assert not win.plugin_panel_row.isHidden()
+    assert isinstance(win.plugin_panel_layout, QHBoxLayout)
     labels = [
         label for label in win.findChildren(type(win.status_label))
         if label.text() == "Panel\n<b>plain</b>"

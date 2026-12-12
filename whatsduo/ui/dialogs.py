@@ -32,6 +32,9 @@ from ..providers.ai import AI_PROVIDER_IDS, AI_PROVIDER_LABELS
 from ..desktop.autostart import AutostartManager
 
 DAY_LABELS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+# ``toggle_sidebar`` is kept as the config key for compatibility; the UI is a
+# top navigation bar now.
+SHORTCUT_LABELS = {"toggle_sidebar": "Toggle navigation bar"}
 
 
 class AccountDialog(QDialog):
@@ -357,7 +360,7 @@ class PreferencesDialog(QDialog):
             "0700 profile directories. The PIN is a UI lock, not disk encryption. "
             "Use filesystem encryption for full at-rest protection. For encrypted "
             "backups, best-effort secure wipe and the permission audit, use "
-            "Security & backup in the sidebar."
+            "Settings → Security & backup in the top navigation bar."
         )
         warning.setWordWrap(True)
         form.addRow("", warning)
@@ -402,7 +405,7 @@ class PreferencesDialog(QDialog):
         for key, sequence in shortcuts.items():
             edit = QKeySequenceEdit(QKeySequence(sequence))
             self.shortcut_edits[key] = edit
-            form.addRow(key.replace("_", " ").title(), edit)
+            form.addRow(SHORTCUT_LABELS.get(key, key.replace("_", " ").title()), edit)
         note = QLabel(
             "In-app shortcuts are ignored while the chat page has keyboard focus "
             "and a Ctrl/Cmd modifier is used, so WhatsApp Web keeps its own "
@@ -448,8 +451,8 @@ class PreferencesDialog(QDialog):
         form.addRow("", warning)
         matrix_note = QLabel(
             "The Matrix official-API prototype is independent of these proxy "
-            "settings. Open “Matrix API prototype” from the sidebar to manage "
-            "its homeserver and access token in Secret Service."
+            "settings. Open Tools → Matrix API prototype in the top navigation "
+            "bar to manage its homeserver and access token in Secret Service."
         )
         matrix_note.setWordWrap(True)
         matrix_note.setObjectName("Hint")

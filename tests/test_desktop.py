@@ -39,7 +39,12 @@ def test_theme_tokens_and_manual_override(qapp):
     assert theme.apply()["bg"] == LIGHT["bg"]
     theme.settings.theme = "dark"
     assert theme.apply()["bg"] == DARK["bg"]
-    assert theme.stylesheet(theme.tokens).strip().startswith("QMainWindow")
+    sheet = theme.stylesheet(theme.tokens)
+    assert sheet.strip().startswith("QMainWindow")
+    assert "QWidget#TopNavbar" in sheet
+    assert "QMenuBar" in sheet
+    assert "QStatusBar" in sheet
+    assert "#Sidebar" not in sheet
 
 
 def test_sound_player_handles_missing_backend_and_file(qapp, tmp_path):

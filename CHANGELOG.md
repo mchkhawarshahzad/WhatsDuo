@@ -3,6 +3,20 @@
 All notable changes to this project are documented here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- QtWebEngine now starts with `--disable-quic` and `--disable-gpu` by default,
+  in both the main process and opt-in isolated workers, alongside the existing
+  hardening flags. A user-supplied `QTWEBENGINE_CHROMIUM_FLAGS` still replaces
+  all app defaults.
+- The main window replaces the fixed-width left sidebar with a top navigation
+  bar: grouped menus, a horizontally scrollable account strip, a plugin-panel
+  strip and a compact collapse toggle. Status and shortcut hints moved to the
+  window status bar. `Alt+S` and the `toggle_sidebar` config key are retained
+  for compatibility and now collapse the navigation bar.
+
 ## [1.12.0] — 2026-12-11 — Phase 5a: signed ecosystem foundation
 
 ### Added
