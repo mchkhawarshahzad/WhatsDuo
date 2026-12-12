@@ -11,9 +11,9 @@ A lightweight, low-RAM multi-account desktop client for WhatsApp Web on **Linux*
 
 ## Installation
 ### Linux (Linux Mint / Ubuntu / Debian)
-Download `whatsduo_1.6.2_all.deb` from Releases and run:
+Download `whatsduo_1.8.5_all.deb` from Releases and run:
 ```bash
-sudo dpkg -i ./whatsduo_1.6.2_all.deb && sudo apt -f install -y
+sudo dpkg -i ./whatsduo_1.8.5_all.deb && sudo apt -f install -y
 ```
 
 ### Windows (Windows 10 / 11)

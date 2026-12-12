@@ -21,7 +21,7 @@ def set_windows_autostart(enable=True):
 os.environ.setdefault(
     "QTWEBENGINE_CHROMIUM_FLAGS",
     "--process-per-site --renderer-process-limit=2 --disable-dev-shm-usage "
-    "--disable-background-networking --disable-breakpad --disable-crash-reporter "
+    "--disable-breakpad --disable-crash-reporter "
     "--js-flags=--max-old-space-size=256"
 )
 
@@ -110,6 +110,107 @@ class ChatSession(QWebEngineView):
 
         self.web_page = ExternalLinkPage(self.profile, self)
         self.web_page.featurePermissionRequested.connect(self.on_permission)
+        script = QWebEngineScript()
+        script.setName("WhatsDuoSmartNotify")
+        script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+        script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+        script.setRunsOnSubFrames(False)
+        safe_label = json.dumps(account_label)
+        js_body = r'''(function() {
+            const acc = __ACC_LABEL__;
+            const alertedKeys = new Set();
+            const bootTime = Date.now();
+
+            function sendAlertOnce(title, body, uniqueId) {
+                if ((Date.now() - bootTime) < 6000) return;
+                const t = String(title || "WhatsApp").split(":").join(" ").trim();
+                const b = String(body || "New message").split("\n").join(" ").trim();
+                const key = uniqueId || (t + "|" + b);
+                if (alertedKeys.has(key)) return;
+                alertedKeys.add(key);
+                console.log("__WHATSDUO_NOTIFY__:" + acc + ":" + t + ":" + b);
+            }
+
+            function WhatsDuoNotification(title, options) {
+                options = options || {};
+                this.title = title || "WhatsApp";
+                this.body = options.body || "";
+                // Skip archived group media spam and generic "X unread message(s)" summaries
+                if (this.title === "Photo" || this.title === "Sticker" || this.title === "GIF") return;
+                if (/^\d+\s+unread\s+messages?$/i.test(this.body.trim())) return;
+                sendAlertOnce(this.title, this.body, "NAT|" + this.title + "|" + this.body + "|" + Math.floor(Date.now() / 60000));
+            }
+            WhatsDuoNotification.permission = "granted";
+            WhatsDuoNotification.requestPermission = function(cb) {
+                if (cb) cb("granted");
+                return Promise.resolve("granted");
+            };
+            WhatsDuoNotification.prototype.close = function() {};
+            WhatsDuoNotification.prototype.addEventListener = function() {};
+            WhatsDuoNotification.prototype.removeEventListener = function() {};
+            window.Notification = WhatsDuoNotification;
+
+            function isBrandNewClockTime(timeStr) {
+                const m = timeStr.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+                if (!m) return false;
+                let hh = parseInt(m[1], 10);
+                const mm = parseInt(m[2], 10);
+                const ampm = (m[3] || "").toUpperCase();
+                if (ampm === "PM" && hh < 12) hh += 12;
+                if (ampm === "AM" && hh === 12) hh = 0;
+                const now = new Date();
+                const msgMins = hh * 60 + mm;
+                const nowMins = now.getHours() * 60 + now.getMinutes();
+                return Math.abs(nowMins - msgMins) <= 1;
+            }
+
+            setInterval(() => {
+                const pane = document.getElementById("pane-side");
+                if (!pane) return;
+                const isWarmup = (Date.now() - bootTime) < 7000;
+
+                const nameSpans = pane.querySelectorAll("span[dir='auto'][title]");
+                nameSpans.forEach((nameSpan) => {
+                    const sender = (nameSpan.getAttribute("title") || "").trim();
+                    if (!sender || ["Archived", "Photo", "Sticker", "GIF", "Video", "Audio"].includes(sender)) return;
+
+                    // Stop at the exact single chat row (the smallest ancestor containing a clock/date timestamp)
+                    let row = nameSpan.parentElement;
+                    while (row && row !== pane) {
+                        const txt = row.innerText || "";
+                        if (/\b(\d{1,2}:\d{2}|Yesterday|Today|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|\d{1,2}\/\d{1,2}\/\d{2,4})\b/i.test(txt)) {
+                            break;
+                        }
+                        row = row.parentElement;
+                    }
+                    if (!row || row === pane) return;
+                    if (row.querySelector("[data-icon='muted']")) return;
+
+                    const isOutgoing = !!row.querySelector("[data-icon='msg-check'], [data-icon='msg-dblcheck'], [data-icon='msg-time']");
+                    const lines = (row.innerText || "").split("\n").map(s => s.trim()).filter(Boolean);
+                    const timeStr = lines.find(t => /^\d{1,2}:\d{2}(\s*(AM|PM))?$/i.test(t)) || "";
+                    const filtered = lines.filter(t =>
+                        t !== sender &&
+                        t !== timeStr &&
+                        !/^\d+$/.test(t) &&
+                        !/^(yesterday|today|typing\.\.\.|recording audio\.\.\.|\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/i.test(t)
+                    );
+                    const preview = filtered.length ? filtered.join(" ") : "";
+                    if (!preview || !timeStr) return;
+
+                    const uniqueKey = "DOM|" + sender + "|" + timeStr + "|" + preview;
+                    if (isWarmup || isOutgoing || !isBrandNewClockTime(timeStr)) {
+                        alertedKeys.add(uniqueKey);
+                        return;
+                    }
+                    sendAlertOnce(sender, preview, uniqueKey);
+                });
+            }, 900);
+        })();'''.replace("__ACC_LABEL__", safe_label)
+        script.setSourceCode(js_body)
+        self.profile.scripts().insert(script)
+        self.unread_count = 0
+        self.titleChanged.connect(self.on_title_changed)
         self.setPage(self.web_page)
 
     def ensure_loaded(self):
@@ -117,6 +218,25 @@ class ChatSession(QWebEngineView):
         if not self.is_loaded:
             self.load(QUrl(WA_URL))
             self.is_loaded = True
+
+    def on_title_changed(self, title):
+        m = re.match(r"^\((\d+)\)", title.strip())
+        count = int(m.group(1)) if m else 0
+        if not getattr(self, "_title_primed", False):
+            self.unread_count = count
+            if count > 0:
+                self._title_primed = True
+            return
+        win = self.window()
+        is_focused = (win.isActiveWindow() and (win.stack.currentWidget() is self)) if win else False
+        if False and count > self.unread_count and not is_focused:
+            alert_title = f"[{self.account_label}] WhatsApp"
+            alert_body = "You have 1 new message" if count == 1 else f"You have {count} unread chats"
+            if hasattr(self, "_dispatch_os_banner"):
+                self._dispatch_os_banner(alert_title, alert_body)
+            elif sys.platform.startswith("linux") and shutil.which("notify-send"):
+                subprocess.Popen(["notify-send", "-a", "WhatsDuo", "-i", "whatsduo", "-u", "normal", "-t", "6000", alert_title, alert_body])
+        self.unread_count = count
 
     def suspend_session(self):
         if self.is_loaded:
@@ -130,18 +250,34 @@ class ChatSession(QWebEngineView):
     def show_notification(self, notification):
         title = f"[{self.account_label}] {notification.title()}"
         body = notification.message() or "New message"
-        sent_native = False
-        if sys.platform.startswith("linux") and shutil.which("notify-send"):
-            try:
-                subprocess.Popen(["notify-send", "-a", "WhatsDuo", "-i", "whatsduo", "-u", "normal", "-t", "6000", title, body])
-                sent_native = True
-            except Exception:
-                pass
-        if not sent_native:
+        self._dispatch_os_banner(title, body)
+        notification.show()
+
+    def _dispatch_os_banner(self, title, body):
+        sent = False
+        if sys.platform.startswith("linux"):
+            if shutil.which("gdbus"):
+                try:
+                    subprocess.Popen([
+                        "gdbus", "call", "--session",
+                        "--dest=org.freedesktop.Notifications",
+                        "--object-path=/org/freedesktop/Notifications",
+                        "--method=org.freedesktop.Notifications.Notify",
+                        "WhatsDuo", "0", "whatsduo", title, body, "[]", "{}", "6000"
+                    ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    sent = True
+                except Exception:
+                    pass
+            if not sent and shutil.which("notify-send"):
+                try:
+                    subprocess.Popen(["notify-send", "-a", "WhatsDuo", "-i", "whatsduo", "-u", "critical", "-t", "6000", title, body])
+                    sent = True
+                except Exception:
+                    pass
+        if not sent:
             tray = QApplication.instance().property("tray")
             if tray:
                 tray.showMessage(title, body, get_icon(), 6000)
-        notification.show()
 
     def handle_download(self, download: QWebEngineDownloadRequest):
         default_path = os.path.join(os.path.expanduser("~/Downloads"), download.downloadFileName())
@@ -217,7 +353,7 @@ class WhatsDuoWindow(QMainWindow):
 
         dev_btn = QPushButton("Developed by\nSamraLabs")
         dev_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        dev_btn.setToolTip("Visit SamraLabs.com (v1.6.2)")
+        dev_btn.setToolTip("Visit SamraLabs.com (v1.8.5)")
         dev_btn.setStyleSheet("QPushButton { color: #8696a0; background: #182229; border: 1px solid #202c33; border-radius: 6px; padding: 6px; font-size: 11px; } QPushButton:hover { color: #00a884; border-color: #00a884; }")
         dev_btn.clicked.connect(self.show_about)
         side_layout.addWidget(dev_btn)
@@ -251,13 +387,20 @@ class WhatsDuoWindow(QMainWindow):
         box = QMessageBox(self)
         box.setWindowTitle("About WhatsDuo")
         box.setIconPixmap(get_icon().pixmap(64, 64))
-        box.setText("<b>WhatsDuo v1.6.2</b><br>Lightweight Multi-Account Desktop Client")
+        box.setText("<b>WhatsDuo v1.8.5</b><br>Lightweight Multi-Account Desktop Client")
         box.setInformativeText("Developed by <b>SamraLabs</b><br>Website: <a href='https://samralabs.com'>samralabs.com</a>")
         visit_btn = box.addButton("Visit SamraLabs.com", QMessageBox.ButtonRole.AcceptRole)
         box.addButton("Close", QMessageBox.ButtonRole.RejectRole)
         box.exec()
         if box.clickedButton() == visit_btn:
             QDesktopServices.openUrl(QUrl(STUDIO_URL))
+
+    def _wake_second_account(self):
+        if self.stack.count() > 1:
+            w = self.stack.widget(1)
+            if w and not w.is_loaded:
+                w.ensure_loaded()
+                self._refresh_button_labels()
 
     def reload_active(self):
         w = self.stack.currentWidget()
