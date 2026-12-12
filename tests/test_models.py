@@ -63,6 +63,21 @@ def test_settings_shortcuts_default_and_bounds():
     assert clamped.http_cache_mb == 0
 
 
+def test_settings_chromium_recovery_defaults_and_bounds():
+    settings = AppSettings()
+    assert settings.js_memory_mb == 0
+    assert settings.keep_background_pages_active is True
+    raw = settings.to_dict()
+    assert raw["js_memory_mb"] == 0
+    assert raw["keep_background_pages_active"] is True
+    clamped = AppSettings.from_dict({
+        "js_memory_mb": 99999,
+        "keep_background_pages_active": False,
+    })
+    assert clamped.js_memory_mb == 4096
+    assert clamped.keep_background_pages_active is False
+
+
 def test_appconfig_roundtrip_and_deduplication():
     raw = {
         "schema_version": 2,

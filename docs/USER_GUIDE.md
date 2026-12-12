@@ -123,7 +123,7 @@ show each page's state; the bottom status bar and shortcut hint have been remove
 | Chat → Notification centre | Bounded local history with text search, account filter, unread-only toggle and copy-selected-text; focus-mode banner, one-click disable, diagnostic desktop-notification test; double-click jumps to the account |
 | Chat → Focus mode | Suppress all app notifications (manual or scheduled quiet hours), including reminder notifications |
 | Chat → Reload (F5) | Reload the active WhatsApp Web page |
-| Chat → Free RAM | Suspend inactive accounts and clear HTTP caches |
+| Chat → Free RAM | Freeze inactive account pages without clearing caches; explicit cache clearing remains in Settings → Security & backup |
 | Tools → Templates | Add/edit/delete/search message templates and copy one to the clipboard |
 | Tools → Reminders | Add/delete local account reminders, mark them done or clear completed ones |
 | Tools → Downloads | File-manager-style card grid with image thumbnails, text snippet previews and type tiles/icons, progress bars, filter, cancel/pause, open file/folder and clear finished |
@@ -443,6 +443,15 @@ validation.
   the top navigation bar and the D-Bus `Show` method are the recovery paths.
 * **Theme:** `system` (follows `QStyleHints.colorScheme` on Qt 6.5+), `light`
   or `dark`. Changes apply immediately.
+* **Preferences → General → JavaScript memory limit** sets Chromium's V8
+  old-space limit. `0` (automatic) is recommended; a value such as `1024` MB
+  can help on memory-constrained systems. This is a process-wide Chromium flag
+  and requires a restart.
+* **Preferences → General → Keep inactive account pages active** adds
+  `--disable-background-timer-throttling` and
+  `--disable-renderer-backgrounding` so hidden WhatsApp Web pages keep their
+  timers and renderer active. It is enabled by default and requires a restart
+  after changing.
 
 ## Network / proxy
 
@@ -461,7 +470,12 @@ settings.
 
 WhatsDuo also starts QtWebEngine with QUIC and GPU acceleration disabled by
 default (`--disable-quic` and `--disable-gpu`), in addition to its existing
-hardening flags. These are applied before Qt is imported. If you set
+hardening flags. The JavaScript heap limit defaults to Chromium's automatic
+management instead of a fixed 256 MB cap, and background timer/renderer
+throttling is disabled by default. These are applied before Qt is imported and
+the performance values are configurable in Preferences → General. Failed page
+loads and abnormal renderer termination are retried with bounded backoff;
+pressing **F5 / Chat → Reload** resets the backoff. If you set
 `QTWEBENGINE_CHROMIUM_FLAGS` yourself, your value replaces **all** app
 defaults — including any configured proxy flag — so include them manually in
 custom debug runs.
@@ -474,7 +488,10 @@ The download manager presents a file-manager-style card grid: images show a
 scaled thumbnail, text files show a bounded snippet preview and other files show a type tile/icon, and each card includes
 status, progress, size and destination. Search/filter, cancel/pause, open file,
 open folder and clear-finished actions remain available. Idle account
-suspension, HTTP cache budgets and "Free RAM" control memory use.
+suspension now freezes hidden pages non-destructively; it does not navigate to
+`about:blank` or clear HTTP caches. **Free RAM** uses the same freeze. Explicit
+**Clear caches and session data** and **Securely wipe caches and session data**
+still clear QtWebEngine caches/cookies as documented above.
 
 ## Signed plugins, themes and verified updates
 
@@ -551,6 +568,7 @@ implemented.
 | --- | --- |
 | Ubuntu dock shows `org.whatsduo.WhatsDuo` or a generic icon | For a source checkout, run `scripts/install-user-desktop.sh`, restart the app, and log out/in if GNOME keeps a cached icon. Packaged installs already include the launcher and icon |
 | No desktop notification popups | Check the notification-centre banner: Focus mode, quiet hours or an account mute may be suppressing them. Use **Turn off focus mode** or **Test desktop notification**; also verify a freedesktop notification daemon is running |
+| WhatsApp Web stays on the loading logo | Press **F5 / Chat → Reload** once; failed loads and renderer crashes also retry automatically. In Preferences → General set **JavaScript memory limit** to `0` (automatic) or `1024` MB, keep **Keep inactive account pages active** enabled, then restart. Compare QtWebEngine/Chromium versions if another client works on the same network |
 | No tray icon | GNOME needs AppIndicator/KStatusNotifierItem support; otherwise use **Help → Quit** in the top navigation bar and D-Bus `Show` |
 | No notifications | Check a notification daemon is running; `notify-send` is the fallback; check focus mode and per-account mute |
 | No sound | Install `paplay`/`pw-play`/`canberra-gtk-play` or use a `.wav` file with QtMultimedia |

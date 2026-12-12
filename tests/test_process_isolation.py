@@ -122,8 +122,22 @@ def test_base_flags_are_hardening_only_and_never_credentialed():
     assert "--disable-dev-shm-usage" in flags
     assert "--disable-quic" in flags
     assert "--disable-gpu" in flags
+    assert "--disable-background-timer-throttling" in flags
+    assert "--disable-renderer-backgrounding" in flags
+    assert "--js-flags=--max-old-space-size=256" not in flags
+    assert not any(flag.startswith("--js-flags=") for flag in flags)
     assert all(not flag.startswith("--proxy-server=") for flag in flags)
     assert all("password" not in flag and "token" not in flag for flag in flags)
+
+
+def test_worker_flags_follow_performance_settings():
+    settings = _settings(js_memory_mb=1024, keep_background_pages_active=False)
+    flags = chromium_flags(None, settings)
+    assert "--js-flags=--max-old-space-size=1024" in flags
+    assert "--disable-background-timer-throttling" not in flags
+    assert "--disable-renderer-backgrounding" not in flags
+    assert "--disable-quic" in flags
+    assert "--disable-gpu" in flags
 
 
 def test_worker_cli_rejects_api_only_provider_before_importing_qt():

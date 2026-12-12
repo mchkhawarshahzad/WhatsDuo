@@ -15,22 +15,13 @@ from pathlib import Path
 from typing import Any
 
 from .accounts import safe_account_id
+from .chromium import BASE_CHROMIUM_FLAGS as _BASE_CHROMIUM_FLAGS, build_chromium_flags
 from .capabilities import get_provider
 from .models import Account, AppSettings, ProxyConfig
 
 WORKER_PROTOCOL_VERSION = 1
 WORKER_COMMANDS = frozenset({"show", "hide", "reload", "clear_data", "quit"})
-BASE_CHROMIUM_FLAGS: tuple[str, ...] = (
-    "--disable-dev-shm-usage",
-    "--disable-background-networking",
-    "--disable-breakpad",
-    "--disable-crash-reporter",
-    "--js-flags=--max-old-space-size=256",
-    # Match the main process defaults; isolated workers must not silently
-    # re-enable QUIC or GPU acceleration.
-    "--disable-quic",
-    "--disable-gpu",
-)
+BASE_CHROMIUM_FLAGS: tuple[str, ...] = _BASE_CHROMIUM_FLAGS
 
 
 class ProcessIsolationError(RuntimeError):
@@ -41,10 +32,13 @@ class WorkerProtocolError(ValueError):
     pass
 
 
-def chromium_flags(proxy: ProxyConfig | None) -> tuple[str, ...]:
+def chromium_flags(
+    proxy: ProxyConfig | None,
+    settings: AppSettings | None = None,
+) -> tuple[str, ...]:
     """Return Chromium flags for one process; never includes credentials."""
-    flag = proxy.chromium_flag() if proxy else None
-    return (*BASE_CHROMIUM_FLAGS, flag) if flag else BASE_CHROMIUM_FLAGS
+    proxy_flag = proxy.chromium_flag() if proxy else None
+    return build_chromium_flags(settings or AppSettings(), proxy_flag)
 
 
 @dataclass(frozen=True)
@@ -115,7 +109,7 @@ def build_worker_plan(account: Account, settings: AppSettings, store_root: Path)
         url=provider.url,
         profile_dir=str(profile_dir),
         proxy_flag=proxy_flag,
-        flags=chromium_flags(proxy),
+        flags=chromium_flags(proxy, settings),
         capabilities=asdict(provider.capabilities),
         allowed_hosts=provider.allowed_hosts,
     )

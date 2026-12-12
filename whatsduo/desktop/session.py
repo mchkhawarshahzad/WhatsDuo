@@ -2,7 +2,8 @@
 
 Improvements over v1.6.2: exact host allowlist, consent-based feature
 permissions, safe download filenames, load-state signalling, ordered teardown,
-per-profile cache budget, and no dead JS-console notification hook.
+per-profile cache budget, non-destructive suspension, bounded load/crash
+recovery, and no dead JS-console notification hook.
 """
 
 from __future__ import annotations
@@ -12,13 +13,14 @@ import os
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QUrl, pyqtSignal
+from PyQt6.QtCore import QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWebEngineCore import QWebEngineDownloadRequest, QWebEngineNotification, QWebEnginePage, QWebEngineProfile
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWidgets import QFileDialog
 
 from ..core.capabilities import ProviderSpec, get_provider
+from ..core.chromium import is_normal_render_termination
 from ..core.config import ConfigStore
 from ..core.downloads import expand_dir, sanitize_filename, unique_path
 from ..core.models import Account
@@ -26,6 +28,10 @@ from ..core.permissions import feature_name
 from ..providers.whatsapp_web import chrome_user_agent
 
 log = logging.getLogger(__name__)
+
+LOAD_RETRY_DELAYS_S = (5, 10, 20, 40, 60)
+CRASH_RETRY_DELAYS_S = (1, 3, 9, 27, 81)
+RECOVERY_STABLE_S = 300.0
 
 
 class ExternalLinkPage(QWebEnginePage):
@@ -83,10 +89,16 @@ class ChatSession(QWebEngineView):
         self.permission_gate = permission_gate
         self.provider = get_provider(account.provider)
         self.is_loaded = False
+        self._page_loaded = False
         self.status = "suspended"
         self.last_active = time.time()
         self._removing = False
         self._last_permission: tuple[str, float] = ("", 0.0)
+        self._recovery_timer = QTimer(self)
+        self._recovery_timer.setSingleShot(True)
+        self._recovery_timer.timeout.connect(self._retry_load)
+        self._recovery_attempts = 0
+        self._last_ready_at = 0.0
 
         storage = Path(store.session_dir(account.id))
         storage.mkdir(parents=True, exist_ok=True)
@@ -114,6 +126,17 @@ class ChatSession(QWebEngineView):
         self.web_page.urlChanged.connect(self._on_url_changed)
         self.setPage(self.web_page)
         self._connect_permission_signals()
+        self._connect_recovery_signals()
+
+    # -- recovery signal wiring -------------------------------------------
+    def _connect_recovery_signals(self) -> None:
+        terminated = getattr(self.web_page, "renderProcessTerminated", None)
+        if terminated is None:
+            return
+        try:
+            terminated.connect(self._on_render_terminated)
+        except (AttributeError, RuntimeError, TypeError):
+            pass
 
     # -- permissions -------------------------------------------------------
     def _connect_permission_signals(self) -> None:
@@ -173,19 +196,86 @@ class ChatSession(QWebEngineView):
         except (RuntimeError, AttributeError):
             pass
 
-    # -- load state --------------------------------------------------------
+    # -- load state and recovery ------------------------------------------
     def _set_status(self, status: str) -> None:
         if status != self.status:
             self.status = status
             self.statusChanged.emit(self.account.id, status)
 
+    def _page_is_visible(self) -> bool:
+        page_visible = getattr(self.web_page, "isVisible", None)
+        try:
+            return bool(page_visible() if callable(page_visible) else self.isVisible())
+        except (RuntimeError, TypeError):
+            return bool(self.isVisible())
+
+    def _set_lifecycle_state(self, *, frozen: bool) -> None:
+        """Freeze a hidden page without discarding its browsing context."""
+        setter = getattr(self.web_page, "setLifecycleState", None)
+        if not callable(setter) or (frozen and self._page_is_visible()):
+            # QtWebEngine requires a visible page to stay Active.
+            return
+        lifecycle = getattr(QWebEnginePage, "LifecycleState", None)
+        if lifecycle is None:
+            lifecycle = getattr(self.web_page, "LifecycleState", None)
+        state = getattr(lifecycle, "Frozen" if frozen else "Active", None)
+        if state is None:
+            return
+        try:
+            setter(state)
+        except (AttributeError, RuntimeError, TypeError, ValueError):
+            # Older QtWebEngine builds or a visible page can reject the state.
+            pass
+
+    def _schedule_recovery(self, delays: tuple[int, ...] = LOAD_RETRY_DELAYS_S) -> None:
+        if self._removing or not self.is_loaded or self._recovery_timer.isActive():
+            return
+        delay_s = delays[min(self._recovery_attempts, len(delays) - 1)]
+        self._recovery_attempts += 1
+        log.warning(
+            "Scheduling page recovery for %s in %ss", self.account.id, delay_s
+        )
+        self._recovery_timer.start(int(delay_s * 1000))
+
+    def _retry_load(self) -> None:
+        self._recovery_timer.stop()
+        if self._removing or not self.is_loaded:
+            return
+        self._set_lifecycle_state(frozen=False)
+        self.load(QUrl(self.provider.url))
+
+    def _on_render_terminated(self, status, exit_code) -> None:
+        if self._removing or is_normal_render_termination(QWebEnginePage, status):
+            return
+        log.warning("Renderer for %s terminated; scheduling recovery", self.account.id)
+        self._set_status("failed")
+        if self.is_loaded:
+            self._schedule_recovery(CRASH_RETRY_DELAYS_S)
+
     def _on_load_started(self) -> None:
+        self._recovery_timer.stop()
         if not self._removing:
             self._set_status("loading")
 
     def _on_load_finished(self, ok: bool) -> None:
-        if not self._removing:
-            self._set_status("ready" if ok else "failed")
+        if self._removing:
+            return
+        now = time.monotonic()
+        if (
+            self._recovery_attempts
+            and self._last_ready_at
+            and now - self._last_ready_at >= RECOVERY_STABLE_S
+        ):
+            # A new failure after a long stable period is a fresh incident.
+            self._recovery_attempts = 0
+        if ok:
+            self._last_ready_at = now
+            self._recovery_timer.stop()
+            self._set_status("ready" if self.is_loaded else "suspended")
+        else:
+            self._set_status("failed")
+            if self.is_loaded:
+                self._schedule_recovery()
 
     def _on_url_changed(self, url: QUrl) -> None:
         if self._removing:
@@ -197,21 +287,43 @@ class ChatSession(QWebEngineView):
 
     def ensure_loaded(self) -> None:
         self.last_active = time.time()
-        if not self.is_loaded:
+        already_loaded = self._page_loaded
+        self._set_lifecycle_state(frozen=False)
+        if not already_loaded:
             self.load(QUrl(self.provider.url))
-            self.is_loaded = True
+            self._page_loaded = True
+        self.is_loaded = True
+        if self.status == "failed":
+            self._schedule_recovery()
+        elif already_loaded and self.status == "suspended":
+            self._set_status("ready")
 
     def suspend(self) -> None:
+        """Freeze an inactive hidden page without navigating away or clearing caches."""
+        if self._page_is_visible():
+            # A visible page (including a detached window) must stay Active.
+            return
         if self.is_loaded:
-            self.setUrl(QUrl("about:blank"))
-            self.profile.clearHttpCache()
-            self.is_loaded = False
+            self._set_lifecycle_state(frozen=True)
+        self.is_loaded = False
+        self._recovery_timer.stop()
         self._set_status("suspended")
 
     def reload_page(self) -> None:
+        self._recovery_timer.stop()
+        self._recovery_attempts = 0
+        self._last_ready_at = 0.0
         self.last_active = time.time()
         self.is_loaded = True
+        self._page_loaded = True
+        self._set_lifecycle_state(frozen=False)
         self.load(QUrl(self.provider.url))
+
+    def invalidate_loaded_page(self) -> None:
+        """Forget the current page after an explicit unload/clear/removal."""
+        self._page_loaded = False
+        self.is_loaded = False
+        self._recovery_timer.stop()
 
     # -- web notifications -------------------------------------------------
     def _on_web_notification(self, notification: QWebEngineNotification) -> None:
@@ -261,8 +373,11 @@ class ChatSession(QWebEngineView):
             self.web_page.loadStarted.disconnect(self._on_load_started)
             self.web_page.loadFinished.disconnect(self._on_load_finished)
             self.web_page.urlChanged.disconnect(self._on_url_changed)
+            terminated = getattr(self.web_page, "renderProcessTerminated", None)
+            if terminated is not None:
+                terminated.disconnect(self._on_render_terminated)
         except (RuntimeError, TypeError):
             pass
         self.setUrl(QUrl("about:blank"))
         self.profile.clearHttpCache()
-        self.is_loaded = False
+        self.invalidate_loaded_page()

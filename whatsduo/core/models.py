@@ -247,6 +247,8 @@ class AppSettings:
     idle_suspend_minutes: int = 15
     max_loaded_sessions: int = 2
     http_cache_mb: int = 40
+    js_memory_mb: int = 0
+    keep_background_pages_active: bool = True
     download_dir: str = "~/Downloads"
     ask_before_download: bool = False
     notification_history_limit: int = 200
@@ -292,6 +294,10 @@ class AppSettings:
             idle_suspend_minutes=_int(data.get("idle_suspend_minutes"), 15, 0, 480),
             max_loaded_sessions=_int(data.get("max_loaded_sessions"), 2, 1, 20),
             http_cache_mb=_int(data.get("http_cache_mb"), 40, 0, 1024),
+            js_memory_mb=_int(data.get("js_memory_mb"), 0, 0, 4096),
+            keep_background_pages_active=_bool(
+                data.get("keep_background_pages_active"), True
+            ),
             download_dir=_str(data.get("download_dir"), "~/Downloads", 4096),
             ask_before_download=_bool(data.get("ask_before_download"), False),
             notification_history_limit=_int(data.get("notification_history_limit"), 200, 0, 5000),
@@ -329,6 +335,8 @@ class AppSettings:
             "idle_suspend_minutes": self.idle_suspend_minutes,
             "max_loaded_sessions": self.max_loaded_sessions,
             "http_cache_mb": self.http_cache_mb,
+            "js_memory_mb": self.js_memory_mb,
+            "keep_background_pages_active": self.keep_background_pages_active,
             "download_dir": self.download_dir,
             "ask_before_download": self.ask_before_download,
             "notification_history_limit": self.notification_history_limit,

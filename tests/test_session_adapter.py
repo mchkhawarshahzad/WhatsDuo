@@ -8,6 +8,7 @@ teardown — without starting a browser.
 
 import enum
 import importlib
+import time
 import sys
 import types
 from types import SimpleNamespace
@@ -71,6 +72,17 @@ class FakePage(QObject):
     class NavigationType:
         NavigationTypeLinkClicked = 1
 
+    class LifecycleState(enum.Enum):
+        Active = 0
+        Frozen = 1
+        Discarded = 2
+
+    class RenderProcessTerminationStatus(enum.Enum):
+        NormalTerminationStatus = 0
+        AbnormalTerminationStatus = 1
+        CrashedTerminationStatus = 2
+        KilledTerminationStatus = 3
+
     class FindFlag(enum.Flag):
         FindBackward = enum.auto()
         FindCaseSensitively = enum.auto()
@@ -85,11 +97,16 @@ class FakePage(QObject):
         self.loadStarted = Signal()
         self.loadFinished = Signal()
         self.urlChanged = Signal()
+        self.renderProcessTerminated = Signal()
         self.permissionRequested = Signal()
         self.featurePermissionRequested = Signal()
         self.permissions = []
+        self.lifecycle_states = []
 
     def profile(self): return self._profile
+    def setLifecycleState(self, state): self.lifecycle_states.append(state)
+    def lifecycleState(self):
+        return self.lifecycle_states[-1] if self.lifecycle_states else self.LifecycleState.Active
     def setFeaturePermission(self, origin, feature, policy): self.permissions.append(policy)
     def acceptNavigationRequest(self, url, nav_type, is_main_frame): return True
     def createWindow(self, win_type): return None
@@ -189,7 +206,7 @@ def test_session_uses_isolated_private_profile(session, tmp_path):
     assert view.profile.presenter is not None
 
 
-def test_load_state_signals_are_honest(session):
+def test_load_state_signals_are_honest(session, session_module):
     view, gate, store = session
     seen = []
     view.statusChanged.connect(lambda aid, status: seen.append((aid, status)))
@@ -204,14 +221,76 @@ def test_load_state_signals_are_honest(session):
     view.suspend()
     assert view.status == "suspended"
     assert view.is_loaded is False
-    assert view.profile.cache_cleared == 1
+    # Suspension freezes the hidden page; it must not navigate away or clear
+    # the HTTP cache, because that forced WhatsApp Web to bootstrap again.
+    assert view.urls[-1] == "https://web.whatsapp.com/"
+    assert view.profile.cache_cleared == 0
+    assert view.web_page.lifecycle_states[-1] == session_module.QWebEnginePage.LifecycleState.Frozen
+    view.ensure_loaded()
+    assert view.is_loaded is True
+    assert view.status == "ready"
+    assert view.urls.count("https://web.whatsapp.com/") == 1
+    assert view.web_page.lifecycle_states[-1] == session_module.QWebEnginePage.LifecycleState.Active
 
 
-def test_failed_load_is_reported(session):
+def test_visible_page_is_never_frozen(session):
+    view, gate, store = session
+    view.ensure_loaded()
+    view._on_load_started()
+    view._on_load_finished(True)
+    view.show()
+    assert view.isVisible() is True
+    view.suspend()
+    assert view.is_loaded is True
+    assert view.status == "ready"
+    assert view.web_page.lifecycle_states[-1].name == "Active"
+
+
+def test_failed_load_schedules_bounded_recovery(session):
     view, gate, store = session
     view.ensure_loaded()
     view._on_load_finished(False)
     assert view.status == "failed"
+    assert view._recovery_timer.isActive() is True
+    assert view._recovery_attempts == 1
+    view._retry_load()
+    assert view.urls[-1] == "https://web.whatsapp.com/"
+    assert view._recovery_timer.isActive() is False
+    view._on_load_finished(True)
+    assert view.status == "ready"
+
+
+def test_new_failure_after_stable_period_resets_backoff(session):
+    view, gate, store = session
+    view.ensure_loaded()
+    view._on_load_finished(True)
+    view._recovery_attempts = 4
+    view._last_ready_at = time.monotonic() - 301.0
+    view._on_load_finished(False)
+    assert view._recovery_attempts == 1
+
+
+def test_renderer_crash_schedules_recovery(session, session_module):
+    view, gate, store = session
+    view.ensure_loaded()
+    view.web_page.renderProcessTerminated.emit(
+        session_module.QWebEnginePage.RenderProcessTerminationStatus.AbnormalTerminationStatus, -1
+    )
+    assert view.status == "failed"
+    assert view._recovery_timer.isActive() is True
+    view.suspend()
+    assert view._recovery_timer.isActive() is False
+
+
+def test_manual_reload_resets_recovery_backoff(session):
+    view, gate, store = session
+    view.ensure_loaded()
+    view._on_load_finished(False)
+    assert view._recovery_attempts == 1
+    view.reload_page()
+    assert view._recovery_attempts == 0
+    assert view._recovery_timer.isActive() is False
+    assert view.urls[-1] == "https://web.whatsapp.com/"
 
 
 def test_permission_gate_denies_and_remembers(session):
@@ -265,6 +344,7 @@ def test_prepare_for_removal_disconnects_cleanly(session):
     view.prepare_for_removal()
     assert view._removing is True
     assert view.is_loaded is False
+    assert view._page_loaded is False
     assert view.profile.downloadRequested.slots == []
 
 
@@ -303,7 +383,9 @@ def test_manager_enforces_max_loaded_sessions(manager):
     b.ensure_loaded()
     mgr.mark_active(first_id)
     assert a.is_loaded is True
-    assert b.is_loaded is False  # least recently used was suspended
+    assert b.is_loaded is False  # least recently used was frozen
+    assert b.urls[-1] == "https://web.whatsapp.com/"
+    assert b.profile.cache_cleared == 0
 
 
 def test_manager_suspend_idle_and_free_memory(manager):
@@ -315,7 +397,22 @@ def test_manager_suspend_idle_and_free_memory(manager):
     mgr.active_id = "another-account"
     assert mgr.suspend_idle() == 1
     assert view.is_loaded is False
+    assert view.urls[-1] == "https://web.whatsapp.com/"
+    assert view.profile.cache_cleared == 0
     assert mgr.free_inactive_memory() >= 0
+    assert view.profile.cache_cleared == 0
+
+
+def test_free_inactive_memory_does_not_clear_caches(manager):
+    mgr, store, config, registry = manager
+    account_id = config.accounts[0].id
+    view = mgr.acquire(account_id)
+    view.ensure_loaded()
+    mgr.active_id = "another-account"
+    assert mgr.free_inactive_memory() == 1
+    assert view.is_loaded is False
+    assert view.urls[-1] == "https://web.whatsapp.com/"
+    assert view.profile.cache_cleared == 0
 
 
 def test_manager_release_purges_directory_after_teardown(manager):
@@ -336,10 +433,15 @@ def test_manager_clear_all_data(manager):
     account_id = config.accounts[0].id
     view = mgr.acquire(account_id)
     view.ensure_loaded()
+    before = len(view.urls)
     assert mgr.clear_all_data() == 1
     assert view.is_loaded is False
     assert view.status == "suspended"
     assert view.profile.cache_cleared >= 1
+    assert view.urls[-1] == "about:blank"
+    view.ensure_loaded()
+    assert view.urls[-1] == "https://web.whatsapp.com/"
+    assert len(view.urls) == before + 2
 
 
 def test_manager_secure_clear_all_data_wipes_and_recreates_dirs(manager):

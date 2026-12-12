@@ -21,6 +21,11 @@ All notable changes to this project are documented here. Versions follow
 - The download manager now uses a file-manager-style card grid with image
   thumbnails, bounded text-file snippet previews and type tiles/icons for
   other files, progress bars, search/filter, and open-file/open-folder actions.
+- Failed WhatsApp Web page loads and abnormal QtWebEngine renderer termination
+  are now retried with bounded backoff in both embedded sessions and opt-in
+  isolated workers. Manual reload resets the backoff.
+- New Preferences → General controls for Chromium's JavaScript memory limit
+  and for keeping inactive account pages active; both are covered by tests.
 
 ### Changed
 
@@ -35,12 +40,23 @@ All notable changes to this project are documented here. Versions follow
 - Removed the bottom status bar and its account-status/shortcut text. Page
   state remains available in account-button tooltips; shortcuts remain
   documented in the user guide.
+- Idle suspension, the loaded-account limit and **Free RAM** now freeze hidden
+  pages with QtWebEngine's Page Lifecycle API instead of navigating them to
+  `about:blank` and clearing HTTP caches. Explicit cache/session clearing and
+  secure wipe remain destructive as before.
+- The JavaScript heap limit defaults to Chromium's automatic management rather
+  than a hard 256 MB cap. Chromium background timer throttling and renderer
+  backgrounding are disabled by default. `--disable-quic` and `--disable-gpu`
+  remain defaults in the main process and isolated workers.
 
 ### Fixed
 
 - Freedesktop desktop notifications now send `org.whatsduo.WhatsDuo` as the
   `desktop-entry` hint, matching the installed launcher. GNOME can therefore
   associate popups with WhatsDuo and retain them in its notification list.
+- Reduced WhatsApp Web getting stuck on its initial loading screen after a
+  transient network reset, renderer crash or account switch. Recovery reloads
+  the official page without inventing chat state or injecting JavaScript.
 
 ## [1.12.0] — 2026-12-11 — Phase 5a: signed ecosystem foundation
 
