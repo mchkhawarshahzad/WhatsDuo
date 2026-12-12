@@ -115,6 +115,7 @@ class MainWindow(QMainWindow):
         self._plugin_panels: list[QWidget] = []
         self._locked = False
         self._last_activity = time.monotonic()
+        self.status_message = ""
 
         self.central = QWidget()
         self.setCentralWidget(self.central)
@@ -152,7 +153,6 @@ class MainWindow(QMainWindow):
         main_layout.addWidget(self.navbar)
         main_layout.addWidget(self.content_area, 1)
 
-        self._build_status_bar()
         self.lock_overlay = LockOverlay(self._verify_pin, self.central)
         self.lock_overlay.hide()
         self.lock_overlay.unlocked.connect(self._unlock)
@@ -303,17 +303,9 @@ class MainWindow(QMainWindow):
         self.nav_actions[label] = action
         return action
 
-    def _build_status_bar(self) -> None:
-        self.status_label = QLabel("Ready")
-        self.status_label.setObjectName("StatusLabel")
-        self.status_label.setWordWrap(True)
-        self.navbar_hint = QLabel("Alt+1..9 switch · Alt+S navigation")
-        self.navbar_hint.setObjectName("Hint")
-        bar = self.statusBar()
-        bar.setObjectName("StatusBar")
-        bar.setSizeGripEnabled(False)
-        bar.addWidget(self.status_label, 1)
-        bar.addPermanentWidget(self.navbar_hint)
+    def _set_status(self, message: str) -> None:
+        """Record transient status text without showing a bottom status bar."""
+        self.status_message = message
 
     def _make_placeholder(self, title: str, detail: str) -> QWidget:
         page = QWidget()
@@ -425,7 +417,7 @@ class MainWindow(QMainWindow):
             widget = self.sessions.acquire(account_id)
         except Exception as exc:
             log.warning("Could not create session for %s: %s", account_id, exc)
-            self.status_label.setText(f"Session unavailable: {exc}")
+            self._set_status(f"Session unavailable: {exc}")
             return None
         self.stack.addWidget(widget)
         self._stack_widgets[account_id] = widget
@@ -453,7 +445,7 @@ class MainWindow(QMainWindow):
         for i, button in enumerate(self.account_buttons):
             button.setChecked(i == index)
         self._refresh_account_buttons()
-        self.status_label.setText(f"{account.name}: {STATUS_LABELS.get(self.sessions.status_map().get(account.id, 'suspended'), '')}")
+        self._set_status(f"{account.name}: {STATUS_LABELS.get(self.sessions.status_map().get(account.id, 'suspended'), '')}")
 
     @pyqtSlot(str)
     def switch_to_account(self, account_id: str) -> None:
@@ -500,7 +492,7 @@ class MainWindow(QMainWindow):
             return
         self._rebuild_accounts()
         self.switch_account(len(self.config.accounts) - 1)
-        self.status_label.setText(f"Added {account.name}")
+        self._set_status(f"Added {account.name}")
 
     def edit_active_account(self) -> None:
         account = self.config.accounts[self._current_index()] if self.config.accounts else None
@@ -541,7 +533,7 @@ class MainWindow(QMainWindow):
             self.switch_account(min(index, len(self.config.accounts) - 1))
         else:
             self.stack.setCurrentWidget(self.placeholder)
-        self.status_label.setText(f"Removed {account.name}")
+        self._set_status(f"Removed {account.name}")
 
     # -- actions -----------------------------------------------------------
     def reload_active(self) -> None:
@@ -552,7 +544,7 @@ class MainWindow(QMainWindow):
     def free_memory(self) -> None:
         count = self.sessions.free_inactive_memory() if self.sessions else 0
         self._refresh_account_buttons()
-        self.status_label.setText(f"Suspended {count} inactive account(s); caches cleared")
+        self._set_status(f"Suspended {count} inactive account(s); caches cleared")
 
     def toggle_navbar(self) -> None:
         """Collapse the top menu/account rows while keeping the header visible."""
@@ -573,7 +565,7 @@ class MainWindow(QMainWindow):
         if self.tray:
             self.tray.set_focus_checked(self.config.settings.focus_mode)
         self._refresh_account_buttons()
-        self.status_label.setText("Focus mode on" if self.config.settings.focus_mode else "Focus mode off")
+        self._set_status("Focus mode on" if self.config.settings.focus_mode else "Focus mode off")
 
     def open_preferences(self) -> None:
         dialog = PreferencesDialog(
@@ -598,14 +590,14 @@ class MainWindow(QMainWindow):
         if dialog.change_report.get("ai_changed"):
             self.ai_assistant = build_ai_assistant(self.config.settings, self.secret_store)
         if dialog.change_report.get("isolation_changed"):
-            self.status_label.setText(
+            self._set_status(
                 "Isolated workspace enabled — open it from Tools → Isolated processes"
                 if self.config.settings.process_isolation_enabled
                 else "Isolated workspace disabled"
             )
         self._rebuild_accounts()
         self._apply_privacy_state()
-        self.status_label.setText("Preferences saved")
+        self._set_status("Preferences saved")
 
     def open_notification_center(self) -> None:
         if not self.notifications:
@@ -622,10 +614,10 @@ class MainWindow(QMainWindow):
     def open_find(self) -> None:
         account = self.config.accounts[self._current_index()] if self.config.accounts else None
         if account is None:
-            self.status_label.setText("Add an account before searching.")
+            self._set_status("Add an account before searching.")
             return
         if hasattr(self.sessions, "supports_page_search") and not self.sessions.supports_page_search(account.id):
-            self.status_label.setText("This provider does not support in-page search.")
+            self._set_status("This provider does not support in-page search.")
             return
         self.find_bar.show_focus()
 
@@ -737,7 +729,7 @@ class MainWindow(QMainWindow):
     def open_plugins(self) -> None:
         PluginDialog(self.plugin_manager, self.theme, self).exec()
         self.refresh_plugin_panels()
-        self.status_label.setText("Plugin registry updated")
+        self._set_status("Plugin registry updated")
 
     def open_updates(self) -> None:
         UpdateDialog(
@@ -764,7 +756,7 @@ class MainWindow(QMainWindow):
         from ..core.backup import create_backup as write_backup
 
         meta = write_backup(self.config, path, passphrase)
-        self.status_label.setText(f"Encrypted backup created: {Path(path).name}")
+        self._set_status(f"Encrypted backup created: {Path(path).name}")
         return meta
 
     def restore_backup(self, path: Path, passphrase: str) -> dict[str, Any]:
@@ -776,7 +768,7 @@ class MainWindow(QMainWindow):
         self.config.replace_from(restored)
         self.store.save()
         self._reset_after_config_reload()
-        self.status_label.setText("Encrypted backup restored")
+        self._set_status("Encrypted backup restored")
         return meta
 
     def _reset_after_config_reload(self) -> None:
@@ -825,7 +817,7 @@ class MainWindow(QMainWindow):
         self._rebuild_accounts()
         self._apply_privacy_state()
         self.store.save()
-        self.status_label.setText("Secure wipe complete; scan QR codes again")
+        self._set_status("Secure wipe complete; scan QR codes again")
         return report
 
     @pyqtSlot(object)
@@ -836,7 +828,7 @@ class MainWindow(QMainWindow):
             return
         if hasattr(self.notifications, "notify_reminder"):
             self.notifications.notify_reminder(account, reminder)
-            self.status_label.setText(f"Reminder: {getattr(reminder, 'title', '')}")
+            self._set_status(f"Reminder: {getattr(reminder, 'title', '')}")
 
     def clear_session_data(self) -> None:
         if self._isolated_workspace is not None and hasattr(
@@ -846,7 +838,7 @@ class MainWindow(QMainWindow):
         if hasattr(self.sessions, "clear_all_data"):
             self.sessions.clear_all_data()
         self.store.save()
-        self.status_label.setText("Caches and session cookies cleared")
+        self._set_status("Caches and session cookies cleared")
 
     def _disable_privacy(self) -> None:
         self.config.settings.privacy_mode = False
@@ -908,14 +900,10 @@ class MainWindow(QMainWindow):
 
     def lock(self) -> None:
         if not self.config.settings.lock_enabled or not self.config.pin:
-            self.status_label.setText("App lock is disabled (enable it in Preferences)")
+            self._set_status("App lock is disabled (enable it in Preferences)")
             return
         self._locked = True
         self.stack.hide()
-        # The status bar sits outside the central widget, so the overlay does
-        # not cover it. Hide it while locked to avoid leaking account/status
-        # text next to the PIN screen.
-        self.statusBar().hide()
         self.lock_overlay.setGeometry(self.central.rect())
         self.lock_overlay.show()
         self.lock_overlay.raise_()
@@ -925,7 +913,6 @@ class MainWindow(QMainWindow):
         self._locked = False
         self.lock_overlay.hide()
         self.stack.show()
-        self.statusBar().show()
         self._last_activity = time.monotonic()
 
     def _check_inactivity(self) -> None:
@@ -951,7 +938,7 @@ class MainWindow(QMainWindow):
             count = self.sessions.suspend_idle()
             if count:
                 self._refresh_account_buttons()
-                self.status_label.setText(f"Suspended {count} idle account(s)")
+                self._set_status(f"Suspended {count} idle account(s)")
 
     def _update_unread(self) -> None:
         if self.tray and self.notifications:

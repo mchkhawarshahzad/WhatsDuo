@@ -4,6 +4,8 @@ import tomllib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from whatsduo import APP_ID
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -26,15 +28,18 @@ def test_version_is_single_sourced():
 
 
 def test_desktop_entry_is_valid():
+    desktop_path = ROOT / "packaging" / f"{APP_ID}.desktop"
+    assert desktop_path.is_file()
     parser = configparser.ConfigParser()
     parser.optionxform = str
-    parser.read(ROOT / "packaging/org.whatsduo.WhatsDuo.desktop")
+    parser.read(desktop_path)
     entry = parser["Desktop Entry"]
     assert entry["Type"] == "Application"
     assert entry["Name"] == "WhatsDuo"
     assert entry["Exec"] == "whatsduo"
     assert entry["Icon"] == "whatsduo"
     assert entry["Terminal"] == "false"
+    assert entry["StartupWMClass"] == "whatsduo"
     assert "Network" in entry["Categories"]
 
 
@@ -65,6 +70,7 @@ def test_build_scripts_are_shell_valid():
         ROOT / "scripts/build-deb.sh",
         ROOT / "scripts/validate-packages.sh",
         ROOT / "scripts/update-over-ssh.sh",
+        ROOT / "scripts/install-user-desktop.sh",
         ROOT / "packaging/AppImage/build-appimage.sh",
     ):
         result = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
@@ -148,6 +154,7 @@ def test_phase5_validation_scripts_and_workflow_exist():
         "scripts/sign-release.py",
         "scripts/generate-ed25519-key.py",
         "scripts/update-over-ssh.sh",
+        "scripts/install-user-desktop.sh",
         ".github/workflows/packages.yml",
     ):
         assert (ROOT / path).is_file(), path
