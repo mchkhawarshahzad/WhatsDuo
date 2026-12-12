@@ -544,7 +544,7 @@ class MainWindow(QMainWindow):
     def free_memory(self) -> None:
         count = self.sessions.free_inactive_memory() if self.sessions else 0
         self._refresh_account_buttons()
-        self._set_status(f"Suspended {count} inactive account(s); caches cleared")
+        self._set_status(f"Froze {count} inactive account page(s)")
 
     def toggle_navbar(self) -> None:
         """Collapse the top menu/account rows while keeping the header visible."""
@@ -584,8 +584,9 @@ class MainWindow(QMainWindow):
         if dialog.change_report.get("restart_required"):
             QMessageBox.information(
                 self, "Restart required",
-                "Proxy changes apply to the whole application process and take "
-                "effect the next time WhatsDuo starts.",
+                "Proxy and Chromium performance changes apply to the whole "
+                "application process and take effect the next time WhatsDuo "
+                "starts.",
             )
         if dialog.change_report.get("ai_changed"):
             self.ai_assistant = build_ai_assistant(self.config.settings, self.secret_store)
@@ -947,7 +948,7 @@ class MainWindow(QMainWindow):
             count = self.sessions.suspend_idle()
             if count:
                 self._refresh_account_buttons()
-                self._set_status(f"Suspended {count} idle account(s)")
+                self._set_status(f"Froze {count} idle account page(s)")
 
     def _update_unread(self) -> None:
         if self.tray and self.notifications:

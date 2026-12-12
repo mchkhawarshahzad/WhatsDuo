@@ -323,11 +323,19 @@ def test_preferences_save_updates_config(window):
     dialog = PreferencesDialog(config, store, None, on_clear_data=lambda: None, parent=win)
     dialog.theme.setCurrentText("light")
     dialog.history_limit.setValue(42)
+    dialog.js_memory.setValue(1024)
+    dialog.keep_background.setChecked(False)
     dialog._save()
     assert config.settings.theme == "light"
     assert config.settings.notification_history_limit == 42
+    assert config.settings.js_memory_mb == 1024
+    assert config.settings.keep_background_pages_active is False
+    assert dialog.change_report["chromium_changed"] is True
+    assert dialog.change_report["restart_required"] is True
     reloaded = store.load()
     assert reloaded.settings.theme == "light"
+    assert reloaded.settings.js_memory_mb == 1024
+    assert reloaded.settings.keep_background_pages_active is False
     assert reloaded.settings.notification_history_limit == 42
 
 

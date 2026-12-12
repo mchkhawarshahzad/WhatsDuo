@@ -22,7 +22,8 @@ os.environ.setdefault(
     "QTWEBENGINE_CHROMIUM_FLAGS",
     "--process-per-site --renderer-process-limit=2 --disable-dev-shm-usage "
     "--disable-background-networking --disable-breakpad --disable-crash-reporter "
-    "--js-flags=--max-old-space-size=256 --disable-quic --disable-gpu"
+    "--disable-background-timer-throttling --disable-renderer-backgrounding "
+    "--disable-quic --disable-gpu"
 )
 
 from PyQt6.QtCore import QUrl, Qt, QEvent, QTimer

@@ -268,6 +268,25 @@ class PreferencesDialog(QDialog):
         self.cache.setSuffix(" MB / account")
         self.cache.setValue(self.settings.http_cache_mb)
         form.addRow("HTTP cache budget", self.cache)
+        self.js_memory = QSpinBox()
+        self.js_memory.setRange(0, 4096)
+        self.js_memory.setSingleStep(256)
+        self.js_memory.setSuffix(" MB (0 = automatic)")
+        self.js_memory.setValue(self.settings.js_memory_mb)
+        self.js_memory.setToolTip(
+            "Chromium's JavaScript heap limit. Automatic is recommended; "
+            "requires a restart."
+        )
+        form.addRow("JavaScript memory limit", self.js_memory)
+        self.keep_background = QCheckBox(
+            "Keep inactive account pages active (recommended)"
+        )
+        self.keep_background.setChecked(self.settings.keep_background_pages_active)
+        self.keep_background.setToolTip(
+            "Adds Chromium flags that prevent timer throttling and renderer "
+            "backgrounding for hidden WhatsApp Web pages; requires a restart."
+        )
+        form.addRow("", self.keep_background)
         return widget
 
     def _notifications_tab(self) -> QWidget:
@@ -511,6 +530,7 @@ class PreferencesDialog(QDialog):
         old_ai = (s.ai_provider, s.ai_endpoint, s.ai_model, s.ai_target_language)
         old_isolation = s.process_isolation_enabled
         old_update = s.update_manifest_url
+        old_chromium = (s.js_memory_mb, s.keep_background_pages_active)
         pin1, pin2 = self.pin1.text(), self.pin2.text()
         if pin1 or pin2:
             if pin1 != pin2:
@@ -541,6 +561,8 @@ class PreferencesDialog(QDialog):
         s.idle_suspend_minutes = self.idle.value()
         s.max_loaded_sessions = self.max_loaded.value()
         s.http_cache_mb = self.cache.value()
+        s.js_memory_mb = self.js_memory.value()
+        s.keep_background_pages_active = self.keep_background.isChecked()
         s.hide_notification_previews = self.hide_previews.isChecked()
         s.focus_mode = self.focus_mode.isChecked()
         s.focus_schedule = {
@@ -588,7 +610,13 @@ class PreferencesDialog(QDialog):
             ) != old_ai,
             "isolation_changed": s.process_isolation_enabled != old_isolation,
             "updates_changed": s.update_manifest_url != old_update,
-            "restart_required": s.global_proxy.to_dict() != old_proxy,
+            "chromium_changed": (
+                s.js_memory_mb, s.keep_background_pages_active
+            ) != old_chromium,
+            "restart_required": (
+                s.global_proxy.to_dict() != old_proxy
+                or (s.js_memory_mb, s.keep_background_pages_active) != old_chromium
+            ),
         }
         self.accept()
 

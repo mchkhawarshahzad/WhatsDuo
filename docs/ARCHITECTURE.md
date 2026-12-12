@@ -123,7 +123,14 @@ LUKS, gocryptfs) — documented, not claimed.
 * `--process-per-site` was removed (it weakened per-profile isolation);
   `--renderer-process-limit=2` was removed (it thrashed with >2 accounts).
 * Configurable idle suspension, max loaded sessions and per-profile HTTP cache
-  budget; caches cleared on suspension.
+  budget. Hidden pages are frozen with QtWebEngine's Page Lifecycle API when
+  available; suspension no longer navigates to `about:blank` or clears HTTP
+  caches. **Free RAM** uses the same non-destructive freeze. Explicit cache /
+  session clearing and secure wipe remain destructive.
+* Failed page loads and abnormal renderer termination are retried with bounded
+  backoff; a manual reload resets the backoff. QUIC and GPU acceleration stay
+  disabled by default, while the JavaScript heap cap defaults to Chromium's
+  automatic management and background throttling is disabled by default.
 * No polling for connection state; signals only.
 * D-Bus `replaces_id` groups notifications instead of spawning a process per
   message.

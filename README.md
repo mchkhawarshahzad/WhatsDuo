@@ -20,8 +20,9 @@ PyQt6/QtWebEngine.
 ## Features
 
 - **Isolated multi-account sessions** — one `QWebEngineProfile` per account in
-  a `0700` directory; lazy loading, idle suspension, configurable cache budget
-  and a real "Free RAM" action.
+  a `0700` directory; lazy loading, non-destructive idle page freezing,
+  automatic failed-load/renderer recovery, configurable cache budget and a real
+  "Free RAM" action.
 - **Per-account settings** — load on startup, mute, custom notification sound,
   hide previews, accent colour, and remembered camera/microphone/clipboard
   permission decisions.

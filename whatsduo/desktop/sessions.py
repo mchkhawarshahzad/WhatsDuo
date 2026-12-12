@@ -147,9 +147,9 @@ class SessionManager(QObject):
         return count
 
     def free_inactive_memory(self) -> int:
+        """Freeze inactive pages without discarding their cached assets."""
         count = 0
         for session in self.sessions.values():
-            session.profile.clearHttpCache()
             if session.account.id != self.active_id and session.is_loaded:
                 session.suspend()
                 count += 1
@@ -165,7 +165,7 @@ class SessionManager(QObject):
                 if cookie_store is not None:
                     cookie_store.deleteAllCookies()
                 session.setUrl(QUrl("about:blank"))
-                session.is_loaded = False
+                session.invalidate_loaded_page()
                 session._set_status("suspended")
                 count += 1
             except Exception as exc:
@@ -187,7 +187,7 @@ class SessionManager(QObject):
                 if cookie_store is not None:
                     cookie_store.deleteAllCookies()
                 session.setUrl(QUrl("about:blank"))
-                session.is_loaded = False
+                session.invalidate_loaded_page()
             except Exception as exc:
                 log.warning("Could not clear web data before wipe: %s", exc)
         self.release_all()

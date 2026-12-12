@@ -124,12 +124,13 @@ def main(argv: list[str] | None = None) -> int:
 
     # Chromium flags are already in the environment before any Qt import.
     from PyQt6.QtCore import QTimer, QUrl
-    from PyQt6.QtWebEngineCore import QWebEngineProfile
+    from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
     from PyQt6.QtWebEngineWidgets import QWebEngineView
     from PyQt6.QtWidgets import QApplication
 
     from .desktop.session import ExternalLinkPage
     from .core.capabilities import get_provider
+    from .core.chromium import is_normal_render_termination
 
     app = QApplication([])
     app.setApplicationName(f"WhatsDuo Worker {plan.account_id}")
@@ -148,13 +149,37 @@ def main(argv: list[str] | None = None) -> int:
     view.setPage(page)
     view.setWindowTitle(f"{plan.account_name} — isolated {plan.provider_id}")
     view.resize(1100, 740)
-    page.loadFinished.connect(
-        lambda ok: _emit({
+    retry_timer = QTimer()
+    retry_timer.setSingleShot(True)
+    retry_attempts = [0]
+    retry_delays = (1, 3, 9, 27, 81)
+
+    def schedule_retry() -> None:
+        delay_ms = retry_delays[min(retry_attempts[0], len(retry_delays) - 1)] * 1000
+        retry_attempts[0] += 1
+        retry_timer.start(delay_ms)
+
+    retry_timer.timeout.connect(lambda: view.load(QUrl(plan.url)))
+
+    def on_load_finished(ok: bool) -> None:
+        _emit({
             "type": "status", "version": WORKER_PROTOCOL_VERSION,
             "account_id": plan.account_id,
             "status": "page ready" if ok else "page failed",
         })
-    )
+        if ok:
+            retry_timer.stop()
+            retry_attempts[0] = 0
+        else:
+            schedule_retry()
+
+    page.loadFinished.connect(on_load_finished)
+    terminated = getattr(page, "renderProcessTerminated", None)
+    if terminated is not None:
+        def on_render_terminated(status, exit_code) -> None:
+            if not is_normal_render_termination(QWebEnginePage, status):
+                schedule_retry()
+        terminated.connect(on_render_terminated)
     view.load(QUrl(plan.url))
     view.show()
     _emit(worker_handshake(plan))
@@ -166,8 +191,11 @@ def main(argv: list[str] | None = None) -> int:
         elif command == "hide":
             view.hide()
         elif command == "reload":
+            retry_timer.stop()
+            retry_attempts[0] = 0
             view.reload()
         elif command == "clear_data":
+            retry_timer.stop()
             profile.clearHttpCache()
             cookie_store = profile.cookieStore()
             if cookie_store is not None:

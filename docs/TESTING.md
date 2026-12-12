@@ -15,18 +15,18 @@ machines without a usable Qt runtime. CI runs the same command
 
 | Test file | Coverage |
 | --- | --- |
-| `test_models.py` | config validation, unsafe ids, proxy flags, telemetry policy, round-trips, v2 collections, in-place backup restore, shortcuts |
+| `test_models.py` | config validation, unsafe ids, proxy flags, telemetry policy, round-trips, v2 collections, in-place backup restore, shortcuts, Chromium performance-setting defaults and bounds |
 | `test_config.py` | 0600/0700 permissions, atomic writes, legacy migration, corrupt-file quarantine, in-place history trimming |
 | `test_backup.py` | AES-256-GCM round-trip, wrong passphrase, tampered header/ciphertext, truncated files, `0600` atomic writes, no plaintext config fields, header inspection |
 | `test_secure_wipe.py` | overwrite, size cap, symlink/path-traversal refusal, nested directories, special files, report counts |
 | `test_ai.py` | AI capability matrices, consent fingerprint binding, local offline rewrite, external payload shape, Secret Service keys, HTTP/SOCKS5 proxy routing, endpoint validation, no plaintext API key in config |
 | `test_ai_dialog.py` | offscreen capability-driven operations, exact payload preview, consent reset on text change, API-key management, external request with fake opener, clipboard-only result, SOCKS5-disabled controls |
-| `test_process_isolation.py` | independent worker proxy flags/profiles, global-proxy exclusion, API-only-provider rejection, handshake tampering, bounded typed IPC, command whitelist, proxy-host injection, worker CLI before Qt import |
-| `test_app.py` | main-process Chromium flag defaults, including `--disable-quic` and `--disable-gpu`, proxy flag composition and respect for a user-supplied `QTWEBENGINE_CHROMIUM_FLAGS` |
+| `test_process_isolation.py` | independent worker proxy/performance flags and profiles, global-proxy exclusion, API-only-provider rejection, handshake tampering, bounded typed IPC, command whitelist, proxy-host injection, worker CLI before Qt import |
+| `test_app.py` | main-process Chromium flag defaults, including `--disable-quic`, `--disable-gpu`, automatic JS heap, anti-throttling flags, configurable performance settings, PyQt6/legacy renderer-termination status handling, proxy composition and respect for a user-supplied `QTWEBENGINE_CHROMIUM_FLAGS` |
 | `test_update_ssh_script.py` | update-over-SSH helper syntax, executable bit, help/argument validation, dry-run output, fast-forward against a local bare repo and refusal to touch a dirty checkout |
 | `test_user_desktop_script.py` | per-user Linux launcher/icon installer: syntax, executable bit, help/arguments, dry-run, app-id desktop filename, quoted `Exec` paths, icon copies and uninstall |
 | `test_matrix_provider.py` | bare-HTTPS homeserver validation, exact official endpoints, bearer header, timeout, no `/sync` or `/messages`, response cap, room-ID bounds, malformed JSON and sanitised HTTP errors with a fake opener |
-| `test_phase4b_qt.py` | offscreen `QProcess` environment, disabled/enabled workspace, independent plans, Matrix disclosure, Secret Service fake and bounded result view |
+| `test_phase4b_qt.py` | offscreen `QProcess` environment with recovery-friendly worker flags, disabled/enabled workspace, independent plans, Matrix disclosure, Secret Service fake and bounded result view |
 | `test_signed_packages.py` | canonical Ed25519 package signing, trusted keys, exact content hashes, app-version range, permission allowlist, bounded ZIP/content parsing, symlink and tampering rejection, no plugin-code execution |
 | `test_releases.py` | signed release manifests, signature-before-disclosure, untrusted/tampered payloads, bare HTTPS/loopback URL validation, one bounded GET, response caps, malformed JSON, sanitised HTTP errors and unsafe redirects |
 | `test_ecosystem.py` | atomic plugin registry, `0600`/`0700` storage, explicit grants, read-only panels, count-only notification hook, signed theme overlay, post-install tamper rejection, removal, corrupt-registry quarantine and no secret/session metadata |
@@ -42,8 +42,8 @@ machines without a usable Qt runtime. CI runs the same command
 | `test_capabilities.py` | exact host allowlist (`evilwhatsapp.com` rejected), capability matrix |
 | `test_packaging.py` | desktop entry, AppStream XML, version single-sourcing, metadata consistency, Phase 5a docs, signed examples, validation scripts/workflow and D-Bus activation in every packaging recipe |
 | `test_desktop.py` | XDG autostart file, theme tokens, freedesktop desktop-entry hints, diagnostic test notification, D-Bus service registration without a bus, sound player behaviour, local reminder notifications, scheduler fire/repeat/persistence, Phase 2/3/4a/4b D-Bus methods |
-| `test_session_adapter.py` | fake QtWebEngine adapter, capability-gated `findText()` flags, clearing highlights, ordered secure wipe and directory recreation |
-| `test_ui_smoke.py` | offscreen `MainWindow` with a fake session provider: construction, switching, add/remove, focus, lock/unlock, privacy mode, preferences save (including AI and Network tabs), detached windows, find bar (including `Esc`), template clipboard, reminders, notification filters, security dialog, backup/restore, secure-wipe callbacks, top-navbar layout/toggle, absence of the bottom status bar, focus-mode notification banner, download card grid with image/text previews, type tiles and filters, and grouped menu actions, AI-tools menu/shortcut and assistant rebuild, Phase 4b workspace/Matrix wiring and per-account proxy values, Phase 5a menu/shortcut/dialog wiring, plain-text signed panels in the top strip and theme-overlay clearing |
+| `test_session_adapter.py` | fake QtWebEngine adapter, non-destructive page freezing (visible pages remain Active), bounded failed-load/renderer-crash recovery, manual-reload and stable-period backoff reset, capability-gated `findText()` flags, clearing highlights, ordered secure wipe and directory recreation |
+| `test_ui_smoke.py` | offscreen `MainWindow` with a fake session provider: construction, switching, add/remove, focus, lock/unlock, privacy mode, preferences save (including AI, Network and Chromium performance controls with restart reporting), detached windows, find bar (including `Esc`), template clipboard, reminders, notification filters, security dialog, backup/restore, secure-wipe callbacks, top-navbar layout/toggle, absence of the bottom status bar, focus-mode notification banner, download card grid with image/text previews, type tiles and filters, and grouped menu actions, AI-tools menu/shortcut and assistant rebuild, Phase 4b workspace/Matrix wiring and per-account proxy values, Phase 5a menu/shortcut/dialog wiring, plain-text signed panels in the top strip and theme-overlay clearing |
 
 Also: `python -m compileall -q whatsduo whatsduo.py windows` (syntax check),
 `bash -n` on shell recipes, `./scripts/verify-ecosystem.py` for bundled signed
@@ -87,9 +87,13 @@ Run before tagging a release. Results should be recorded in the release PR.
     restart.
 16. **Recovery:** kill `-9` the app mid-write; restart and confirm config is
     intact. Corrupt `config.json` manually and confirm quarantine.
-17. **Performance:** measure RSS with 1, 3 and 6 accounts using
-    `ps -o rss= -p <pid>`; confirm idle suspension reduces RSS and the UI
-    stays responsive.
+17. **Performance/recovery:** measure RSS with 1, 3 and 6 accounts using
+    `ps -o rss= -p <pid>`; confirm idle freezing reduces CPU/RSS where
+    supported, preserves the login and does not clear the cache, and that the
+    UI stays responsive. Briefly interrupt the network or terminate the
+    QtWebEngine renderer, then confirm the page reloads automatically with
+    bounded retries; **F5** resets the backoff. Switching accounts should not
+    show `about:blank` or force a full WhatsApp Web bootstrap.
 18. **Packaging:** install the built DEB on a clean Ubuntu/Debian VM; verify
     the app menu entry, icon and `whatsduo` command; remove the package.
 19. **Schema v2 migration:** copy a v1.7.0 `config.json` with accounts,
