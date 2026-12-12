@@ -64,6 +64,7 @@ def test_build_scripts_are_shell_valid():
     for script in (
         ROOT / "scripts/build-deb.sh",
         ROOT / "scripts/validate-packages.sh",
+        ROOT / "scripts/update-over-ssh.sh",
         ROOT / "packaging/AppImage/build-appimage.sh",
     ):
         result = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
@@ -146,6 +147,7 @@ def test_phase5_validation_scripts_and_workflow_exist():
         "scripts/sign-package.py",
         "scripts/sign-release.py",
         "scripts/generate-ed25519-key.py",
+        "scripts/update-over-ssh.sh",
         ".github/workflows/packages.yml",
     ):
         assert (ROOT / path).is_file(), path

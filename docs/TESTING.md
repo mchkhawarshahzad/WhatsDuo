@@ -23,6 +23,7 @@ machines without a usable Qt runtime. CI runs the same command
 | `test_ai_dialog.py` | offscreen capability-driven operations, exact payload preview, consent reset on text change, API-key management, external request with fake opener, clipboard-only result, SOCKS5-disabled controls |
 | `test_process_isolation.py` | independent worker proxy flags/profiles, global-proxy exclusion, API-only-provider rejection, handshake tampering, bounded typed IPC, command whitelist, proxy-host injection, worker CLI before Qt import |
 | `test_app.py` | main-process Chromium flag defaults, including `--disable-quic` and `--disable-gpu`, proxy flag composition and respect for a user-supplied `QTWEBENGINE_CHROMIUM_FLAGS` |
+| `test_update_ssh_script.py` | update-over-SSH helper syntax, executable bit, help/argument validation, dry-run output, fast-forward against a local bare repo and refusal to touch a dirty checkout |
 | `test_matrix_provider.py` | bare-HTTPS homeserver validation, exact official endpoints, bearer header, timeout, no `/sync` or `/messages`, response cap, room-ID bounds, malformed JSON and sanitised HTTP errors with a fake opener |
 | `test_phase4b_qt.py` | offscreen `QProcess` environment, disabled/enabled workspace, independent plans, Matrix disclosure, Secret Service fake and bounded result view |
 | `test_signed_packages.py` | canonical Ed25519 package signing, trusted keys, exact content hashes, app-version range, permission allowlist, bounded ZIP/content parsing, symlink and tampering rejection, no plugin-code execution |

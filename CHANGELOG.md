@@ -5,6 +5,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/update-over-ssh.sh`: a non-destructive helper that updates a clean
+  remote source checkout over SSH by fetching a ref and fast-forwarding the
+  current branch. Supports dry-run, dependency refresh, DEB rebuild and a
+  custom Git URL; documented in the user guide and covered by automated tests.
+
 ### Changed
 
 - QtWebEngine now starts with `--disable-quic` and `--disable-gpu` by default,
