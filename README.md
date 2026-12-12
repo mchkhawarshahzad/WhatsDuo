@@ -18,110 +18,17 @@ PyQt6/QtWebEngine.
 > exactly what was added, tested and deferred in each phase.
 
 ## Features
+- **Unlimited Isolated Accounts:** Add (`+ Add Account`) or remove accounts anytime with persistent login sessions
+- **Low-RAM Engine:** Lazy account loading (`💤`), 15-minute idle tab suspension, and a 1-click **Free RAM** button
+- **Collapsible Sidebar:** Click the green **`◀` / `▶`** edge strip or press `Alt+S` / `Ctrl+B` for full-screen chat
+- **Instant Shortcuts:** Switch accounts with `Alt+1` through `Alt+9`, cycle with `Alt+Left` / `Alt+Right`, or reload with `F5`
+- **Auto-Start & System Tray:** Launches on boot and minimizes cleanly to the system tray
 
-- **Isolated multi-account sessions** — one `QWebEngineProfile` per account in
-  a `0700` directory; lazy loading, idle suspension, configurable cache budget
-  and a real "Free RAM" action.
-- **Per-account settings** — load on startup, mute, custom notification sound,
-  hide previews, accent colour, and remembered camera/microphone/clipboard
-  permission decisions.
-- **Native Linux notifications** — D-Bus `org.freedesktop.Notifications` with
-  a working **Open chat** action, per-account grouping, `notify-send` and tray
-  fallbacks, and an in-app notification centre/history.
-- **Focus mode** — manual or scheduled quiet hours (including overnight).
-- **Security baseline** — PIN lock with inactivity timeout, privacy mode,
-  preview redaction, PBKDF2 verifier (no plaintext PIN), explicit permission
-  consent, Secret Service adapter, AES-256-GCM encrypted configuration
-  backups, best-effort secure cache/session wipe, permission audit with revoke
-  controls, and **telemetry disabled by default**.
-- **Desktop integration** — system tray with account switching, configurable
-  close/minimise/start-hidden behaviour, XDG autostart, light/dark/system
-  theme, desktop entry + AppStream metadata, and a D-Bus app service for
-  system-wide shortcut binding (works on Wayland).
-- **Productivity** — customisable in-app shortcuts, download manager with
-  custom directory, multiple windows / mini always-on-top chat window,
-  searchable/filterable notification centre, in-page find, clipboard-only
-  message templates, local account reminders, and exact-host external-link
-  handling.
-- **Opt-in per-account process isolation** — one worker process per account
-  with its own Chromium flags/profile and a real per-account proxy, capability
-  negotiation over bounded JSON IPC, and separate worker windows. The default
-  embedded views remain unchanged and use only the global proxy.
-- **Official-API Matrix prototype** — token verification and joined-room-ID
-  listing via two official Client-Server endpoints, exact disclosure, Secret
-  Service token storage and an honest capability matrix; no message content is
-  read or sent. This is not a full Matrix client.
-- **Consent-gated AI text tools** — offline deterministic text cleanup by
-  default; optional OpenAI-compatible rewrite/translation only on text you
-  paste, with an exact request-body preview, per-request consent, a separate
-  AI capability matrix and Secret Service–stored API keys. No conversation
-  content is read or injected.
-- **Honest capability model** — messenger and AI provider abstractions with
-  explicit capability matrices; restricted features are documented, never
-  faked.
-- **Signed local ecosystem (Phase 5a)** — Ed25519-verified declarative panel
-  and theme packages, explicit per-permission consent, read-only panels in the
-  top navigation bar, bounded theme tokens, and re-verification before every
-  use. No third-party plugin code is executed.
-- **Explicit verified update checks (Phase 5a)** — a user-configured signed
-  release manifest is fetched and verified only after **Check now**; release
-  notes and a bare HTTPS link appear only after verification. No automatic
-  download, install or telemetry.
-- **Packaging validation (Phase 5a)** — signed-example verification, DEB
-  content checks, version single-sourcing, D-Bus activation and Linux recipe
-  syntax checks in `./scripts/validate-packages.sh` and CI.
-
-### What this app does **not** do
-
-WhatsApp Web exposes no supported API for message content or chat metadata,
-so the following are **not offered**: quick reply from notifications, global
-chat search, chat folders/pins, unread *chat* filters, compose-box template
-insertion, conversation reminders, message-content summarisation/translation/
-transcription, or per-account proxies within one process. Templates are
-clipboard-only, reminders are local account reminders, and the find bar searches
-the rendered page via `QWebEngineView.findText()` — none of these read WhatsApp
-conversation data. Encrypted backups contain WhatsDuo configuration only —
-not WhatsApp chats, Chromium session cookies or downloaded files — and secure
-wipe is best effort, not a guarantee on SSD/CoW/snapshot filesystems.
-QtWebEngine session cookies are not encrypted on disk. Optional consent-gated
-AI text tools operate only on text you paste into their own dialog; they do
-not read conversations, inject results or send anything automatically. No
-automatic third-party requests are made beyond WhatsApp Web and links you
-explicitly open; external AI requests require per-request consent. Update checks make a
-network request only after you configure a manifest URL and press **Check
-now**; plugins/themes are local declarative data, not executable code, and
-there is no marketplace or automatic application update.
-See [`docs/RESTRICTIONS.md`](docs/RESTRICTIONS.md).
-
-## Install
-
-### From source
-
+## Installation
+### Linux (Linux Mint / Ubuntu / Debian)
+Download `whatsduo_1.8.5_all.deb` from Releases and run:
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-.venv/bin/python -m whatsduo      # or: .venv/bin/python whatsduo.py
-```
-
-### Debian / Ubuntu
-
-```bash
-./scripts/build-deb.sh
-sudo dpkg -i ./pkg/whatsduo_1.12.0_all.deb && sudo apt -f install -y
-```
-
-Flatpak, Snap, RPM, Arch and AppImage recipes live in `packaging/` and are
-**syntax/metadata validated** by `./scripts/validate-packages.sh` and CI, but
-are not install-tested on real distributions. Full instructions, configuration
-paths, shortcuts and troubleshooting:
-[`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
-
-## Development
-
-```bash
-.venv/bin/pip install -r requirements-dev.txt
-QT_QPA_PLATFORM=minimal .venv/bin/python -m pytest tests
-python -m compileall -q whatsduo whatsduo.py windows
+sudo dpkg -i ./whatsduo_1.8.5_all.deb && sudo apt -f install -y
 ```
 
 Domain tests are pure Python and need no display; Qt tests skip themselves
