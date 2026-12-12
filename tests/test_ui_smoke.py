@@ -18,7 +18,7 @@ from PyQt6.QtGui import QAction
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QMenu, QMenuBar, QPushButton,
-    QScrollArea, QVBoxLayout, QWidget,
+    QScrollArea, QStatusBar, QVBoxLayout, QWidget,
 )
 
 from whatsduo.core.accounts import AccountRegistry
@@ -226,8 +226,16 @@ def test_window_uses_top_navbar_instead_of_sidebar(window):
     assert isinstance(win.account_layout, QHBoxLayout)
     assert win.account_scroll.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAsNeeded
     assert win.toggle_btn.toolTip().startswith("Hide / show navigation bar")
-    assert "Alt+S navigation" in win.navbar_hint.text()
-    assert win.statusBar().findChild(type(win.status_label)) is not None
+    assert win.findChild(QStatusBar) is None
+    assert not hasattr(win, "status_label")
+    assert not hasattr(win, "navbar_hint")
+
+
+def test_status_messages_do_not_create_a_status_bar(window):
+    win, *_ = window
+    win._set_status("Saved")
+    assert win.status_message == "Saved"
+    assert win.findChild(QStatusBar) is None
 
 
 def test_navbar_toggle_collapses_menu_and_account_rows(window):
@@ -280,7 +288,7 @@ def test_lock_and_unlock(window):
     win.show()  # a child widget is only visible when its parent window is
     win.lock()
     assert win.lock_overlay.isVisible() is True
-    assert win.statusBar().isHidden() is True
+    assert win.findChild(QStatusBar) is None
     win.lock_overlay.input.setText("wrong")
     win.lock_overlay.try_unlock()
     assert win.lock_overlay.isVisible() is True
@@ -288,7 +296,7 @@ def test_lock_and_unlock(window):
     win.lock_overlay.try_unlock()
     assert win.lock_overlay.isVisible() is False
     assert win.stack.isVisible() is True
-    assert win.statusBar().isHidden() is False
+    assert win.findChild(QStatusBar) is None
 
 
 def test_privacy_mode_hides_content(window):
@@ -599,7 +607,7 @@ def test_main_window_backup_restore_and_secure_wipe(window, tmp_path):
     report = win.secure_clear_session_data()
     assert sessions.secure_wipe_calls == 1
     assert report["overwritten"] == 2
-    assert "Secure wipe complete" in win.status_label.text()
+    assert "Secure wipe complete" in win.status_message
     QApplication.processEvents()
 
 
@@ -813,12 +821,12 @@ def test_phase5a_panels_render_as_plain_text_and_theme_changes_clear_overlay(win
     assert not win.plugin_panel_row.isHidden()
     assert isinstance(win.plugin_panel_layout, QHBoxLayout)
     labels = [
-        label for label in win.findChildren(type(win.status_label))
+        label for label in win.findChildren(QLabel)
         if label.text() == "Panel\n<b>plain</b>"
     ]
     assert labels
     assert labels[0].textFormat() == Qt.TextFormat.PlainText
-    assert any(label.text() == "Signed plugin panels" for label in win.findChildren(type(win.status_label)))
+    assert any(label.text() == "Signed plugin panels" for label in win.findChildren(QLabel))
 
     class FakePreferencesDialog:
         class DialogCode:

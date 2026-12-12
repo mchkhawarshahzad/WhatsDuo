@@ -11,6 +11,10 @@ All notable changes to this project are documented here. Versions follow
   remote source checkout over SSH by fetching a ref and fast-forwarding the
   current branch. Supports dry-run, dependency refresh, DEB rebuild and a
   custom Git URL; documented in the user guide and covered by automated tests.
+- `scripts/install-user-desktop.sh`: installs a matching per-user XDG launcher
+  and hicolor icons for source checkouts, so Ubuntu/GNOME shows the WhatsDuo
+  name and icon instead of the raw app id. Supports dry-run, uninstall and
+  custom source/interpreter/data paths; covered by automated tests.
 
 ### Changed
 
@@ -20,9 +24,11 @@ All notable changes to this project are documented here. Versions follow
   all app defaults.
 - The main window replaces the fixed-width left sidebar with a top navigation
   bar: grouped menus, a horizontally scrollable account strip, a plugin-panel
-  strip and a compact collapse toggle. Status and shortcut hints moved to the
-  window status bar. `Alt+S` and the `toggle_sidebar` config key are retained
-  for compatibility and now collapse the navigation bar.
+  strip and a compact collapse toggle. `Alt+S` and the `toggle_sidebar`
+  config key are retained for compatibility and now collapse the navigation bar.
+- Removed the bottom status bar and its account-status/shortcut text. Page
+  state remains available in account-button tooltips; shortcuts remain
+  documented in the user guide.
 
 ## [1.12.0] — 2026-12-11 — Phase 5a: signed ecosystem foundation
 

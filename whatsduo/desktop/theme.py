@@ -122,7 +122,6 @@ class ThemeManager(QObject):
         QMenu {{ background-color: {t['surface']}; color: {t['text']}; border: 1px solid {t['border']}; }}
         QMenu::item {{ padding: 6px 22px; }}
         QMenu::item:selected {{ background-color: {t['accent']}; color: {t['accent_text']}; }}
-        QStatusBar {{ background-color: {t['surface_alt']}; color: {t['muted']}; border-top: 1px solid {t['border']}; }}
         #Brand {{ color: {t['accent']}; font-size: 16px; font-weight: bold; padding: 0 6px; }}
         #Hint {{ color: {t['muted']}; font-size: 11px; }}
         #StatusLabel {{ color: {t['muted']}; font-size: 11px; }}

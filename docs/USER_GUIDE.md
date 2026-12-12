@@ -62,6 +62,27 @@ scripts/update-over-ssh.sh --dry-run deploy@example.org /srv/whatsduo
 - This is a maintainer/deployment helper, not the in-app **Check for updates**
   feature (which only verifies a signed release manifest).
 
+### Ubuntu app menu and dock icon
+
+Packaged installs already ship `org.whatsduo.WhatsDuo.desktop` and the hicolor
+SVG. A source checkout does not, so Ubuntu/GNOME may show only the Qt app id
+`org.whatsduo.WhatsDuo` and a generic dock icon, with no launchable app-menu
+entry. Install a per-user launcher that matches the app id:
+
+```bash
+scripts/install-user-desktop.sh
+scripts/install-user-desktop.sh --source-dir /path/to/WhatsDuo
+scripts/install-user-desktop.sh --dry-run
+scripts/install-user-desktop.sh --uninstall
+```
+
+The helper writes `~/.local/share/applications/org.whatsduo.WhatsDuo.desktop`
+(or `$XDG_DATA_HOME/applications/...`) and copies `whatsduo.svg` into the user's
+hicolor icon theme. It uses the checkout's `.venv/bin/python` by default;
+`--python` overrides the interpreter and `--data-dir` overrides the XDG data
+directory. Restart WhatsDuo after installing; log out and back in if GNOME
+Shell keeps a cached generic icon.
+
 ## First run
 
 1. The app creates one account named **Personal**. Click it and scan the QR
@@ -88,8 +109,8 @@ groups actions into **Accounts**, **Chat**, **Tools**, **View**, **Settings**
 and **Help**. The account strip below it scrolls horizontally when you have
 many accounts, so controls always remain reachable; right-click an account
 button to open its settings. `▲` / `▼` (or `Alt+S`) collapses the menu and
-account rows while leaving the compact header visible. Status messages and the
-shortcut hint live in the window status bar.
+account rows while leaving the compact header visible. Account button tooltips
+show each page's state; the bottom status bar and shortcut hint have been removed.
 
 | Menu / control | What it does |
 | --- | --- |
@@ -518,6 +539,7 @@ implemented.
 
 | Symptom | Action |
 | --- | --- |
+| Ubuntu dock shows `org.whatsduo.WhatsDuo` or a generic icon | For a source checkout, run `scripts/install-user-desktop.sh`, restart the app, and log out/in if GNOME keeps a cached icon. Packaged installs already include the launcher and icon |
 | No tray icon | GNOME needs AppIndicator/KStatusNotifierItem support; otherwise use **Help → Quit** in the top navigation bar and D-Bus `Show` |
 | No notifications | Check a notification daemon is running; `notify-send` is the fallback; check focus mode and per-account mute |
 | No sound | Install `paplay`/`pw-play`/`canberra-gtk-play` or use a `.wav` file with QtMultimedia |

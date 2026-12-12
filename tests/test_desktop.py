@@ -43,7 +43,7 @@ def test_theme_tokens_and_manual_override(qapp):
     assert sheet.strip().startswith("QMainWindow")
     assert "QWidget#TopNavbar" in sheet
     assert "QMenuBar" in sheet
-    assert "QStatusBar" in sheet
+    assert "QStatusBar" not in sheet
     assert "#Sidebar" not in sheet
 
 

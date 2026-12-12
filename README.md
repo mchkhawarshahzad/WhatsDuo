@@ -101,6 +101,7 @@ See [`docs/RESTRICTIONS.md`](docs/RESTRICTIONS.md).
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m whatsduo      # or: .venv/bin/python whatsduo.py
+./scripts/install-user-desktop.sh # optional: Ubuntu app-menu/dock launcher
 ```
 
 For remote source checkouts, see `docs/USER_GUIDE.md` → *Updating a source
