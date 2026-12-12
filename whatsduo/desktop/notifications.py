@@ -24,7 +24,7 @@ from PyQt6.QtCore import QObject, QProcess, QTimer, pyqtSignal, pyqtSlot
 from PyQt6.QtDBus import QDBusConnection, QDBusInterface, QDBusMessage
 from PyQt6.QtWidgets import QSystemTrayIcon
 
-from .. import APP_NAME
+from .. import APP_ID, APP_NAME
 from ..core.config import ConfigStore
 from ..core.models import Account, NotificationRecord
 from ..core.notification_history import NotificationDraft, NotificationHistory, build_draft
@@ -35,6 +35,29 @@ log = logging.getLogger(__name__)
 NOTIFICATIONS_SERVICE = "org.freedesktop.Notifications"
 NOTIFICATIONS_PATH = "/org/freedesktop/Notifications"
 NOTIFICATIONS_IFACE = "org.freedesktop.Notifications"
+
+
+def notification_hints(draft: NotificationDraft) -> dict[str, object]:
+    """Standard hints, including the installed desktop-file basename."""
+    return {
+        "urgency": 1,  # QVariant(byte) in spec; int is accepted by major daemons
+        "category": "im.received",
+        "desktop-entry": APP_ID,
+        "x-whatsduo-account": draft.account_id,
+    }
+
+
+def fallback_notify_args(draft: NotificationDraft) -> list[str]:
+    """CLI fallback arguments with the same desktop identity as D-Bus."""
+    return [
+        f"--hint=STRING:desktop-entry:{APP_ID}",
+        "-a", APP_NAME,
+        "-i", "whatsduo",
+        "-u", "normal",
+        "-t", "6000",
+        draft.summary,
+        draft.body,
+    ]
 
 
 class DBusNotificationBackend(QObject):
@@ -83,12 +106,7 @@ class DBusNotificationBackend(QObject):
     def notify(self, draft: NotificationDraft, actions: list[str], replace_id: int = 0, timeout: int = 6000) -> int:
         if not self.available():
             return 0
-        hints = {
-            "urgency": 1,  # QVariant(byte) in spec; int is accepted by major daemons
-            "category": "im.received",
-            "desktop-entry": "whatsduo",
-            "x-whatsduo-account": draft.account_id,
-        }
+        hints = notification_hints(draft)
         try:
             reply: QDBusMessage = self.interface.call(
                 "Notify", APP_NAME, int(replace_id), "whatsduo",
@@ -200,8 +218,7 @@ class NotificationService(QObject):
 
     def _fallback(self, draft: NotificationDraft) -> None:
         if shutil.which("notify-send") and QProcess.startDetached(
-            "notify-send",
-            ["-a", APP_NAME, "-i", "whatsduo", "-u", "normal", "-t", "6000", draft.summary, draft.body],
+            "notify-send", fallback_notify_args(draft)
         )[0]:
             return
         if self.tray is not None:
@@ -237,7 +254,7 @@ class NotificationService(QObject):
             except Exception as exc:
                 log.debug("Notification click failed: %s", exc)
         account_id = self._account_by_id.get(notification_id)
-        if account_id:
+        if account_id and not account_id.startswith("__whatsduo_test__"):
             self.openAccount.emit(account_id)
         self._forget(notification_id)
 
@@ -248,6 +265,21 @@ class NotificationService(QObject):
         for account_id, nid in list(self._replace_ids.items()):
             if nid == notification_id:
                 self._replace_ids.pop(account_id, None)
+
+    def notify_test(self) -> bool:
+        """Send one diagnostic desktop notification, bypassing focus mode."""
+        account = Account("__whatsduo_test__", APP_NAME)
+        draft = NotificationDraft(
+            account_id=account.id,
+            summary="WhatsDuo desktop notifications",
+            body="If you can see this, desktop notifications are working.",
+            sound="",
+            redacted=True,
+            deliver=True,
+        )
+        # A dedicated account id prevents replacing a real account's popup.
+        self._deliver(account, draft, None, action_label="Open WhatsDuo")
+        return True
 
     def test_sound(self, path: str) -> bool:
         return self.sounds.play(path)
