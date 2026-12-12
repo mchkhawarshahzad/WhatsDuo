@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import (
 from .. import APP_NAME, __version__
 from ..core.accounts import AccountRegistry
 from ..core.config import ConfigStore
+from ..core.ecosystem import PluginManager
 from ..core.models import AppConfig
 from ..core.reminders import ReminderStore
 from ..core.security import SecretStore, verify_pin
@@ -30,18 +31,21 @@ from ..providers.ai import build_ai_assistant
 from ..desktop.autostart import AutostartManager
 from ..desktop.icons import app_icon
 from ..desktop.theme import ThemeManager
+from ..ecosystem.keys import TRUSTED_PLUGIN_KEYS, TRUSTED_RELEASE_KEYS
 from .detached_window import DetachedWindow
 from .dialogs import (
     AccountDialog, DownloadsDialog, NotificationCenterDialog, PreferencesDialog, show_about,
 )
 from .ai_dialog import AIDialog
 from .matrix_dialog import MatrixDialog
+from .plugin_dialog import PluginDialog
 from .find_bar import FindBar
 from .lock_overlay import LockOverlay
 from .reminders_dialog import RemindersDialog
 from .security_dialog import SecurityDialog
 from ..desktop.isolated_workspace import IsolatedWorkspaceWindow
 from .templates_dialog import TemplatesDialog
+from .update_dialog import UpdateDialog
 
 log = logging.getLogger(__name__)
 
@@ -72,6 +76,7 @@ class MainWindow(QMainWindow):
         parent: QWidget | None = None,
         ai_assistant: Any | None = None,
         secret_store: Any | None = None,
+        plugin_manager: PluginManager | None = None,
     ) -> None:
         super().__init__(parent)
         self.config = config
@@ -93,6 +98,10 @@ class MainWindow(QMainWindow):
             ai_assistant if ai_assistant is not None
             else build_ai_assistant(self.config.settings, self.secret_store)
         )
+        self.plugin_manager = (
+            plugin_manager if plugin_manager is not None
+            else PluginManager(self.store.root, TRUSTED_PLUGIN_KEYS, __version__)
+        )
 
         self.setWindowTitle(f"{APP_NAME} {__version__}")
         self.setWindowIcon(app_icon())
@@ -103,6 +112,7 @@ class MainWindow(QMainWindow):
         self.account_buttons: list[QPushButton] = []
         self.detached: dict[str, DetachedWindow] = {}
         self._isolated_workspace: Any | None = None
+        self._plugin_panels: list[QWidget] = []
         self._locked = False
         self._last_activity = time.monotonic()
 
@@ -153,6 +163,7 @@ class MainWindow(QMainWindow):
             self.switch_account(0)
 
         QApplication.instance().installEventFilter(self)
+        self.refresh_plugin_panels()
         self.idle_timer = QTimer(self)
         self.idle_timer.timeout.connect(self._on_idle_tick)
         self.idle_timer.start(60_000)
@@ -170,6 +181,7 @@ class MainWindow(QMainWindow):
         sidebar.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         content = QWidget()
         layout = QVBoxLayout(content)
+        self.sidebar_layout = layout
         layout.setContentsMargins(10, 12, 10, 12)
         layout.setSpacing(6)
         brand = QLabel(APP_NAME)
@@ -199,6 +211,8 @@ class MainWindow(QMainWindow):
             ("AI text tools", self.open_ai_tools),
             ("Isolated processes", self.open_isolated_workspace),
             ("Matrix API prototype", self.open_matrix_prototype),
+            ("Plugins & themes", self.open_plugins),
+            ("Check for updates", self.open_updates),
             ("Detach to window", self.detach_active),
             ("Mini chat window", self.detach_mini),
             ("Lock now", self.lock),
@@ -215,6 +229,8 @@ class MainWindow(QMainWindow):
             if label == "Focus mode":
                 self.focus_button = button
 
+        self.plugin_panel_layout = QVBoxLayout()
+        layout.addLayout(self.plugin_panel_layout)
         layout.addStretch()
         self.status_label = QLabel("Ready")
         self.status_label.setObjectName("StatusLabel")
@@ -482,8 +498,11 @@ class MainWindow(QMainWindow):
         )
         if dialog.exec() != PreferencesDialog.DialogCode.Accepted:
             return
-        if self.theme and dialog.change_report.get("theme_changed"):
-            self.theme.apply()
+        if dialog.change_report.get("theme_changed"):
+            if self.theme:
+                self.theme.apply()
+            if hasattr(self.plugin_manager, "clear_theme"):
+                self.plugin_manager.clear_theme()
         if self.notifications:
             self.notifications.history.set_limit(self.config.settings.notification_history_limit)
         if dialog.change_report.get("restart_required"):
@@ -595,6 +614,48 @@ class MainWindow(QMainWindow):
         MatrixDialog(
             self.config.settings,
             secret_store=self.secret_store,
+            on_change=self.store.save,
+            parent=self,
+        ).exec()
+
+    # -- Phase 5a: signed declarative ecosystem and verified updates ------
+    def refresh_plugin_panels(self) -> None:
+        """Render enabled signed panels as read-only plain text; never HTML."""
+        while self.plugin_panel_layout.count():
+            item = self.plugin_panel_layout.takeAt(0)
+            widget = item.widget()
+            if widget:
+                widget.deleteLater()
+        panels = self.plugin_manager.panels()[:3]
+        if not panels:
+            return
+        heading = QLabel("Signed plugin panels")
+        heading.setObjectName("Hint")
+        self.plugin_panel_layout.addWidget(heading)
+        for panel in panels:
+            label = QLabel(f"{panel['title']}\n{panel['text']}")
+            label.setObjectName("Hint")
+            label.setWordWrap(True)
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            self.plugin_panel_layout.addWidget(label)
+
+    def apply_active_theme(self) -> None:
+        """Reapply a verified signed theme after the built-in theme is set."""
+        if self.theme is None or not hasattr(self.plugin_manager, "active_theme_tokens"):
+            return
+        tokens = self.plugin_manager.active_theme_tokens()
+        if tokens:
+            self.theme.apply_custom(tokens)
+
+    def open_plugins(self) -> None:
+        PluginDialog(self.plugin_manager, self.theme, self).exec()
+        self.refresh_plugin_panels()
+        self.status_label.setText("Plugin registry updated")
+
+    def open_updates(self) -> None:
+        UpdateDialog(
+            self.config.settings,
+            TRUSTED_RELEASE_KEYS,
             on_change=self.store.save,
             parent=self,
         ).exec()
@@ -904,5 +965,8 @@ class MainWindow(QMainWindow):
             return True
         if sequence == shortcuts.get("process_workspace"):
             self.open_isolated_workspace()
+            return True
+        if sequence == shortcuts.get("plugins"):
+            self.open_plugins()
             return True
         return super().eventFilter(obj, event)

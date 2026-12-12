@@ -282,7 +282,8 @@ The messenger matrix remains honest (`message_content_access = False`). The
 offline provider is explicitly not generative AI; external provider retention
 and output quality are outside WhatsDuo's control. Per-account process
 isolation and a second official-API provider prototype are implemented as
-ADR-19/20; signed plugins remain Phase 5. Config stays schema v2 with additive
+ADR-19/20; Phase 5a signed declarative packages are implemented as ADR-21/22,
+while executable plugins remain Phase 5b. Config stays schema v2 with additive
 non-secret AI settings, and no new runtime dependency is introduced.
 
 ## ADR-19 — One QtWebEngine worker process per account for real proxies
@@ -335,14 +336,80 @@ setting in `config.json`.
 `ChatSession`. No new runtime dependency or telemetry is introduced; the
 homeserver's retention policy remains outside the application.
 
-## Remaining Phase 5 design sketch (not implemented)
+## ADR-21 — Signed declarative packages instead of executable plugins
 
-* **Plugins:** registration + lifecycle hooks + scoped permissions
-  (`notifications.read`, `ui.panel`, …), version compatibility checks, signed
-  packages, and a hard rule that plugins never receive `QWebEngineProfile`,
-  cookies or session directory paths.
+**Context:** the Phase 5 sketch called for plugin registration, lifecycle
+hooks, scoped permissions, version compatibility and signed packages. Loading
+third-party Python into WhatsDuo's process would give that code access to
+`QWebEngineProfile` objects, session cookies, account metadata and the entire
+Qt event loop. A pure-Python permission wrapper is not a security boundary
+against arbitrary imported code.
+
+**Decision:** Phase 5a implements `.wdplugin` packages as bounded, signed
+**declarative data**, not code. `core/signed_packages.py` accepts only a
+canonical Ed25519-signed manifest, one content-addressed `panel.json` or
+`theme.json` file, `signature.sig` and optional `README.md`. It verifies
+the exact canonical manifest bytes, SHA-256, trusted key id, API/app version
+range and three explicit permissions:
+`ui.panel`, `notifications.count`, `theme.tokens`. `core/ecosystem.py`
+re-verifies each package on every read, copies exactly the bytes it verified,
+stores grants in an atomic `0600` registry, renders at most three plain-text
+panels, accepts only integer
+notification counts and overlays bounded hex colour tokens. Enabling requires
+a separate checkbox for every declared permission. Neither the loader nor the
+manager uses `exec`, `eval`, `importlib` or plugin subprocesses; packages never
+receive a web view, profile, cookie, chat content, session path, credential or
+network handle. Bounded lifecycle dispatch (`enable`, `disable`, `panel`,
+`notification`) is internal to the manager, not plugin-supplied code.
+
+**Consequences:** safe local extensibility, theme customisation and explicit
+consent are real features; an executable-plugin SDK is not. A future SDK
+requires OS-level confinement (Flatpak/bubblewrap/AppArmor or equivalent),
+a new ADR, a threat model, key rotation and publisher identity before any
+third-party code is enabled. Bundled example trust anchors are development
+keys whose private halves were discarded; production distributors must replace
+them. See `docs/PHASE5_IMPLEMENTATION.md`.
+
+## ADR-22 — Signature-verified, user-initiated release checks
+
+**Context:** a marketplace or automatic updater could download code/binaries
+or send telemetry without user intent. The project has no production release
+key, signed binary infrastructure or rollback mechanism, and hard-disables
+telemetry. An inert "Check for updates" control would be a fake feature.
+
+**Decision:** `core/releases.py` verifies a canonical Ed25519-signed release
+manifest **before** exposing any version, note or URL. `fetch_signed_release()`
+makes one bounded GET only when called by the update dialog's **Check now**
+button; HTTPS URLs are required except for loopback HTTP in tests. Release
+links are bare HTTPS, redirects must keep the scheme and HTTPS origin, and
+HTTP/JSON errors are sanitised. Unsupported manifest fields and non-canonical
+signed package manifests are rejected. `ui/update_dialog.py` shows a bounded
+verification report and opens only the verified release page. D-Bus
+`CheckForUpdates()` opens the dialog; it does not start a network request.
+`AppSettings.update_manifest_url` defaults to empty and is non-secret. Nothing
+is downloaded, installed, scheduled or reported automatically.
+
+**Consequences:** update checks are an honest, verifiable notification path,
+not an automatic-update system. Signed production releases, key rotation,
+release hosting, binary-signature verification, rollback and automatic updates
+remain Phase 5b. The checker uses Python's system proxy environment and does
+not inherit QtWebEngine's Chromium proxy flags. See
+`docs/PHASE5_IMPLEMENTATION.md`.
+
+## Remaining Phase 5 work (5b)
+
+* OS-level confined executable-plugin SDK and threat model; no plugin code
+  runs until this exists.
+* Signed production release hosting, key rotation, binary verification and
+  rollback before any automatic-update design is reconsidered.
+* Network marketplace only after publisher identity, signing, permissions and
+  confinement are production-ready.
+* Full DEB/RPM/Arch/Snap/Flatpak/AppImage install tests on real distributions
+  and live accessibility/performance audits.
 
 ADR-18 keeps AI capabilities separate from the messenger matrix so the UI never
 implies that WhatsApp Web exposes message content. ADR-19/20 implement the
-Phase 4b process-isolation and official-API-prototype sketches; their
-prototype boundaries are documented in `docs/PHASE4B_IMPLEMENTATION.md`.
+Phase 4b process-isolation and official-API-prototype sketches; ADR-21/22
+implement the Phase 5a signed-ecosystem foundation. Their boundaries are
+documented in `docs/PHASE4B_IMPLEMENTATION.md` and
+`docs/PHASE5_IMPLEMENTATION.md`.

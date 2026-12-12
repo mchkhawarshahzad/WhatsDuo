@@ -26,6 +26,7 @@ from ..core.models import (
     ProxyConfig, default_shortcuts,
 )
 from ..core.permissions import FEATURE_LABELS
+from ..core.releases import validate_manifest_url
 from ..core.security import SecretStore, hash_pin
 from ..providers.ai import AI_PROVIDER_IDS, AI_PROVIDER_LABELS
 from ..desktop.autostart import AutostartManager
@@ -463,6 +464,20 @@ class PreferencesDialog(QDialog):
         layout.addWidget(QLabel("Telemetry: disabled by default; no analytics are collected."))
         layout.addWidget(QLabel("Optional external AI: per-request consent only; no chat content is read."))
         layout.addWidget(QLabel("License: MIT"))
+        form = QFormLayout()
+        self.update_url = QLineEdit(self.settings.update_manifest_url)
+        self.update_url.setPlaceholderText("https://example.org/whatsduo/current.json")
+        form.addRow("Signed release manifest URL", self.update_url)
+        layout.addLayout(form)
+        note = QLabel(
+            "Leave empty to keep update checks off. Checks happen only when you "
+            "open Check for updates and press Check now; the manifest signature "
+            "is verified before any release information is shown. Nothing is "
+            "downloaded or installed automatically."
+        )
+        note.setWordWrap(True)
+        note.setObjectName("Hint")
+        layout.addWidget(note)
         layout.addStretch()
         return widget
 
@@ -488,6 +503,7 @@ class PreferencesDialog(QDialog):
         old_theme, old_proxy, old_shortcuts = s.theme, s.global_proxy.to_dict(), dict(s.shortcuts)
         old_ai = (s.ai_provider, s.ai_endpoint, s.ai_model, s.ai_target_language)
         old_isolation = s.process_isolation_enabled
+        old_update = s.update_manifest_url
         pin1, pin2 = self.pin1.text(), self.pin2.text()
         if pin1 or pin2:
             if pin1 != pin2:
@@ -497,6 +513,15 @@ class PreferencesDialog(QDialog):
                 QMessageBox.warning(self, "PIN", "Use at least 4 characters.")
                 return
             self.config.pin = hash_pin(pin1)
+        raw_update = self.update_url.text().strip()
+        if raw_update:
+            try:
+                clean_update = validate_manifest_url(raw_update)
+            except ValueError as exc:
+                QMessageBox.warning(self, "Update manifest URL", str(exc))
+                return
+        else:
+            clean_update = ""
         if self.lock_enabled.isChecked() and not self.config.pin:
             QMessageBox.warning(self, "PIN", "Set a PIN before enabling the application lock.")
             return
@@ -543,6 +568,7 @@ class PreferencesDialog(QDialog):
             self.ai_target_language.text().replace("\x00", "").strip()[:64]
         )
         s.process_isolation_enabled = self.isolation_enabled.isChecked()
+        s.update_manifest_url = clean_update
         if self.autostart:
             self.autostart.set_enabled(s.launch_at_startup)
         self.store.save(self.config)
@@ -554,6 +580,7 @@ class PreferencesDialog(QDialog):
                 s.ai_provider, s.ai_endpoint, s.ai_model, s.ai_target_language
             ) != old_ai,
             "isolation_changed": s.process_isolation_enabled != old_isolation,
+            "updates_changed": s.update_manifest_url != old_update,
             "restart_required": s.global_proxy.to_dict() != old_proxy,
         }
         self.accept()

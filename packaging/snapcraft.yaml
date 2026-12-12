@@ -1,15 +1,16 @@
 # Snap recipe — STARTING POINT, not yet CI-tested.
 name: whatsduo
 base: core22
-version: '1.11.0'
+version: '1.12.0'
 summary: Lightweight multi-account WhatsApp Web workspace
 description: |
   WhatsDuo runs several isolated WhatsApp Web accounts in one Qt window with
   native notifications, a system tray, per-account notification settings and
   an application PIN lock. No telemetry; no unofficial API access. An opt-in
   workspace gives each account its own process/proxy, and a Matrix official-API
-  prototype verifies tokens without reading messages. Optional external AI
-  requests are consent-gated and never read chats.
+  prototype verifies tokens without reading messages. Signed declarative
+  plugin/theme packages and verified release manifests are opt-in and local.
+  Optional external AI requests are consent-gated and never read chats.
 grade: stable
 confinement: strict
 license: MIT
@@ -47,3 +48,4 @@ parts:
       install -Dm644 "$CRAFT_PART_SRC/whatsduo.svg" "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/scalable/apps/whatsduo.svg"
       install -Dm644 "$CRAFT_PART_SRC/packaging/org.whatsduo.WhatsDuo.desktop" "$CRAFT_PART_INSTALL/usr/share/applications/org.whatsduo.WhatsDuo.desktop"
       install -Dm644 "$CRAFT_PART_SRC/packaging/org.whatsduo.WhatsDuo.appdata.xml" "$CRAFT_PART_INSTALL/usr/share/metainfo/org.whatsduo.WhatsDuo.appdata.xml"
+      install -Dm644 "$CRAFT_PART_SRC/packaging/org.whatsduo.WhatsDuo.service" "$CRAFT_PART_INSTALL/usr/share/dbus-1/services/org.whatsduo.WhatsDuo.service"

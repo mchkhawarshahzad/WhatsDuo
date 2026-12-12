@@ -3,6 +3,61 @@
 All notable changes to this project are documented here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.12.0] — 2026-12-11 — Phase 5a: signed ecosystem foundation
+
+### Added
+
+- **Signed declarative plugin/theme packages**: small ZIP packages with a
+  canonical Ed25519-signed manifest, SHA-256-bound content, API/app version
+  compatibility, an explicit permission allowlist and bounded plain-text/token
+  content. No plugin code is executed: no `exec`, `eval`, `importlib`, plugin
+  subprocess or web-view access exists.
+- **Capability-gated local plugin manager**: atomic `plugins.json` registry,
+  copied/verified package files, re-verification before use, explicit per-plugin
+  permission grants, read-only sidebar panels, a notification-count-only hook,
+  signed theme-token application, and a plugin manager dialog with bundled
+  signed examples.
+- **Signed release manifests**: bounded, user-initiated update checks verify an
+  Ed25519-signed release payload before showing version/notes/link; no automatic
+  network request, download, install, telemetry or credential is added.
+- **D-Bus activation file** and a packaging validation harness/CI workflow for
+  DEB metadata, signed example artifacts, shell/Python syntax, AppStream/desktop
+  consistency and optional RPM/YAML checks.
+- New `docs/PHASE5_IMPLEMENTATION.md`, ADR-21/22, user-guide sections and
+  manual checklist items 39–44.
+
+### Changed
+
+- Config remains schema v2 with one additive non-secret setting:
+  `update_manifest_url` (default empty). Fresh configs include the
+  `plugins` shortcut (`Ctrl+Shift+E`).
+- `ThemeManager` can apply bounded custom colour tokens from a verified theme
+  package and restore the built-in theme. D-Bus gains `OpenPlugins()` and
+  `CheckForUpdates()`.
+- Version metadata, AppStream release notes, RPM changelog, DEB/Snap
+  descriptions and README/user-guide documentation updated to 1.12.0.
+
+### Dependencies
+
+- **None new.** Signing uses the existing `cryptography>=42` dependency;
+  packaging validation uses standard-library modules and optional CI tools.
+
+### Known limitations
+
+- This is a declarative plugin format, not an executable-plugin SDK. A future
+  code-plugin SDK requires OS-level confinement (Flatpak/bubblewrap/AppArmor)
+  and a separate ADR before it can be enabled.
+- No network plugin/theme marketplace, automatic plugin updates, automatic
+  application updates, release signing infrastructure or plugin repository is
+  implemented. Release URLs are user-configured and manifests are checked only
+  on explicit action.
+- Bundled example trust anchors were generated with ephemeral development keys
+  whose private halves were discarded; production distributors must replace
+  them with keys they control.
+- Flatpak/Snap/RPM/Arch/AppImage builds are still not fully install-tested on
+  real distributions; the new harness validates metadata/syntax and DEB output.
+  Live QtWebEngine, accessibility and performance validation remain manual.
+
 ## [1.11.0] — 2026-12-11 — Phase 4b: process isolation and official API
 
 ### Added

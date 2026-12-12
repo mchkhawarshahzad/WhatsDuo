@@ -1,5 +1,5 @@
 Package: whatsduo
-Version: 1.11.0
+Version: 1.12.0
 Section: net
 Priority: optional
 Architecture: all
@@ -12,7 +12,9 @@ Description: lightweight multi-account WhatsApp Web workspace for Linux
  notification settings, an application PIN lock and XDG autostart.
  .
  It does not access message content outside the web view and collects no
- telemetry. An opt-in isolated workspace provides one process and proxy per
- account; a Matrix official-API prototype verifies tokens without reading
- messages. Optional external AI requests are consent-gated and never read
- chats. See /usr/share/doc/whatsduo/ for the feature and restriction docs.
+ telemetry. Signed declarative plugin/theme packages are permission-gated;
+ release manifests are signature-verified only after an explicit update check.
+ An opt-in isolated workspace provides one process and proxy per account, and a
+ Matrix official-API prototype verifies tokens without reading messages.
+ Optional external AI requests are consent-gated and never read chats. See
+ /usr/share/doc/whatsduo/ for the feature and restriction docs.

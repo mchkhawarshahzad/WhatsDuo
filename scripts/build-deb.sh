@@ -14,6 +14,7 @@ mkdir -p "$STAGE/DEBIAN" \
          "$STAGE/usr/lib/python3/dist-packages" \
          "$STAGE/usr/share/applications" \
          "$STAGE/usr/share/metainfo" \
+         "$STAGE/usr/share/dbus-1/services" \
          "$STAGE/usr/share/icons/hicolor/scalable/apps" \
          "$STAGE/usr/share/doc/whatsduo" \
          "$STAGE/usr/bin"
@@ -23,6 +24,7 @@ cp -r "$ROOT/whatsduo" "$STAGE/usr/lib/python3/dist-packages/"
 find "$STAGE" -type d -name '__pycache__' -prune -exec rm -rf {} +
 cp "$ROOT/packaging/org.whatsduo.WhatsDuo.desktop" "$STAGE/usr/share/applications/"
 cp "$ROOT/packaging/org.whatsduo.WhatsDuo.appdata.xml" "$STAGE/usr/share/metainfo/"
+cp "$ROOT/packaging/org.whatsduo.WhatsDuo.service" "$STAGE/usr/share/dbus-1/services/"
 cp "$ROOT/whatsduo.svg" "$STAGE/usr/share/icons/hicolor/scalable/apps/whatsduo.svg"
 cp "$ROOT/README.md" "$ROOT/CHANGELOG.md" "$ROOT/LICENSE" "$STAGE/usr/share/doc/whatsduo/"
 cp -r "$ROOT/docs" "$STAGE/usr/share/doc/whatsduo/"

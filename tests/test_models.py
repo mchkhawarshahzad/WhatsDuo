@@ -192,3 +192,12 @@ def test_account_proxy_round_trip_and_provider_guard():
     }).provider == "whatsapp_web"
     assert is_web_provider("whatsapp_web") is True
     assert is_web_provider("matrix") is False
+
+
+def test_phase5a_setting_and_shortcut_are_additive_and_round_trip():
+    settings = AppSettings(update_manifest_url="https://example.org/current.json")
+    data = settings.to_dict()
+    assert data["update_manifest_url"] == "https://example.org/current.json"
+    assert "manifest_signature" not in data
+    assert AppSettings.from_dict(data).to_dict() == data
+    assert default_shortcuts()["plugins"] == "Ctrl+Shift+E"

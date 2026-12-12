@@ -34,6 +34,9 @@ technically restricted features.
 | KDE Connect integration | KDE Connect mirrors notifications on its own; there is no public "reply to WhatsApp" API. | Not applicable; no fake control |
 | True global keyboard shortcuts on Wayland | Wayland forbids X11-style global key grabs. | D-Bus service (`org.whatsduo.WhatsDuo`) that the user binds to a DE shortcut |
 | Full Matrix client, E2EE, sync, sending or message rendering | The Phase 4b prototype uses only two official Client-Server endpoints and deliberately declares no message-content access. | Token verification and bounded joined-room IDs only, after explicit user action and exact disclosure; the token is stored only in Secret Service |
+| Executable third-party plugins or arbitrary plugin code | A Python plugin inside the app process can reach Qt objects, Chromium profiles, cookies and config; an in-process permission wrapper is not an OS security boundary. | Phase 5a supports only Ed25519-signed declarative `.wdplugin` data: bounded plain-text panels, integer notification counts and hex theme tokens, with explicit per-permission consent and re-verification. An executable SDK is deferred until OS-level confinement exists |
+| Network plugin/theme marketplace or automatic plugin updates | Requires publisher identity, production key rotation, network fetching and safe installation/rollback. | Local package install and bundled verified examples only; no marketplace, remote plugin installation or automatic plugin update |
+| Automatic application updates / silent binary download | Would download and execute code without an explicit action, and no signed-binary/rollback infrastructure exists. | A signed release manifest is fetched only after **Check now**; verification precedes display and the only action is opening a verified HTTPS release page. Nothing is downloaded or installed automatically |
 
 ## Policy
 
@@ -60,6 +63,15 @@ technically restricted features.
   `/_matrix/client/v3/joined_rooms`. It never calls `/sync` or `/messages`,
   never reads or sends message content, and is not a full Matrix client. No
   token is written to `config.json`, a backup, a log or a URL.
+* Phase 5a implements a declarative plugin boundary: packages contain signed
+  JSON data, not executable code; permissions are explicitly granted by the
+  user; panels are plain text and read-only; notification hooks receive an
+  integer count only; theme tokens are bounded hex colours. No package receives
+  a web view, profile, cookie, session path, credential or chat content. No
+  network marketplace or executable-plugin SDK exists.
+* Phase 5a update checks are user-initiated: no request occurs on startup, from
+  a timer or from D-Bus activation alone. Only a verified manifest's bare HTTPS
+  release page can be opened; no binary is downloaded or installed.
 * Phase 4a implements the AI rule: every AI request is opt-in per request,
   displays exactly which text and fixed instruction will be transmitted, and
   binds consent to that exact text, operation, endpoint, model and provider

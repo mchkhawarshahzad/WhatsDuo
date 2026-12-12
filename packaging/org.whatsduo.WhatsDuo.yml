@@ -32,6 +32,7 @@ modules:
       - install -Dm644 whatsduo.svg /app/share/icons/hicolor/scalable/apps/whatsduo.svg
       - install -Dm644 packaging/org.whatsduo.WhatsDuo.desktop /app/share/applications/org.whatsduo.WhatsDuo.desktop
       - install -Dm644 packaging/org.whatsduo.WhatsDuo.appdata.xml /app/share/metainfo/org.whatsduo.WhatsDuo.appdata.xml
+      - install -Dm644 packaging/org.whatsduo.WhatsDuo.service /app/share/dbus-1/services/org.whatsduo.WhatsDuo.service
     sources:
       - type: dir
         path: ..

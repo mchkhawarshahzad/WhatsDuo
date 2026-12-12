@@ -1,0 +1,12 @@
+{
+  "format": "whatsduo-release-v1",
+  "manifest": {
+    "date": "2026-12-11",
+    "key_id": "whatsduo-example-release",
+    "min_supported_version": "1.7.0",
+    "notes": "Phase 5a adds signed declarative plugin/theme packages, explicit update checks, D-Bus activation and packaging validation.",
+    "url": "https://github.com/mchkhawarshahzad/WhatsDuo/releases/tag/v1.12.0",
+    "version": "1.12.0"
+  },
+  "signature": "rZnYNh/sa+eJYQt/UHZbpdqoh3jpL7SLEiOtSUql8fB6oCYJgTvyyrNIJ4F/Fk/tsJsVejNXBB0LnS7NqH4fDA=="
+}

@@ -37,6 +37,7 @@ DEFAULT_AI_ENDPOINT = "https://api.openai.com/v1/chat/completions"
 DEFAULT_AI_MODEL = "gpt-4o-mini"
 DEFAULT_AI_TARGET_LANGUAGE = ""
 DEFAULT_MATRIX_HOMESERVER = ""
+DEFAULT_UPDATE_MANIFEST_URL = ""
 
 def is_web_provider(provider_id: str) -> bool:
     """Regular accounts must be renderable in QtWebEngine.
@@ -264,6 +265,7 @@ class AppSettings:
     ai_target_language: str = DEFAULT_AI_TARGET_LANGUAGE
     process_isolation_enabled: bool = False
     matrix_homeserver: str = DEFAULT_MATRIX_HOMESERVER
+    update_manifest_url: str = DEFAULT_UPDATE_MANIFEST_URL
 
     @classmethod
     def from_dict(cls, data: Any) -> "AppSettings":
@@ -312,6 +314,9 @@ class AppSettings:
             matrix_homeserver=_clean_text(
                 data.get("matrix_homeserver"), DEFAULT_MATRIX_HOMESERVER, 2048
             ) if data.get("matrix_homeserver") else DEFAULT_MATRIX_HOMESERVER,
+            update_manifest_url=_clean_text(
+                data.get("update_manifest_url"), DEFAULT_UPDATE_MANIFEST_URL, 2048
+            ) if data.get("update_manifest_url") else DEFAULT_UPDATE_MANIFEST_URL,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -342,6 +347,7 @@ class AppSettings:
             "ai_target_language": self.ai_target_language,
             "process_isolation_enabled": self.process_isolation_enabled,
             "matrix_homeserver": self.matrix_homeserver,
+            "update_manifest_url": self.update_manifest_url,
         }
 
 
@@ -360,6 +366,7 @@ def default_shortcuts() -> dict[str, str]:
         "security_center": "Ctrl+Shift+B",
         "ai_tools": "Ctrl+Shift+A",
         "process_workspace": "Ctrl+Shift+P",
+        "plugins": "Ctrl+Shift+E",
     }
 
 

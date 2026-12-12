@@ -13,8 +13,10 @@ from typing import Sequence
 
 from . import APP_ID, APP_NAME, __version__
 from .core.config import ConfigStore
+from .core.ecosystem import PluginManager
 from .core.security import SecretStore
 from .providers.ai import build_ai_assistant
+from .ecosystem.keys import TRUSTED_PLUGIN_KEYS
 
 log = logging.getLogger(__name__)
 
@@ -94,10 +96,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     reminder_scheduler = ReminderScheduler(store, reminders)
     secret_store = SecretStore()
     ai_assistant = build_ai_assistant(config.settings, secret_store)
+    plugin_manager = PluginManager(store.root, TRUSTED_PLUGIN_KEYS, __version__)
     window = MainWindow(
         config, store, registry, sessions, notifications, theme, autostart, tray,
         downloads, templates, reminders, reminder_scheduler,
         ai_assistant=ai_assistant, secret_store=secret_store,
+        plugin_manager=plugin_manager,
     )
 
     dbus = AppDBusService(
@@ -115,11 +119,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             "open_ai_tools": window.open_ai_tools,
             "open_isolated_workspace": window.open_isolated_workspace,
             "open_matrix_prototype": window.open_matrix_prototype,
+            "open_plugins": window.open_plugins,
+            "check_for_updates": window.open_updates,
             "quit": window.quit_app,
         }
     )
     dbus.register()
     theme.apply()
+    window.apply_active_theme()
 
     if config.settings.launch_at_startup:
         autostart.set_enabled(True)

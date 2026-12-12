@@ -274,8 +274,12 @@ and Secret Service–stored API keys; see `docs/PHASE4_IMPLEMENTATION.md`.
 Phase 4b (v1.11.0) implements an opt-in one-process-per-account workspace
 with real per-account proxies, capability negotiation and a Matrix
 official-API prototype (token verification and joined-room-ID listing only);
-see `docs/PHASE4B_IMPLEMENTATION.md`. Phase 5 (signed plugin ecosystem,
-validated packages, signed updates) remains future work.
+see `docs/PHASE4B_IMPLEMENTATION.md`. Phase 5a (v1.12.0) implements a signed
+declarative plugin/theme ecosystem, capability-gated local manager/UI,
+user-initiated signature-verified update checks, D-Bus activation and a
+packaging validation harness; see `docs/PHASE5_IMPLEMENTATION.md`. Phase 5b
+remains future work: OS-confined executable plugins, a network marketplace,
+signed production binaries/releases and automatic updates.
 
 ---
 
@@ -365,10 +369,11 @@ with empty arrays. Both arrays are validated and trimmed in place by
 | No app lock / shoulder surfing | **Medium** | PIN verifier (PBKDF2-HMAC-SHA256, 600k), inactivity timer, privacy overlay | PIN is a local UI lock, not disk encryption |
 | External-link spoofing | **Medium** | Exact-host allowlist (`web.whatsapp.com` and required WhatsApp domains) | WhatsApp-controlled redirects |
 | Notification action abuse | **Low** | Only actions exposed are `Open chat` (mapped to the official `QWebEngineNotification.click()`) and `Open notification centre` | None |
-| AI text / future plugin exfiltration | **High (future)** | Phase 4a AI: per-request consent bound to exact text/provider disclosure, separate capability matrix, exact request-body preview, Secret Service keys, no chat/profile/cookie access. Plugin isolation remains Phase 5 | External AI provider retention is outside app control; plugin controls are not yet implemented |
+| AI text / future plugin exfiltration | **High (future)** | Phase 4a AI: per-request consent bound to exact text/provider disclosure, separate capability matrix, exact request-body preview, Secret Service keys, no chat/profile/cookie access. Phase 5a: signed declarative packages only, per-permission consent, SHA-256/signature re-verification, plain-text panels, integer-only notification hook, bounded hex tokens, no plugin code | External AI provider retention is outside app control; executable-plugin SDK requires OS-level confinement and is not implemented |
 | Telemetry | **Low** | `telemetry_enabled: false`, no automatic network calls except WhatsApp Web + user-initiated link; optional external AI requires per-request consent | User may consent to external AI |
 | Per-account proxy / worker IPC | **Medium** | Worker flags are built from validated non-secret host/port values; separate profile dirs; bounded typed JSON IPC; versioned capability handshake; workers stopped before wipe/quit | Worker windows are separate; a parent crash can leave a worker until its stdin closes; live QtWebEngine proxy routing needs desktop validation |
 | Official-API bearer token | **Medium** | Bare HTTPS origin, Secret Service storage, Authorization header only, 10s timeout, 1 MiB cap, sanitised errors, no message endpoints | Homeserver API retention is outside app control; prototype is not a full Matrix client |
+| Untrusted signed package / release manifest | **High (future)** | Ed25519 trusted-key verification, canonical signed manifests, exact SHA-256 content binding, bounded ZIP/JSON parsing, app/API version checks, permission allowlist and fail-closed re-verification; update notes/links appear only after verification | Bundled trust anchors are development keys with discarded private halves; production key rotation and signed-binary verification are not implemented |
 
 **Phase 3 update:** encrypted backups use AES-256-GCM with a PBKDF2-derived key
 and an explicit passphrase that is never stored; the backup header is bound to
@@ -387,7 +392,14 @@ network request; API keys are never persisted in the config or a backup; and a
 SOCKS5 proxy disables the external provider rather than silently bypassing it.
 Telemetry remains hard-disabled. Phase 4b adds opt-in per-account worker
 processes with bounded IPC and an official-API Matrix prototype; neither reads
-WhatsApp chat content. Plugin isolation remains Phase 5.
+WhatsApp chat content. Phase 5a adds Ed25519-signed declarative packages,
+explicit per-permission consent, re-verification before use, `0600`/`0700`
+plugin storage, count-only notification hooks and read-only plain-text panels.
+Packages never receive web views, profiles, cookies, session paths, credentials
+or chat content. Update manifests are fetched only after **Check now** and are
+verified before any metadata is shown; no automatic download/install exists.
+Executable-plugin isolation, a marketplace and automatic updates remain Phase
+5b.
 
 **Non-goals:** no bypass of WhatsApp authentication, no decryption of E2EE content, no DOM scraping, no unofficial API clients, no storage of WhatsApp credentials by the application.
 
@@ -412,7 +424,7 @@ WhatsApp chat content. Plugin isolation remains Phase 5.
 | Domain (`core/`) | `pytest`, pure Python, no display | schema migration, atomicity, `0600`/`0700`, validation, path-traversal rejection, account CRUD, capability matrix, focus schedule (including overnight windows), permission policy, notification history bounding/redaction, PIN hash/verify, filename sanitisation |
 | Desktop adapters | `pytest` with `QT_QPA_PLATFORM=minimal` and fake/injected session objects | notification payload construction, action routing, tray menu actions, theme switching, autostart file contents, D-Bus service method registration, shortcut binding |
 | UI | Offscreen Qt smoke test with an injected fake `SessionManager` | window construction, account switching, add/remove, settings persistence, lock/unlock, no crash on empty account list |
-| Packaging | Static validation tests | `.desktop` keys, AppStream XML well-formedness, DEB control fields, version single-sourcing |
+| Packaging | Static validation tests + `./scripts/validate-packages.sh` | `.desktop` keys, AppStream XML well-formedness, DEB control fields, version single-sourcing, signed examples, D-Bus activation, Python/shell/YAML/RPM syntax and DEB contents |
 | Manual (documented for maintainers, requires a real desktop) | Checklist in `docs/TESTING.md` | QR pairing per account, X11 + Wayland, GNOME + KDE, tray without indicator, notification actions, sound, light/dark switching, autostart, permissions prompt, downloads, lock after idle, crash recovery |
 | Regression | Legacy `accounts.json` fixture | existing logins survive migration; profile directory names unchanged |
 

@@ -677,3 +677,98 @@ def test_account_dialog_proxy_is_exposed_only_when_isolation_is_enabled(window):
     assert "password" not in restored.to_dict()["proxy"]
     assert name == account.name
     enabled.close()
+
+
+# -- Phase 5a --------------------------------------------------------------
+def test_phase5a_sidebar_actions_shortcut_and_dialog_wiring(window, monkeypatch):
+    win, store, config, *_rest = window
+    import whatsduo.ui.main_window as main_window_module
+
+    labels = [button.text() for button in win.findChildren(QPushButton)]
+    assert "Plugins & themes" in labels
+    assert "Check for updates" in labels
+    assert config.settings.shortcuts["plugins"] == "Ctrl+Shift+E"
+
+    calls = []
+
+    class FakePluginDialog:
+        def __init__(self, manager, theme, parent):
+            calls.append(("plugins", manager, theme, parent))
+
+        def exec(self):
+            return 0
+
+    class FakeUpdateDialog:
+        def __init__(self, settings, trusted, on_change=None, parent=None):
+            calls.append(("updates", settings, trusted, on_change, parent))
+
+        def exec(self):
+            return 0
+
+    monkeypatch.setattr(main_window_module, "PluginDialog", FakePluginDialog)
+    monkeypatch.setattr(main_window_module, "UpdateDialog", FakeUpdateDialog)
+    win.open_plugins()
+    assert calls[-1][0] == "plugins"
+    assert calls[-1][1] is win.plugin_manager
+    assert calls[-1][3] is win
+    win.open_updates()
+    assert calls[-1][0] == "updates"
+    assert calls[-1][1] is config.settings
+    assert calls[-1][3] == store.save
+    assert calls[-1][4] is win
+
+    from PyQt6.QtCore import QEvent
+    from PyQt6.QtGui import QKeyEvent
+
+    win.show()
+    QApplication.processEvents()
+    key_event = QKeyEvent(
+        QEvent.Type.KeyPress,
+        Qt.Key.Key_E,
+        Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier,
+    )
+    assert win.eventFilter(win, key_event) is True
+    assert calls[-1][0] == "plugins"
+
+
+def test_phase5a_panels_render_as_plain_text_and_theme_changes_clear_overlay(window, monkeypatch):
+    win, store, config, *_rest = window
+    import whatsduo.ui.main_window as main_window_module
+
+    class FakePluginManager:
+        def __init__(self):
+            self.cleared = 0
+
+        def panels(self):
+            return [{"id": "p1", "title": "Panel", "text": "<b>plain</b>"}]
+
+        def active_theme_tokens(self):
+            return None
+
+        def clear_theme(self):
+            self.cleared += 1
+
+    fake = FakePluginManager()
+    win.plugin_manager = fake
+    win.refresh_plugin_panels()
+    labels = [
+        label for label in win.findChildren(type(win.status_label))
+        if label.text() == "Panel\n<b>plain</b>"
+    ]
+    assert labels
+    assert labels[0].textFormat() == Qt.TextFormat.PlainText
+    assert any(label.text() == "Signed plugin panels" for label in win.findChildren(type(win.status_label)))
+
+    class FakePreferencesDialog:
+        class DialogCode:
+            Accepted = 1
+
+        def __init__(self, *args, **kwargs):
+            self.change_report = {"theme_changed": True}
+
+        def exec(self):
+            return 1
+
+    monkeypatch.setattr(main_window_module, "PreferencesDialog", FakePreferencesDialog)
+    win.open_preferences()
+    assert fake.cleared == 1
