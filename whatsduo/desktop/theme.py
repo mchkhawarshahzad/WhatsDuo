@@ -152,6 +152,22 @@ class ThemeManager(QObject):
             border: 1px solid {t['border']}; border-radius: 4px; padding: 4px;
         }}
         QListWidget::item:selected {{ background-color: {t['accent']}; color: {t['accent_text']}; }}
+        QFrame#NotificationStatus {{ background-color: {t['surface_alt']}; border: 1px solid {t['border']}; border-radius: 8px; }}
+        QFrame#NotificationStatus QLabel {{ color: {t['muted']}; }}
+        QListWidget#DownloadGrid {{ background: transparent; border: none; padding: 4px; }}
+        QListWidget#DownloadGrid::item {{ background: transparent; border: none; margin: 2px; }}
+        QListWidget#DownloadGrid::item:selected {{ background: transparent; }}
+        QWidget#DownloadCard {{ background-color: {t['surface']}; border: 1px solid {t['border']}; border-radius: 10px; }}
+        QWidget#DownloadCard:hover {{ border-color: {t['accent']}; }}
+        QWidget#DownloadCard[selected="true"] {{ background-color: {t['surface_alt']}; border: 2px solid {t['accent']}; }}
+        QLabel#DownloadTitle {{ color: {t['accent']}; font-size: 18px; font-weight: bold; }}
+        QLabel#DownloadPreview {{ background-color: {t['surface_alt']}; border-radius: 8px; }}
+        QLabel#DownloadName {{ font-weight: 600; }}
+        QLabel#DownloadMeta {{ color: {t['muted']}; font-size: 11px; }}
+        QLabel#DownloadEmpty {{ color: {t['muted']}; font-size: 14px; }}
+        QProgressBar {{ background-color: {t['surface_alt']}; color: {t['text']}; border: 1px solid {t['border']}; border-radius: 6px; text-align: center; min-height: 14px; }}
+        QProgressBar::chunk {{ background-color: {t['accent']}; border-radius: 5px; }}
+        QLineEdit#DownloadSearch, QComboBox#DownloadFilter {{ background-color: {t['surface']}; color: {t['text']}; border: 1px solid {t['border']}; border-radius: 6px; padding: 6px; }}
         QTabWidget::pane {{ border: 1px solid {t['border']}; }}
         QTabBar::tab {{ background: {t['surface']}; color: {t['text']}; padding: 6px 10px; }}
         QTabBar::tab:selected {{ background: {t['surface_alt']}; }}

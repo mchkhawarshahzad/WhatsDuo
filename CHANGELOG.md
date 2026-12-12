@@ -15,6 +15,12 @@ All notable changes to this project are documented here. Versions follow
   and hicolor icons for source checkouts, so Ubuntu/GNOME shows the WhatsDuo
   name and icon instead of the raw app id. Supports dry-run, uninstall and
   custom source/interpreter/data paths; covered by automated tests.
+- The notification centre now shows when Focus mode is suppressing desktop
+  popups, offers a one-click **Turn off focus mode** action, and includes a
+  diagnostic **Test desktop notification** button that bypasses focus mode.
+- The download manager now uses a file-manager-style card grid with image
+  thumbnails, bounded text-file snippet previews and type tiles/icons for
+  other files, progress bars, search/filter, and open-file/open-folder actions.
 
 ### Changed
 
@@ -29,6 +35,12 @@ All notable changes to this project are documented here. Versions follow
 - Removed the bottom status bar and its account-status/shortcut text. Page
   state remains available in account-button tooltips; shortcuts remain
   documented in the user guide.
+
+### Fixed
+
+- Freedesktop desktop notifications now send `org.whatsduo.WhatsDuo` as the
+  `desktop-entry` hint, matching the installed launcher. GNOME can therefore
+  associate popups with WhatsDuo and retain them in its notification list.
 
 ## [1.12.0] — 2026-12-11 — Phase 5a: signed ecosystem foundation
 

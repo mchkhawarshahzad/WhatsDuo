@@ -10,13 +10,17 @@ import datetime as dt
 from pathlib import Path
 from typing import Any, Callable
 
-from PyQt6.QtCore import Qt, QTime, QUrl, pyqtSignal
-from PyQt6.QtGui import QColor, QDesktopServices, QKeySequence
+from PyQt6.QtCore import QFileInfo, QSize, Qt, QTime, QUrl, pyqtSignal
+from PyQt6.QtGui import (
+    QColor, QDesktopServices, QIcon, QImageReader, QKeySequence, QPainter,
+    QPixmap,
+)
 from PyQt6.QtWidgets import (
-    QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
-    QFileDialog, QFormLayout, QHBoxLayout, QKeySequenceEdit, QLabel, QLineEdit,
-    QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QTabWidget,
-    QTimeEdit, QVBoxLayout, QWidget,
+    QAbstractItemView, QApplication, QCheckBox, QColorDialog, QComboBox,
+    QDialog, QDialogButtonBox, QFileDialog, QFileIconProvider, QFormLayout,
+    QFrame, QHBoxLayout, QKeySequenceEdit, QLabel, QLineEdit, QListView,
+    QListWidget, QListWidgetItem, QMessageBox, QProgressBar, QPushButton,
+    QSpinBox, QTabWidget, QTimeEdit, QVBoxLayout, QWidget,
 )
 
 from .. import APP_NAME, __version__
@@ -589,17 +593,248 @@ class PreferencesDialog(QDialog):
         self.accept()
 
 
+FINISHED_DOWNLOAD_STATES = frozenset({
+    "DownloadCompleted", "DownloadCancelled", "DownloadInterrupted", "gone",
+})
+_IMAGE_READ_LIMIT = 25 * 1024 * 1024
+_TEXT_READ_LIMIT = 64 * 1024
+_TEXT_PREVIEW_SUFFIXES = frozenset({
+    ".txt", ".md", ".log", ".csv", ".json", ".xml", ".html", ".htm",
+    ".css", ".js", ".ts", ".py", ".ini", ".conf", ".yaml", ".yml", ".toml",
+})
+_STATUS_COLORS = {
+    "DownloadCompleted": "#25d366",
+    "DownloadCancelled": "#f15c6d",
+    "DownloadInterrupted": "#f15c6d",
+    "gone": "#f15c6d",
+}
+
+
+def _format_bytes(value: int) -> str:
+    amount = float(max(0, int(value)))
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if amount < 1024 or unit == "TB":
+            return f"{int(amount)} B" if unit == "B" else f"{amount:.1f} {unit}"
+        amount /= 1024
+    return f"{amount:.1f} TB"
+
+
+def _pretty_download_state(state: str) -> str:
+    labels = {
+        "requested": "Requested",
+        "DownloadRequested": "Requested",
+        "DownloadInProgress": "Downloading",
+        "DownloadCompleted": "Completed",
+        "DownloadCancelled": "Cancelled",
+        "DownloadInterrupted": "Interrupted",
+        "gone": "Unavailable",
+    }
+    return labels.get(state, state.replace("Download", "").strip().title() or state)
+
+
+def _letter_icon(path: str) -> QIcon:
+    """Draw a bounded type tile when no richer preview is available."""
+    suffix = Path(path).suffix.lstrip(".").upper()[:4] or "FILE"
+    pixmap = QPixmap(128, 128)
+    pixmap.fill(QColor("#e9edef"))
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(QColor("#aab7bf"))
+    painter.setBrush(QColor("#ffffff"))
+    painter.drawRoundedRect(36, 14, 56, 82, 6, 6)
+    painter.setPen(QColor("#54656f"))
+    font = painter.font()
+    font.setBold(True)
+    font.setPointSize(12)
+    painter.setFont(font)
+    painter.drawText(20, 108, 88, 16, Qt.AlignmentFlag.AlignCenter, suffix)
+    painter.end()
+    return QIcon(pixmap)
+
+
+def _text_preview_icon(path: str) -> QIcon:
+    """Render the first few text lines as a small file preview tile."""
+    file_path = Path(path)
+    if file_path.suffix.lower() not in _TEXT_PREVIEW_SUFFIXES:
+        return QIcon()
+    try:
+        if file_path.stat().st_size > _TEXT_READ_LIMIT:
+            return QIcon()
+        text = file_path.read_text(encoding="utf-8", errors="replace")[:500]
+    except OSError:
+        return QIcon()
+    lines = [line.strip()[:26] for line in text.splitlines() if line.strip()][:6]
+    if not lines:
+        return QIcon()
+    pixmap = QPixmap(128, 128)
+    pixmap.fill(QColor("#ffffff"))
+    painter = QPainter(pixmap)
+    painter.setPen(QColor("#54656f"))
+    font = painter.font()
+    font.setPointSize(7)
+    painter.setFont(font)
+    y = 18
+    for line in lines:
+        painter.drawText(8, y, line)
+        y += 16
+    painter.end()
+    return QIcon(pixmap)
+
+
+def _download_thumbnail(path: str, provider: QFileIconProvider) -> QIcon:
+    """Return a scaled image thumbnail or a themed/type icon for any file."""
+    file_path = Path(path)
+    stat = None
+    try:
+        stat = file_path.stat()
+    except OSError:
+        pass
+    icon = QIcon()
+    if stat and stat.st_size <= _IMAGE_READ_LIMIT and file_path.is_file():
+        try:
+            reader = QImageReader(str(file_path))
+            if reader.canRead():
+                reader.setAutoTransform(True)
+                size = reader.size()
+                if size.isValid() and (size.width() > 256 or size.height() > 256):
+                    scale = min(256 / max(1, size.width()), 256 / max(1, size.height()))
+                    reader.setScaledSize(QSize(
+                        max(1, int(size.width() * scale)),
+                        max(1, int(size.height() * scale)),
+                    ))
+                image = reader.read()
+                if not image.isNull():
+                    pixmap = QPixmap.fromImage(image).scaled(
+                        QSize(128, 128),
+                        Qt.AspectRatioMode.KeepAspectRatio,
+                        Qt.TransformationMode.SmoothTransformation,
+                    )
+                    icon = QIcon(pixmap)
+        except (OSError, RuntimeError):
+            icon = QIcon()
+    if icon.isNull():
+        icon = _text_preview_icon(path)
+    if icon.isNull():
+        icon = provider.icon(QFileInfo(str(file_path)))
+    if icon.isNull():
+        icon = _letter_icon(path)
+    return icon
+
+
+class DownloadCard(QFrame):
+    """A compact file-manager-style card for one download."""
+
+    def __init__(self, item: Any, icon: QIcon, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.item = item
+        self.setObjectName("DownloadCard")
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setFixedWidth(220)
+        self.setMinimumHeight(240)
+        self.setToolTip(str(item.path))
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(6)
+
+        self.preview = QLabel()
+        self.preview.setObjectName("DownloadPreview")
+        self.preview.setFixedHeight(128)
+        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.preview.setPixmap(icon.pixmap(120, 120))
+        layout.addWidget(self.preview)
+
+        self.name = QLabel(str(item.filename) or "Download")
+        self.name.setObjectName("DownloadName")
+        self.name.setWordWrap(True)
+        self.name.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.name.setMaximumHeight(36)
+        layout.addWidget(self.name)
+
+        self.status = QLabel(_pretty_download_state(str(item.state)))
+        self.status.setObjectName("DownloadStatus")
+        self.status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        colour = _STATUS_COLORS.get(str(item.state))
+        if colour:
+            self.status.setStyleSheet(f"color: {colour}; font-weight: 600;")
+        layout.addWidget(self.status)
+
+        self.progress = QProgressBar()
+        self.progress.setObjectName("DownloadProgress")
+        self.progress.setTextVisible(True)
+        total = int(getattr(item, "total", 0) or 0)
+        received = int(getattr(item, "received", 0) or 0)
+        if total > 0:
+            self.progress.setRange(0, total)
+            self.progress.setValue(min(received, total))
+            self.progress.setFormat("%p%")
+        elif str(item.state) in FINISHED_DOWNLOAD_STATES:
+            self.progress.setRange(0, 100)
+            self.progress.setValue(100)
+            self.progress.setFormat("%p%")
+        else:
+            self.progress.setRange(0, 0)
+            self.progress.setFormat("Downloading…")
+        layout.addWidget(self.progress)
+
+        size = _format_bytes(received)
+        if total:
+            size = f"{size} / {_format_bytes(total)}"
+        self.size = QLabel(size)
+        self.size.setObjectName("DownloadMeta")
+        self.size.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.size)
+
+        location = Path(str(item.directory)).name or str(item.directory)
+        self.location = QLabel(location)
+        self.location.setObjectName("DownloadMeta")
+        self.location.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.location.setWordWrap(True)
+        self.location.setMaximumHeight(28)
+        self.location.setToolTip(str(item.path))
+        layout.addWidget(self.location)
+        layout.addStretch(1)
+
+
 class NotificationCenterDialog(QDialog):
     """Real, bounded history of notifications received by this application."""
 
     accountRequested = pyqtSignal(str)
 
-    def __init__(self, service: Any, registry: Any, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        service: Any,
+        registry: Any,
+        parent: QWidget | None = None,
+        *,
+        on_disable_focus: Callable[[], None] | None = None,
+    ) -> None:
         super().__init__(parent)
         self.service = service
         self.registry = registry
+        self.on_disable_focus = on_disable_focus
         self.setWindowTitle("Notification centre")
-        self.resize(620, 460)
+        self.resize(660, 500)
+
+        self.focus_banner = QFrame()
+        self.focus_banner.setObjectName("NotificationStatus")
+        self.focus_banner.setFrameShape(QFrame.Shape.NoFrame)
+        self.status_label = QLabel()
+        self.status_label.setObjectName("Hint")
+        self.status_label.setWordWrap(True)
+        self.focus_button = QPushButton("Turn off focus mode")
+        self.focus_button.setObjectName("AccentButton")
+        self.focus_button.clicked.connect(self._disable_focus)
+        self.test_button = QPushButton("Test desktop notification")
+        self.test_button.setToolTip("Sends one test notification even while Focus mode is on")
+        self.test_button.clicked.connect(self._test_notification)
+        banner_layout = QHBoxLayout(self.focus_banner)
+        banner_layout.setContentsMargins(10, 8, 10, 8)
+        banner_layout.setSpacing(8)
+        banner_layout.addWidget(self.status_label, 1)
+        banner_layout.addWidget(self.focus_button)
+        banner_layout.addWidget(self.test_button)
+
         self.list = QListWidget()
         self.list.itemDoubleClicked.connect(self._open_item)
 
@@ -631,7 +866,7 @@ class NotificationCenterDialog(QDialog):
         row.addWidget(mark)
         row.addWidget(copy)
         row.addWidget(clear)
-        row.addStretch()
+        row.addStretch(1)
         row.addWidget(close)
 
         note = QLabel(
@@ -642,12 +877,46 @@ class NotificationCenterDialog(QDialog):
         note.setObjectName("Hint")
 
         layout = QVBoxLayout(self)
+        layout.addWidget(self.focus_banner)
         layout.addLayout(filters)
         layout.addWidget(self.list, 1)
         layout.addWidget(note)
         layout.addLayout(row)
         service.historyChanged.connect(self.refresh)
+        self.test_button.setVisible(callable(getattr(service, "notify_test", None)))
         self.refresh()
+
+    def _focus_enabled(self) -> bool:
+        settings = getattr(
+            getattr(getattr(self.service, "store", None), "config", None),
+            "settings",
+            None,
+        )
+        return bool(getattr(settings, "focus_mode", False))
+
+    def _update_banner(self) -> None:
+        focus = self._focus_enabled()
+        if focus:
+            self.status_label.setText(
+                "Focus mode is ON — desktop notifications and reminders are "
+                "suppressed. Suppressed items are still kept in this history."
+            )
+        else:
+            self.status_label.setText(
+                "Desktop notifications are enabled unless quiet hours, focus "
+                "mode or an account mute applies."
+            )
+        self.focus_button.setVisible(focus and callable(self.on_disable_focus))
+
+    def _disable_focus(self) -> None:
+        if callable(self.on_disable_focus):
+            self.on_disable_focus()
+        self._update_banner()
+
+    def _test_notification(self) -> None:
+        notify_test = getattr(self.service, "notify_test", None)
+        if callable(notify_test):
+            notify_test()
 
     def _visible_records(self) -> list[Any]:
         needle = self.search.text().strip().casefold()
@@ -665,6 +934,7 @@ class NotificationCenterDialog(QDialog):
         return result
 
     def refresh(self) -> None:
+        self._update_banner()
         self.list.clear()
         for record in reversed(self._visible_records()):
             when = dt.datetime.fromtimestamp(record.ts).strftime("%Y-%m-%d %H:%M")
@@ -697,32 +967,189 @@ class NotificationCenterDialog(QDialog):
 
 
 class DownloadsDialog(QDialog):
+    """File-manager-style download view with thumbnails and real controls."""
+
     def __init__(self, manager: Any, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.manager = manager
-        self.setWindowTitle("Download manager")
-        self.resize(560, 360)
+        self.setWindowTitle("Downloads")
+        self.resize(860, 560)
+        self.setMinimumSize(720, 480)
+        self._file_icons = QFileIconProvider()
+        self._icon_cache: dict[tuple[str, int, int], QIcon] = {}
+
+        heading = QLabel("Downloads")
+        heading.setObjectName("DownloadTitle")
+        self.summary = QLabel()
+        self.summary.setObjectName("Hint")
+        header = QHBoxLayout()
+        header.addWidget(heading)
+        header.addStretch(1)
+        header.addWidget(self.summary)
+
+        self.search = QLineEdit()
+        self.search.setObjectName("DownloadSearch")
+        self.search.setPlaceholderText("Filter downloads…")
+        self.search.textChanged.connect(self.refresh)
+        self.filter = QComboBox()
+        self.filter.setObjectName("DownloadFilter")
+        self.filter.addItem("All downloads", "all")
+        self.filter.addItem("Active", "active")
+        self.filter.addItem("Finished", "finished")
+        self.filter.currentIndexChanged.connect(lambda _i: self.refresh())
+        filters = QHBoxLayout()
+        filters.addWidget(self.search, 1)
+        filters.addWidget(self.filter)
+
         self.list = QListWidget()
-        cancel = QPushButton("Cancel selected")
-        cancel.clicked.connect(self._cancel)
-        pause = QPushButton("Pause / resume")
-        pause.clicked.connect(self._pause)
-        clear = QPushButton("Clear finished")
-        clear.clicked.connect(self.manager.clear_finished)
-        folder = QPushButton("Open folder")
-        folder.clicked.connect(self._open_folder)
+        self.list.setObjectName("DownloadGrid")
+        self.list.setViewMode(QListView.ViewMode.IconMode)
+        self.list.setFlow(QListView.Flow.LeftToRight)
+        self.list.setWrapping(True)
+        self.list.setResizeMode(QListView.ResizeMode.Adjust)
+        self.list.setMovement(QListView.Movement.Static)
+        self.list.setUniformItemSizes(True)
+        self.list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.list.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.list.setFrameShape(QFrame.Shape.NoFrame)
+        self.list.setSpacing(12)
+        self.list.setGridSize(QSize(240, 260))
+        self.list.itemDoubleClicked.connect(lambda _item: self._open_file())
+        self.list.itemSelectionChanged.connect(self._update_actions)
+
+        self.empty = QLabel("No downloads yet")
+        self.empty.setObjectName("DownloadEmpty")
+        self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty.hide()
+
+        self.cancel_button = QPushButton("Cancel selected")
+        self.cancel_button.clicked.connect(self._cancel)
+        self.pause_button = QPushButton("Pause / resume")
+        self.pause_button.clicked.connect(self._pause)
+        self.clear_button = QPushButton("Clear finished")
+        self.clear_button.clicked.connect(self.manager.clear_finished)
+        self.open_file_button = QPushButton("Open file")
+        self.open_file_button.clicked.connect(self._open_file)
+        self.open_folder_button = QPushButton("Open folder")
+        self.open_folder_button.clicked.connect(self._open_folder)
+        self.close_button = QPushButton("Close")
+        self.close_button.clicked.connect(self.accept)
         row = QHBoxLayout()
-        for button in (cancel, pause, clear, folder):
-            row.addWidget(button)
+        row.addWidget(self.cancel_button)
+        row.addWidget(self.pause_button)
+        row.addWidget(self.clear_button)
+        row.addStretch(1)
+        row.addWidget(self.open_file_button)
+        row.addWidget(self.open_folder_button)
+        row.addWidget(self.close_button)
+
         layout = QVBoxLayout(self)
-        layout.addWidget(self.list)
+        layout.addLayout(header)
+        layout.addLayout(filters)
+        layout.addWidget(self.list, 1)
+        layout.addWidget(self.empty, 1)
         layout.addLayout(row)
         manager.changed.connect(self.refresh)
         self.refresh()
 
+    def _thumbnail_for(self, path: str) -> QIcon:
+        file_path = Path(path)
+        key = None
+        try:
+            stat = file_path.stat()
+            key = (str(file_path), stat.st_mtime_ns, stat.st_size)
+            if key in self._icon_cache:
+                return self._icon_cache[key]
+        except OSError:
+            pass
+        icon = _download_thumbnail(path, self._file_icons)
+        if key is not None:
+            if len(self._icon_cache) > 100:
+                self._icon_cache.clear()
+            self._icon_cache[key] = icon
+        return icon
+
+    def _visible_items(self) -> list[tuple[int, Any]]:
+        needle = self.search.text().strip().casefold()
+        mode = self.filter.currentData() or "all"
+        result: list[tuple[int, Any]] = []
+        for index, item in enumerate(self.manager.items):
+            state = str(item.state)
+            finished = state in FINISHED_DOWNLOAD_STATES
+            if mode == "active" and finished:
+                continue
+            if mode == "finished" and not finished:
+                continue
+            haystack = f"{item.filename} {item.path} {_pretty_download_state(state)}".casefold()
+            if needle and needle not in haystack:
+                continue
+            result.append((index, item))
+        return result
+
+    def refresh(self) -> None:
+        selected = self._selected()
+        selected_path = str(selected.path) if selected is not None else ""
+        self.list.clear()
+        visible = self._visible_items()
+        restore_row = None
+        for row, (index, item) in enumerate(visible):
+            qitem = QListWidgetItem()
+            qitem.setData(Qt.ItemDataRole.UserRole, index)
+            qitem.setData(Qt.ItemDataRole.UserRole + 1, item.path)
+            qitem.setSizeHint(QSize(230, 250))
+            self.list.addItem(qitem)
+            card = DownloadCard(item, self._thumbnail_for(item.path))
+            # Let the QListWidget viewport handle selection/double-click.
+            card.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+            self.list.setItemWidget(qitem, card)
+            if selected_path and item.path == selected_path:
+                restore_row = row
+
+        has_items = bool(visible)
+        self.list.setVisible(has_items)
+        self.empty.setVisible(not has_items)
+        if not has_items:
+            self.empty.setText(
+                "No downloads yet" if not self.manager.items else "No downloads match this filter"
+            )
+        if has_items:
+            if restore_row is not None:
+                self.list.setCurrentRow(restore_row)
+            elif self.list.currentRow() < 0:
+                self.list.setCurrentRow(0)
+
+        total = len(self.manager.items)
+        active = sum(1 for i in self.manager.items if i.state not in FINISHED_DOWNLOAD_STATES)
+        self.summary.setText(f"{total} item{'s' if total != 1 else ''} · {active} active")
+        self._update_actions()
+
     def _selected(self):
-        row = self.list.currentRow()
-        return self.manager.items[row] if 0 <= row < len(self.manager.items) else None
+        item = self.list.currentItem()
+        if item is None:
+            return None
+        index = item.data(Qt.ItemDataRole.UserRole)
+        if not isinstance(index, int) or not 0 <= index < len(self.manager.items):
+            return None
+        return self.manager.items[index]
+
+    def _update_actions(self) -> None:
+        current_row = self.list.currentRow()
+        for row in range(self.list.count()):
+            card = self.list.itemWidget(self.list.item(row))
+            if isinstance(card, DownloadCard):
+                card.setProperty("selected", "true" if row == current_row else "false")
+                card.style().unpolish(card)
+                card.style().polish(card)
+        item = self._selected()
+        active = item is not None and str(item.state) not in FINISHED_DOWNLOAD_STATES
+        self.cancel_button.setEnabled(active)
+        self.pause_button.setEnabled(active)
+        self.open_file_button.setEnabled(item is not None and Path(str(item.path)).is_file())
+        self.open_folder_button.setEnabled(item is not None)
+        self.clear_button.setEnabled(
+            any(str(i.state) in FINISHED_DOWNLOAD_STATES for i in self.manager.items)
+        )
 
     def _cancel(self) -> None:
         item = self._selected()
@@ -734,16 +1161,15 @@ class DownloadsDialog(QDialog):
         if item:
             self.manager.toggle_pause(item)
 
+    def _open_file(self) -> None:
+        item = self._selected()
+        if item and Path(str(item.path)).is_file():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(item.path)))
+
     def _open_folder(self) -> None:
         item = self._selected()
         if item:
-            QDesktopServices.openUrl(QUrl.fromLocalFile(item.directory))
-
-    def refresh(self) -> None:
-        self.list.clear()
-        for item in self.manager.items:
-            size = f"{item.received}/{item.total} B" if item.total else f"{item.received} B"
-            self.list.addItem(f"{item.filename} — {item.state} — {size}\n    {item.path}")
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(item.directory)))
 
 
 def show_about(parent: QWidget | None = None) -> None:

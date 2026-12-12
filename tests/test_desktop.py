@@ -9,9 +9,9 @@ try:
 except ImportError as exc:  # missing system Qt libraries, not just the wheel
     pytest.skip(f"Qt runtime unavailable: {exc}", allow_module_level=True)
 
-from whatsduo.core.models import AppSettings
-from whatsduo.core.notification_history import build_draft
-from whatsduo.core.models import Account
+from whatsduo import APP_ID
+from whatsduo.core.models import Account, AppSettings
+from whatsduo.core.notification_history import NotificationHistory, build_draft
 from whatsduo.desktop.autostart import AutostartManager
 
 
@@ -45,6 +45,9 @@ def test_theme_tokens_and_manual_override(qapp):
     assert "QMenuBar" in sheet
     assert "QStatusBar" not in sheet
     assert "#Sidebar" not in sheet
+    assert "#NotificationStatus" in sheet
+    assert "#DownloadCard" in sheet
+    assert "QProgressBar" in sheet
 
 
 def test_sound_player_handles_missing_backend_and_file(qapp, tmp_path):
@@ -75,6 +78,39 @@ def test_notification_backend_without_session_bus(qapp):
     if not backend.available():
         draft = build_draft(Account("a", "Work"), AppSettings(), "Alice", "Hello")
         assert backend.notify(draft, ["default", "Open chat"]) == 0
+
+
+def test_notification_identity_hints_match_installed_desktop_entry(qapp):
+    from whatsduo.desktop.notifications import fallback_notify_args, notification_hints
+
+    draft = build_draft(Account("a", "Work"), AppSettings(), "Alice", "Hello")
+    hints = notification_hints(draft)
+    assert hints["desktop-entry"] == APP_ID
+    assert f"--hint=STRING:desktop-entry:{APP_ID}" in fallback_notify_args(draft)
+    assert draft.summary in fallback_notify_args(draft)
+
+
+def test_test_notification_bypasses_focus_mode(qapp, tmp_path, monkeypatch):
+    from whatsduo.core.config import ConfigStore
+    from whatsduo.desktop.notifications import NotificationService
+
+    store = ConfigStore(tmp_path / "data")
+    config = store.load()
+    config.settings.focus_mode = True
+    history = NotificationHistory(config.notification_history, 50)
+    config.notification_history = history.records
+    service = NotificationService(store, history)
+    calls = []
+    monkeypatch.setattr(service.backend, "notify", lambda *args, **kwargs: calls.append(args) or 7)
+
+    assert service.notify_test() is True
+    assert len(calls) == 1
+    draft, actions, replace_id = calls[0][:3]
+    assert draft.deliver is True
+    assert "desktop notifications" in draft.summary.lower()
+    assert actions == ["default", "Open WhatsDuo"]
+    assert replace_id == 0
+    assert history.records == []
 
 
 def test_notification_service_records_local_reminder(qapp, tmp_path, monkeypatch):

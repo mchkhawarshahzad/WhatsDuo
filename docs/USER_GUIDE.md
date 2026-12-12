@@ -120,13 +120,13 @@ show each page's state; the bottom status bar and shortcut hint have been remove
 | Accounts → Next / Previous account | Cycle through accounts |
 | Accounts → Remove active | Delete the account **and** its session directory after teardown; its local reminders are deleted too |
 | Chat → Find in page | Search text in the currently rendered page (`Alt+F`); forward/backward, match case, `Esc` to close. Not a global chat search |
-| Chat → Notification centre | Bounded local history with text search, account filter, unread-only toggle, copy-selected-text; double-click jumps to the account |
+| Chat → Notification centre | Bounded local history with text search, account filter, unread-only toggle and copy-selected-text; focus-mode banner, one-click disable, diagnostic desktop-notification test; double-click jumps to the account |
 | Chat → Focus mode | Suppress all app notifications (manual or scheduled quiet hours), including reminder notifications |
 | Chat → Reload (F5) | Reload the active WhatsApp Web page |
 | Chat → Free RAM | Suspend inactive accounts and clear HTTP caches |
 | Tools → Templates | Add/edit/delete/search message templates and copy one to the clipboard |
 | Tools → Reminders | Add/delete local account reminders, mark them done or clear completed ones |
-| Tools → Downloads | Live download list with cancel, pause/resume, open folder, clear finished |
+| Tools → Downloads | File-manager-style card grid with image thumbnails, text snippet previews and type tiles/icons, progress bars, filter, cancel/pause, open file/folder and clear finished |
 | Tools → AI text tools | Consent-gated rewrite/translation on text you paste; exact request preview, Secret Service API-key management and clipboard-only results |
 | Tools → Isolated processes | Opt-in one-process-per-account workspace with real per-account proxies, capability negotiation and separate worker windows (`Ctrl+Shift+P`) |
 | Tools → Matrix API prototype | Verify a Matrix access token and list joined room IDs through two official endpoints; exact disclosure and Secret Service token storage |
@@ -142,7 +142,9 @@ show each page's state; the bottom status bar and shortcut hint have been remove
 
 ## Notifications
 
-Native freedesktop notifications are delivered over D-Bus. Clicking one calls
+Native freedesktop notifications are delivered over D-Bus with the installed
+`org.whatsduo.WhatsDuo` desktop-entry hint, so GNOME can show the correct app
+name/icon and keep the popup in its notification list. Clicking one calls
 WhatsApp Web's own notification click handler and focuses the correct account.
 There is **no quick-reply button** — WhatsApp Web does not expose that
 capability (see `docs/RESTRICTIONS.md`).
@@ -153,8 +155,11 @@ previews. Globally: hide previews, focus mode, quiet-hours schedule, and
 notification history size.
 
 Fallback chain when no notification daemon is present: `notify-send` → tray
-bubble. Suppressed and muted notifications are still recorded in the
-notification centre (with the reason).
+bubble; the CLI fallback carries the same desktop-entry hint. Suppressed and
+muted notifications are still recorded in the notification centre (with the
+reason). The centre shows a prominent banner when Focus mode is ON, with a
+**Turn off focus mode** button and a **Test desktop notification** button that
+bypasses focus mode once for diagnostics.
 
 ## Productivity
 
@@ -199,7 +204,9 @@ app fires the reminder. Records are capped at 200.
 The centre shows notifications this application received or suppressed — not a
 WhatsApp unread-message list. Filter by text, account or unread state; double-
 click an entry to jump to its account, or use **Copy selected text** to copy the
-title and body. The history limit is configurable in Preferences.
+title and body. A banner explains when desktop popups are suppressed by Focus
+mode and lets you disable it or send one diagnostic test notification. The
+history limit is configurable in Preferences.
 
 ## AI text tools (optional)
 
@@ -463,7 +470,10 @@ custom debug runs.
 
 Downloads go to the configured directory (default `~/Downloads`) with
 sanitised, non-clobbering filenames. Optionally ask for a location each time.
-The download manager shows progress and can cancel/pause. Idle account
+The download manager presents a file-manager-style card grid: images show a
+scaled thumbnail, text files show a bounded snippet preview and other files show a type tile/icon, and each card includes
+status, progress, size and destination. Search/filter, cancel/pause, open file,
+open folder and clear-finished actions remain available. Idle account
 suspension, HTTP cache budgets and "Free RAM" control memory use.
 
 ## Signed plugins, themes and verified updates
@@ -540,6 +550,7 @@ implemented.
 | Symptom | Action |
 | --- | --- |
 | Ubuntu dock shows `org.whatsduo.WhatsDuo` or a generic icon | For a source checkout, run `scripts/install-user-desktop.sh`, restart the app, and log out/in if GNOME keeps a cached icon. Packaged installs already include the launcher and icon |
+| No desktop notification popups | Check the notification-centre banner: Focus mode, quiet hours or an account mute may be suppressing them. Use **Turn off focus mode** or **Test desktop notification**; also verify a freedesktop notification daemon is running |
 | No tray icon | GNOME needs AppIndicator/KStatusNotifierItem support; otherwise use **Help → Quit** in the top navigation bar and D-Bus `Show` |
 | No notifications | Check a notification daemon is running; `notify-send` is the fallback; check focus mode and per-account mute |
 | No sound | Install `paplay`/`pw-play`/`canberra-gtk-play` or use a `.wav` file with QtMultimedia |

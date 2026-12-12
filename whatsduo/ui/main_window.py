@@ -602,9 +602,18 @@ class MainWindow(QMainWindow):
     def open_notification_center(self) -> None:
         if not self.notifications:
             return
-        dialog = NotificationCenterDialog(self.notifications, self.registry, self)
+        dialog = NotificationCenterDialog(
+            self.notifications,
+            self.registry,
+            self,
+            on_disable_focus=self._disable_focus_mode,
+        )
         dialog.accountRequested.connect(self.switch_to_account)
         dialog.exec()
+
+    def _disable_focus_mode(self) -> None:
+        if self.config.settings.focus_mode:
+            self.toggle_focus()
 
     def open_downloads(self) -> None:
         if self.downloads:

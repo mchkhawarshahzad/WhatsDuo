@@ -14,7 +14,7 @@ except ImportError as exc:  # missing system Qt libraries, not just the wheel
     pytest.skip(f"Qt runtime unavailable: {exc}", allow_module_level=True)
 
 from PyQt6.QtCore import QObject, Qt, pyqtSignal
-from PyQt6.QtGui import QAction
+from PyQt6.QtGui import QAction, QColor, QImage
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QMenu, QMenuBar, QPushButton,
@@ -26,7 +26,10 @@ from whatsduo.core.config import ConfigStore
 from whatsduo.core.notification_history import NotificationHistory, build_draft
 from whatsduo.core.models import Account, AppSettings
 from whatsduo.core.security import hash_pin
-from whatsduo.ui.dialogs import AccountDialog, NotificationCenterDialog, PreferencesDialog
+from whatsduo.ui.dialogs import (
+    AccountDialog, DownloadCard, DownloadsDialog, NotificationCenterDialog,
+    PreferencesDialog,
+)
 from whatsduo.ui.main_window import MainWindow
 from whatsduo.ui.security_dialog import PassphraseDialog, SecurityDialog
 
@@ -119,10 +122,12 @@ class FakeNotifications(QObject):
     openAccount = pyqtSignal(str)
     historyChanged = pyqtSignal()
 
-    def __init__(self):
+    def __init__(self, store=None):
         super().__init__()
+        self.store = store
         self.history = NotificationHistory(limit=10)
         self.sound_tests = []
+        self.test_notifications = 0
 
     def test_sound(self, path):
         self.sound_tests.append(path)
@@ -140,6 +145,10 @@ class FakeNotifications(QObject):
         self.reminders_fired = getattr(self, "reminders_fired", []) + [(account.id, reminder)]
         self.history.add(build_draft(account, AppSettings(), "Reminder", "note"), ts=1)
         return None
+
+    def notify_test(self):
+        self.test_notifications += 1
+        return True
 
 
 class FakeTray(QObject):
@@ -183,7 +192,7 @@ def window(qapp, tmp_path):
     config = store.load()
     registry = AccountRegistry(store, config)
     sessions = FakeSessions(registry)
-    notifications = FakeNotifications()
+    notifications = FakeNotifications(store)
     tray = FakeTray()
     downloads = FakeDownloads()
     win = MainWindow(
@@ -841,3 +850,72 @@ def test_phase5a_panels_render_as_plain_text_and_theme_changes_clear_overlay(win
     monkeypatch.setattr(main_window_module, "PreferencesDialog", FakePreferencesDialog)
     win.open_preferences()
     assert fake.cleared == 1
+
+
+def test_notification_center_focus_banner_and_test_notification(window):
+    win, store, config, registry, sessions, notifications, tray = window
+    config.settings.focus_mode = True
+    dialog = NotificationCenterDialog(
+        notifications,
+        registry,
+        win,
+        on_disable_focus=lambda: setattr(config.settings, "focus_mode", False),
+    )
+    assert "Focus mode is ON" in dialog.status_label.text()
+    assert dialog.focus_button.isHidden() is False
+    assert dialog.test_button.isHidden() is False
+
+    dialog.focus_button.click()
+    assert config.settings.focus_mode is False
+    assert dialog.focus_button.isHidden() is True
+    dialog.test_button.click()
+    assert notifications.test_notifications == 1
+
+
+def test_download_manager_shows_file_cards_thumbnails_and_filters(window, tmp_path):
+    from whatsduo.desktop.downloads import DownloadItem, DownloadManager
+
+    win, store, config, registry, sessions, notifications, tray = window
+    image_path = tmp_path / "photo.png"
+    image = QImage(8, 8, QImage.Format.Format_RGB32)
+    image.fill(QColor("#25d366"))
+    assert image.save(str(image_path)) is True
+    text_path = tmp_path / "notes.txt"
+    text_path.write_text("hello", encoding="utf-8")
+
+    manager = DownloadManager()
+    manager.items.append(DownloadItem(
+        request=SimpleNamespace(), filename=image_path.name,
+        directory=str(tmp_path), received=64, total=64,
+        state="DownloadCompleted",
+    ))
+    manager.items.append(DownloadItem(
+        request=SimpleNamespace(), filename=text_path.name,
+        directory=str(tmp_path), received=5, total=5,
+        state="DownloadCompleted",
+    ))
+    dialog = DownloadsDialog(manager, win)
+    assert dialog.list.count() == 2
+    first_card = dialog.list.itemWidget(dialog.list.item(0))
+    second_card = dialog.list.itemWidget(dialog.list.item(1))
+    assert isinstance(first_card, DownloadCard)
+    assert isinstance(second_card, DownloadCard)
+    from whatsduo.ui.dialogs import _text_preview_icon
+
+    assert first_card.preview.pixmap().isNull() is False
+    assert second_card.preview.pixmap().isNull() is False
+    assert _text_preview_icon(str(text_path)).isNull() is False
+    assert dialog.cancel_button.isEnabled() is False
+    assert dialog.open_file_button.isEnabled() is True
+    assert first_card.property("selected") == "true"
+    dialog.list.setCurrentRow(1)
+    assert first_card.property("selected") == "false"
+    assert second_card.property("selected") == "true"
+
+    dialog.search.setText("notes")
+    assert dialog.list.count() == 1
+    dialog.search.setText("")
+    dialog.filter.setCurrentIndex(1)  # Active
+    assert dialog.list.count() == 0
+    dialog.filter.setCurrentIndex(2)  # Finished
+    assert dialog.list.count() == 2
