@@ -110,30 +110,41 @@ class ThemeManager(QObject):
         return f"""
         QMainWindow, QDialog {{ background-color: {t['bg']}; color: {t['text']}; }}
         QWidget {{ color: {t['text']}; }}
-        #Sidebar {{ background-color: {t['bg']}; border-right: 1px solid {t['border']}; }}
-        #Brand {{ color: {t['accent']}; font-size: 16px; font-weight: bold; padding-bottom: 4px; }}
+        QWidget#TopNavbar {{ background-color: {t['surface_alt']}; border-bottom: 1px solid {t['border']}; }}
+        QWidget#NavbarHeader {{ background-color: {t['surface_alt']}; }}
+        QWidget#AccountBar {{ background-color: {t['bg']}; border-top: 1px solid {t['border']}; }}
+        QWidget#PluginPanelRow {{ background-color: {t['surface']}; border-top: 1px solid {t['border']}; }}
+        QScrollArea#AccountScroll {{ background: transparent; border: none; }}
+        QWidget#AccountScrollContent {{ background: transparent; }}
+        QMenuBar {{ background-color: transparent; color: {t['text']}; }}
+        QMenuBar::item {{ background: transparent; padding: 6px 10px; }}
+        QMenuBar::item:selected {{ background: {t['surface']}; border-radius: 4px; }}
+        QMenu {{ background-color: {t['surface']}; color: {t['text']}; border: 1px solid {t['border']}; }}
+        QMenu::item {{ padding: 6px 22px; }}
+        QMenu::item:selected {{ background-color: {t['accent']}; color: {t['accent_text']}; }}
+        QStatusBar {{ background-color: {t['surface_alt']}; color: {t['muted']}; border-top: 1px solid {t['border']}; }}
+        #Brand {{ color: {t['accent']}; font-size: 16px; font-weight: bold; padding: 0 6px; }}
         #Hint {{ color: {t['muted']}; font-size: 11px; }}
         #StatusLabel {{ color: {t['muted']}; font-size: 11px; }}
         QPushButton#AccountButton {{
-            color: {t['text']}; background-color: {t['surface']}; border: none;
-            border-radius: 8px; padding: 9px; text-align: left; font-weight: 600;
+            color: {t['text']}; background-color: {t['surface']}; border: 1px solid {t['border']};
+            border-radius: 6px; padding: 6px 10px; text-align: center; font-weight: 600;
         }}
         QPushButton#AccountButton:hover {{ background-color: {t['surface_alt']}; }}
         QPushButton#AccountButton:checked {{ background-color: {t['accent']}; color: {t['accent_text']}; }}
-        QPushButton#SideButton {{
+        QPushButton#SideButton, QPushButton#NavButton {{
             color: {t['text']}; background-color: {t['surface']}; border: 1px solid {t['border']};
             border-radius: 6px; padding: 7px;
         }}
-        QPushButton#SideButton:hover {{ border-color: {t['accent']}; }}
+        QPushButton#SideButton:hover, QPushButton#NavButton:hover {{ border-color: {t['accent']}; }}
         QPushButton#AccentButton {{
             color: {t['accent']}; background-color: transparent; border: 1px dashed {t['accent']};
-            border-radius: 8px; padding: 8px; font-weight: bold;
+            border-radius: 6px; padding: 6px 10px; font-weight: bold;
         }}
         QPushButton#AccentButton:hover {{ background-color: {t['surface_alt']}; }}
         QPushButton#EdgeButton {{
-            background-color: {t['surface_alt']}; color: {t['accent']}; border: none;
-            border-left: 1px solid {t['border']}; border-right: 2px solid {t['accent']};
-            font-weight: bold; font-size: 15px;
+            background-color: {t['surface']}; color: {t['accent']}; border: 1px solid {t['border']};
+            border-radius: 6px; font-weight: bold; font-size: 14px;
         }}
         QPushButton#EdgeButton:hover {{ background-color: {t['accent']}; color: {t['accent_text']}; }}
         QLabel#Placeholder {{ color: {t['muted']}; font-size: 14px; }}

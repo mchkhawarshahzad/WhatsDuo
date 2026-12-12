@@ -13,10 +13,10 @@ from pathlib import Path
 from typing import Any
 
 from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSlot
-from PyQt6.QtGui import QKeySequence
+from PyQt6.QtGui import QAction, QKeySequence
 from PyQt6.QtWidgets import (
-    QApplication, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
-    QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
+    QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenuBar,
+    QMessageBox, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from .. import APP_NAME, __version__
@@ -118,16 +118,16 @@ class MainWindow(QMainWindow):
 
         self.central = QWidget()
         self.setCentralWidget(self.central)
-        main_layout = QHBoxLayout(self.central)
+        main_layout = QVBoxLayout(self.central)
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
 
-        self.sidebar = self._build_sidebar()
-        self.toggle_btn = QPushButton("◀")
-        self.toggle_btn.setObjectName("EdgeButton")
-        self.toggle_btn.setFixedWidth(26)
-        self.toggle_btn.setToolTip("Hide / show sidebar (Alt+S)")
-        self.toggle_btn.clicked.connect(self.toggle_sidebar)
+        # The old left sidebar is gone. A compact top navbar keeps the menu
+        # and account controls reachable without taking horizontal space from
+        # the conversation. ``sidebar`` is retained as a null compatibility
+        # attribute so older integrations do not raise AttributeError.
+        self.sidebar = None
+        self.navbar = self._build_navbar()
 
         self.stack = QStackedWidget()
         self.placeholder = self._make_placeholder(
@@ -142,16 +142,17 @@ class MainWindow(QMainWindow):
         self.find_bar.findRequested.connect(self._on_find_requested)
         self.find_bar.closed.connect(self._on_find_closed)
         self.content_area = QWidget()
+        self.content_area.setObjectName("ContentArea")
         content_layout = QVBoxLayout(self.content_area)
         content_layout.setContentsMargins(0, 0, 0, 0)
         content_layout.setSpacing(0)
         content_layout.addWidget(self.find_bar)
         content_layout.addWidget(self.stack, 1)
 
-        main_layout.addWidget(self.sidebar)
-        main_layout.addWidget(self.toggle_btn)
+        main_layout.addWidget(self.navbar)
         main_layout.addWidget(self.content_area, 1)
 
+        self._build_status_bar()
         self.lock_overlay = LockOverlay(self._verify_pin, self.central)
         self.lock_overlay.hide()
         self.lock_overlay.unlocked.connect(self._unlock)
@@ -172,76 +173,147 @@ class MainWindow(QMainWindow):
         self.activity_timer.start(10_000)
 
     # -- construction helpers ---------------------------------------------
-    def _build_sidebar(self) -> QScrollArea:
-        # Scrollable so a large account list never pushes controls off-screen.
-        sidebar = QScrollArea()
-        sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(180)
-        sidebar.setWidgetResizable(True)
-        sidebar.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        content = QWidget()
-        layout = QVBoxLayout(content)
-        self.sidebar_layout = layout
-        layout.setContentsMargins(10, 12, 10, 12)
-        layout.setSpacing(6)
+    def _build_navbar(self) -> QWidget:
+        """Build the top navigation bar that replaces the old left sidebar."""
+        navbar = QWidget()
+        navbar.setObjectName("TopNavbar")
+        outer = QVBoxLayout(navbar)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        header = QWidget()
+        header.setObjectName("NavbarHeader")
+        header_layout = QHBoxLayout(header)
+        header_layout.setContentsMargins(10, 6, 10, 6)
+        header_layout.setSpacing(10)
         brand = QLabel(APP_NAME)
         brand.setObjectName("Brand")
-        brand.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(brand)
+        brand.setAlignment(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft)
+        header_layout.addWidget(brand)
 
-        self.account_layout = QVBoxLayout()
+        self.menu_bar = QMenuBar(header)
+        self.menu_bar.setObjectName("TopMenuBar")
+        self.menu_bar.setNativeMenuBar(False)
+        header_layout.addWidget(self.menu_bar)
+        header_layout.addStretch(1)
+
+        self.toggle_btn = QPushButton("▲")
+        self.toggle_btn.setObjectName("EdgeButton")
+        self.toggle_btn.setFixedWidth(30)
+        self.toggle_btn.setToolTip("Hide / show navigation bar (Alt+S)")
+        self.toggle_btn.clicked.connect(self.toggle_navbar)
+        header_layout.addWidget(self.toggle_btn)
+        outer.addWidget(header)
+        self.navbar_expanded = True
+
+        self.nav_actions: dict[str, QAction] = {}
+        self.nav_menus: dict[str, Any] = {}
+        accounts = self.menu_bar.addMenu("&Accounts")
+        self.nav_menus["accounts"] = accounts
+        self._add_action(accounts, "+ Add account", self.add_account)
+        self._add_action(accounts, "Account settings", self.edit_active_account)
+        self._add_action(accounts, "Next account", self.next_account)
+        self._add_action(accounts, "Previous account", self.previous_account)
+        self._add_action(accounts, "Remove active", self.remove_active)
+
+        chat = self.menu_bar.addMenu("&Chat")
+        self.nav_menus["chat"] = chat
+        self._add_action(chat, "Find in page", self.open_find)
+        self._add_action(chat, "Notification centre", self.open_notification_center)
+        self._add_action(chat, "Focus mode", self.toggle_focus)
+        self.focus_button = self.nav_actions["Focus mode"]
+        self._add_action(chat, "Reload (F5)", self.reload_active)
+        self._add_action(chat, "Free RAM", self.free_memory)
+
+        tools = self.menu_bar.addMenu("&Tools")
+        self.nav_menus["tools"] = tools
+        self._add_action(tools, "Templates", self.open_templates)
+        self._add_action(tools, "Reminders", self.open_reminders)
+        self._add_action(tools, "Downloads", self.open_downloads)
+        self._add_action(tools, "AI text tools", self.open_ai_tools)
+        self._add_action(tools, "Isolated processes", self.open_isolated_workspace)
+        self._add_action(tools, "Matrix API prototype", self.open_matrix_prototype)
+
+        view = self.menu_bar.addMenu("&View")
+        self.nav_menus["view"] = view
+        self._add_action(view, "Detach to window", self.detach_active)
+        self._add_action(view, "Mini chat window", self.detach_mini)
+        self._add_action(view, "Lock now", self.lock)
+
+        settings = self.menu_bar.addMenu("&Settings")
+        self.nav_menus["settings"] = settings
+        self._add_action(settings, "Preferences", self.open_preferences)
+        self._add_action(settings, "Security & backup", self.open_security_center)
+        self._add_action(settings, "Plugins & themes", self.open_plugins)
+        self._add_action(settings, "Check for updates", self.open_updates)
+
+        help_menu = self.menu_bar.addMenu("&Help")
+        self.nav_menus["help"] = help_menu
+        self._add_action(help_menu, "About", lambda: show_about(self))
+        self._add_action(help_menu, "Quit", self.quit_app)
+
+        self.navbar_content = QWidget()
+        self.navbar_content.setObjectName("NavbarContent")
+        content_layout = QVBoxLayout(self.navbar_content)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(0)
+
+        self.account_bar = QWidget()
+        self.account_bar.setObjectName("AccountBar")
+        account_bar_layout = QHBoxLayout(self.account_bar)
+        account_bar_layout.setContentsMargins(10, 6, 10, 6)
+        account_bar_layout.setSpacing(8)
+
+        self.account_scroll = QScrollArea()
+        self.account_scroll.setObjectName("AccountScroll")
+        self.account_scroll.setWidgetResizable(True)
+        self.account_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.account_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.account_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.account_scroll.setFixedHeight(44)
+        self.account_content = QWidget()
+        self.account_content.setObjectName("AccountScrollContent")
+        self.account_layout = QHBoxLayout(self.account_content)
+        self.account_layout.setContentsMargins(0, 0, 0, 0)
         self.account_layout.setSpacing(6)
-        layout.addLayout(self.account_layout)
+        self.account_layout.addStretch(1)
+        self.account_scroll.setWidget(self.account_content)
+        account_bar_layout.addWidget(self.account_scroll, 1)
 
-        add = QPushButton("+ Add account")
-        add.setObjectName("AccentButton")
-        add.clicked.connect(self.add_account)
-        layout.addWidget(add)
+        self.add_account_button = QPushButton("+ Add account")
+        self.add_account_button.setObjectName("AccentButton")
+        self.add_account_button.clicked.connect(self.add_account)
+        account_bar_layout.addWidget(self.add_account_button)
+        content_layout.addWidget(self.account_bar)
 
-        for label, callback in (
-            ("Account settings", self.edit_active_account),
-            ("Find in page", self.open_find),
-            ("Notification centre", self.open_notification_center),
-            ("Templates", self.open_templates),
-            ("Reminders", self.open_reminders),
-            ("Downloads", self.open_downloads),
-            ("Focus mode", self.toggle_focus),
-            ("Preferences", self.open_preferences),
-            ("Security & backup", self.open_security_center),
-            ("AI text tools", self.open_ai_tools),
-            ("Isolated processes", self.open_isolated_workspace),
-            ("Matrix API prototype", self.open_matrix_prototype),
-            ("Plugins & themes", self.open_plugins),
-            ("Check for updates", self.open_updates),
-            ("Detach to window", self.detach_active),
-            ("Mini chat window", self.detach_mini),
-            ("Lock now", self.lock),
-            ("Free RAM", self.free_memory),
-            ("Reload (F5)", self.reload_active),
-            ("Remove active", self.remove_active),
-            ("About", lambda: show_about(self)),
-            ("Quit", self.quit_app),
-        ):
-            button = QPushButton(label)
-            button.setObjectName("SideButton")
-            button.clicked.connect(callback)
-            layout.addWidget(button)
-            if label == "Focus mode":
-                self.focus_button = button
+        self.plugin_panel_row = QWidget()
+        self.plugin_panel_row.setObjectName("PluginPanelRow")
+        self.plugin_panel_layout = QHBoxLayout(self.plugin_panel_row)
+        self.plugin_panel_layout.setContentsMargins(10, 6, 10, 6)
+        self.plugin_panel_layout.setSpacing(10)
+        self.plugin_panel_row.hide()
+        content_layout.addWidget(self.plugin_panel_row)
+        outer.addWidget(self.navbar_content)
+        return navbar
 
-        self.plugin_panel_layout = QVBoxLayout()
-        layout.addLayout(self.plugin_panel_layout)
-        layout.addStretch()
+    def _add_action(self, menu: Any, label: str, callback: Any) -> QAction:
+        action = QAction(label, self)
+        action.triggered.connect(lambda checked=False, cb=callback: cb())
+        menu.addAction(action)
+        self.nav_actions[label] = action
+        return action
+
+    def _build_status_bar(self) -> None:
         self.status_label = QLabel("Ready")
         self.status_label.setObjectName("StatusLabel")
         self.status_label.setWordWrap(True)
-        layout.addWidget(self.status_label)
-        hint = QLabel("Alt+1..9 switch · Alt+S sidebar")
-        hint.setObjectName("Hint")
-        hint.setWordWrap(True)
-        layout.addWidget(hint)
-        sidebar.setWidget(content)
-        return sidebar
+        self.navbar_hint = QLabel("Alt+1..9 switch · Alt+S navigation")
+        self.navbar_hint.setObjectName("Hint")
+        bar = self.statusBar()
+        bar.setObjectName("StatusBar")
+        bar.setSizeGripEnabled(False)
+        bar.addWidget(self.status_label, 1)
+        bar.addPermanentWidget(self.navbar_hint)
 
     def _make_placeholder(self, title: str, detail: str) -> QWidget:
         page = QWidget()
@@ -300,6 +372,7 @@ class MainWindow(QMainWindow):
             button = QPushButton(account.name)
             button.setObjectName("AccountButton")
             button.setCheckable(True)
+            button.setMinimumWidth(90)
             button.clicked.connect(lambda checked=False, i=index: self.switch_account(i))
             button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             button.customContextMenuRequested.connect(
@@ -307,6 +380,9 @@ class MainWindow(QMainWindow):
             )
             self.account_layout.addWidget(button)
             self.account_buttons.append(button)
+        self.account_layout.addStretch(1)
+        self.account_content.adjustSize()
+        self.account_content.setMinimumWidth(self.account_content.sizeHint().width())
         self._refresh_account_buttons()
         if self.tray is not None:
             self.tray.rebuild_accounts(self.config.accounts, self.sessions.status_map() if self.sessions else {})
@@ -323,7 +399,7 @@ class MainWindow(QMainWindow):
             button.setStyleSheet(
                 f"QPushButton#AccountButton:checked {{ background-color: {account.accent}; color: #111b21; }}"
             )
-        if self.focus_button:
+        if self.focus_button is not None:
             self.focus_button.setText("Focus mode: ON" if self.config.settings.focus_mode else "Focus mode")
 
     @pyqtSlot(str, str)
@@ -478,10 +554,18 @@ class MainWindow(QMainWindow):
         self._refresh_account_buttons()
         self.status_label.setText(f"Suspended {count} inactive account(s); caches cleared")
 
+    def toggle_navbar(self) -> None:
+        """Collapse the top menu/account rows while keeping the header visible."""
+        # Do not derive state from isVisible(): a hidden parent window makes
+        # child widgets report false even when they are not explicitly hidden.
+        self.navbar_expanded = not self.navbar_expanded
+        self.menu_bar.setVisible(self.navbar_expanded)
+        self.navbar_content.setVisible(self.navbar_expanded)
+        self.toggle_btn.setText("▲" if self.navbar_expanded else "▼")
+
     def toggle_sidebar(self) -> None:
-        visible = not self.sidebar.isVisible()
-        self.sidebar.setVisible(visible)
-        self.toggle_btn.setText("◀" if visible else "▶")
+        # Backward-compatible name for the shortcut/D-Bus integrations.
+        self.toggle_navbar()
 
     def toggle_focus(self) -> None:
         self.config.settings.focus_mode = not self.config.settings.focus_mode
@@ -515,7 +599,7 @@ class MainWindow(QMainWindow):
             self.ai_assistant = build_ai_assistant(self.config.settings, self.secret_store)
         if dialog.change_report.get("isolation_changed"):
             self.status_label.setText(
-                "Isolated workspace enabled — open it from the sidebar"
+                "Isolated workspace enabled — open it from Tools → Isolated processes"
                 if self.config.settings.process_isolation_enabled
                 else "Isolated workspace disabled"
             )
@@ -620,13 +704,14 @@ class MainWindow(QMainWindow):
 
     # -- Phase 5a: signed declarative ecosystem and verified updates ------
     def refresh_plugin_panels(self) -> None:
-        """Render enabled signed panels as read-only plain text; never HTML."""
+        """Render enabled signed panels in the top strip as read-only plain text."""
         while self.plugin_panel_layout.count():
             item = self.plugin_panel_layout.takeAt(0)
             widget = item.widget()
             if widget:
                 widget.deleteLater()
         panels = self.plugin_manager.panels()[:3]
+        self.plugin_panel_row.setVisible(bool(panels))
         if not panels:
             return
         heading = QLabel("Signed plugin panels")
@@ -636,8 +721,10 @@ class MainWindow(QMainWindow):
             label = QLabel(f"{panel['title']}\n{panel['text']}")
             label.setObjectName("Hint")
             label.setWordWrap(True)
+            label.setMaximumWidth(280)
             label.setTextFormat(Qt.TextFormat.PlainText)
             self.plugin_panel_layout.addWidget(label)
+        self.plugin_panel_layout.addStretch(1)
 
     def apply_active_theme(self) -> None:
         """Reapply a verified signed theme after the built-in theme is set."""
@@ -825,6 +912,10 @@ class MainWindow(QMainWindow):
             return
         self._locked = True
         self.stack.hide()
+        # The status bar sits outside the central widget, so the overlay does
+        # not cover it. Hide it while locked to avoid leaking account/status
+        # text next to the PIN screen.
+        self.statusBar().hide()
         self.lock_overlay.setGeometry(self.central.rect())
         self.lock_overlay.show()
         self.lock_overlay.raise_()
@@ -834,6 +925,7 @@ class MainWindow(QMainWindow):
         self._locked = False
         self.lock_overlay.hide()
         self.stack.show()
+        self.statusBar().show()
         self._last_activity = time.monotonic()
 
     def _check_inactivity(self) -> None:
@@ -934,7 +1026,7 @@ class MainWindow(QMainWindow):
             self.previous_account()
             return True
         if sequence == shortcuts.get("toggle_sidebar"):
-            self.toggle_sidebar()
+            self.toggle_navbar()
             return True
         if sequence == shortcuts.get("reload"):
             self.reload_active()

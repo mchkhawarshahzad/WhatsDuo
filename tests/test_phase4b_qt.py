@@ -59,6 +59,8 @@ def test_worker_process_has_independent_chromium_environment(qapp, tmp_path):
     env = worker.processEnvironment()
     assert "--proxy-server=http://one.local:8080" in env.value("QTWEBENGINE_CHROMIUM_FLAGS")
     assert "--disable-dev-shm-usage" in env.value("QTWEBENGINE_CHROMIUM_FLAGS")
+    assert "--disable-quic" in env.value("QTWEBENGINE_CHROMIUM_FLAGS")
+    assert "--disable-gpu" in env.value("QTWEBENGINE_CHROMIUM_FLAGS")
     assert worker.program() == plan.argv()[0]
     assert worker.arguments() == plan.argv()[1:]
     assert worker.send("reload") is False  # no process launched in this test

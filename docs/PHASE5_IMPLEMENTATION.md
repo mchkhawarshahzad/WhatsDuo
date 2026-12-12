@@ -32,8 +32,8 @@ sandboxing and release infrastructure that are documented as Phase 5b.
   `whatsduo/ecosystem/keys.py`. The example keys were generated with ephemeral
   private halves that were discarded; no private key or credential is stored in
   the repository. Maintainers must replace the trust anchors for production.
-- Only three permissions exist: `ui.panel` (one bounded plain-text sidebar
-  panel), `notifications.count` (an integer count only) and `theme.tokens`
+- Only three permissions exist: `ui.panel` (one bounded plain-text panel in
+  the top navigation bar), `notifications.count` (an integer count only) and `theme.tokens`
   (bounded hex colour tokens). Any chat/session/profile/cookie/credential,
   network-any, filesystem-any, DOM-write or webview permission is rejected.
 - **No plugin code is executed.** The loader uses `zipfile` and `json` only;
@@ -75,14 +75,15 @@ sandboxing and release infrastructure that are documented as Phase 5b.
   shows manifest metadata, requires per-permission consent, enables/disables/
   removes packages and applies/restores signed themes. There is no network
   marketplace or inert “coming soon” control.
-- Enabled panels render in the sidebar as `QLabel` widgets with
-  `Qt.TextFormat.PlainText`; plugin text can never be interpreted as HTML or
+- Enabled panels render in the top navigation strip as `QLabel` widgets
+  with `Qt.TextFormat.PlainText`; plugin text can never be interpreted as HTML or
   reach a web view. At most three panels are rendered.
 - `ThemeManager.apply_custom()` overlays validated hex colour tokens from a
   verified theme package on the built-in system/light/dark theme.
   `ThemeManager.apply()` restores the built-in theme. No plugin CSS is
   accepted.
-- Integration: **Plugins & themes** sidebar action, `Ctrl+Shift+E`,
+- Integration: **Settings → Plugins & themes** top-navigation-bar action,
+  `Ctrl+Shift+E`,
   D-Bus `OpenPlugins()`, a startup `apply_active_theme()` call, and clearing
   an active signed theme when the user changes the built-in theme in
   Preferences.
@@ -233,3 +234,13 @@ application dependencies. `libsecret-tools` remains recommended, not required.
 | Packaging/release | `packaging/org.whatsduo.WhatsDuo.service`, `scripts/validate-packages.sh`, `.github/workflows/packages.yml` | DEB/RPM/Arch/Snap/Flatpak/AppImage recipes, `tests/test_packaging.py` |
 | Automated tests | `test_signed_packages.py`, `test_releases.py`, `test_ecosystem.py`, `test_phase5_qt.py` | `test_models.py`, `test_config.py`, `test_desktop.py`, `test_ui_smoke.py`, `test_packaging.py` |
 | Docs / release | `PHASE5_IMPLEMENTATION.md` | `README.md`, `CHANGELOG.md`, `ASSESSMENT.md`, `ARCHITECTURE.md`, `RESTRICTIONS.md`, `USER_GUIDE.md`, `TESTING.md`, AppStream/RPM/DEB/Snap metadata |
+
+## 10. Subsequent UI layout change
+
+The fixed-width left sidebar described in earlier phase reports was replaced by
+a grouped top navigation bar. The menu actions, account buttons and signed
+`ui.panel` widgets were moved to the top menu bar, horizontal account strip and
+plugin-panel strip respectively. `Alt+S` and the `toggle_sidebar` configuration
+key are retained for compatibility but now collapse the navigation rows. The
+Phase 5a package format, verification rules and permission allowlist are
+unchanged.

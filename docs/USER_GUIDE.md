@@ -54,36 +54,43 @@ verifiers are preserved. Template and reminder text stays local in this file;
 no AI prompt, result or API key is written here. AI provider keys live only in
 the freedesktop Secret Service.
 
-## Sidebar
+## Top navigation bar
 
-The sidebar scrolls when you have many accounts, so its controls always remain
-reachable.
+WhatsDuo uses a top navigation bar instead of a left sidebar. The menu bar
+groups actions into **Accounts**, **Chat**, **Tools**, **View**, **Settings**
+and **Help**. The account strip below it scrolls horizontally when you have
+many accounts, so controls always remain reachable; right-click an account
+button to open its settings. `▲` / `▼` (or `Alt+S`) collapses the menu and
+account rows while leaving the compact header visible. Status messages and the
+shortcut hint live in the window status bar.
 
-| Control | What it does |
+| Menu / control | What it does |
 | --- | --- |
-| Account buttons | Switch accounts without restarting. `💤` = suspended (unloaded to save RAM). Right-click opens account settings |
-| `+ Add account` | Create an isolated account |
-| Account settings | Rename, per-account notification mute, sound file, preview hiding, colour, load-on-startup, permission policy. When process isolation is enabled, also the account's unauthenticated proxy |
-| Find in page | Search text in the currently rendered page (`Alt+F`); forward/backward, match case, `Esc` to close. Not a global chat search |
-| Notification centre | Bounded local history with text search, account filter, unread-only toggle, copy-selected-text; double-click jumps to the account |
-| Templates | Add/edit/delete/search message templates and copy one to the clipboard |
-| Reminders | Add/delete local account reminders, mark them done or clear completed ones |
-| Downloads | Live download list with cancel, pause/resume, open folder, clear finished |
-| Focus mode | Suppress all app notifications (manual or scheduled quiet hours), including reminder notifications |
-| Preferences | All settings (see below) |
-| Security & backup | Encrypted configuration backups, restore, best-effort secure wipe, telemetry policy and permission audit |
-| AI text tools | Consent-gated rewrite/translation on text you paste; exact request preview, Secret Service API-key management and clipboard-only results |
-| Isolated processes | Opt-in one-process-per-account workspace with real per-account proxies, capability negotiation and separate worker windows (`Ctrl+Shift+P`) |
-| Matrix API prototype | Verify a Matrix access token and list joined room IDs through two official endpoints; exact disclosure and Secret Service token storage |
-| Plugins & themes | Install local signed declarative packages, grant each permission explicitly, enable read-only panels and apply/restores verified theme tokens (`Ctrl+Shift+E`) |
-| Check for updates | Configure a signed manifest URL and verify a release only after pressing **Check now**; no automatic download/install |
-| Detach to window / Mini chat window | Move the active account into a real second window (mini = small + always-on-top); closing it returns the session |
-| Lock now | Hide all conversation content behind a PIN |
-| Free RAM | Suspend inactive accounts and clear HTTP caches |
-| Reload (F5) | Reload the active WhatsApp Web page |
-| Remove active | Delete the account **and** its session directory after teardown; its local reminders are deleted too |
-| About / Quit | Version info / actually quit |
-| `◀` / `▶` edge strip | Collapse or show the sidebar |
+| Accounts → account buttons | Switch accounts without restarting. `💤` = suspended (unloaded to save RAM). Right-click opens account settings |
+| Accounts → `+ Add account` | Create an isolated account |
+| Accounts → Account settings | Rename, per-account notification mute, sound file, preview hiding, colour, load-on-startup, permission policy. When process isolation is enabled, also the account's unauthenticated proxy |
+| Accounts → Next / Previous account | Cycle through accounts |
+| Accounts → Remove active | Delete the account **and** its session directory after teardown; its local reminders are deleted too |
+| Chat → Find in page | Search text in the currently rendered page (`Alt+F`); forward/backward, match case, `Esc` to close. Not a global chat search |
+| Chat → Notification centre | Bounded local history with text search, account filter, unread-only toggle, copy-selected-text; double-click jumps to the account |
+| Chat → Focus mode | Suppress all app notifications (manual or scheduled quiet hours), including reminder notifications |
+| Chat → Reload (F5) | Reload the active WhatsApp Web page |
+| Chat → Free RAM | Suspend inactive accounts and clear HTTP caches |
+| Tools → Templates | Add/edit/delete/search message templates and copy one to the clipboard |
+| Tools → Reminders | Add/delete local account reminders, mark them done or clear completed ones |
+| Tools → Downloads | Live download list with cancel, pause/resume, open folder, clear finished |
+| Tools → AI text tools | Consent-gated rewrite/translation on text you paste; exact request preview, Secret Service API-key management and clipboard-only results |
+| Tools → Isolated processes | Opt-in one-process-per-account workspace with real per-account proxies, capability negotiation and separate worker windows (`Ctrl+Shift+P`) |
+| Tools → Matrix API prototype | Verify a Matrix access token and list joined room IDs through two official endpoints; exact disclosure and Secret Service token storage |
+| View → Detach to window / Mini chat window | Move the active account into a real second window (mini = small + always-on-top); closing it returns the session |
+| View → Lock now | Hide all conversation content behind a PIN |
+| Settings → Preferences | All settings (see below) |
+| Settings → Security & backup | Encrypted configuration backups, restore, best-effort secure wipe, telemetry policy and permission audit |
+| Settings → Plugins & themes | Install local signed declarative packages, grant each permission explicitly, enable read-only panels and apply/restore verified theme tokens (`Ctrl+Shift+E`) |
+| Settings → Check for updates | Configure a signed manifest URL and verify a release only after pressing **Check now**; no automatic download/install |
+| Help → About / Quit | Version info / actually quit |
+| Plugin-panel strip | Enabled signed `ui.panel` packages render below the account strip as bounded, read-only plain text; at most three panels are displayed |
+| `▲` / `▼` toggle | Collapse or show the top navigation rows (also `Alt+S`) |
 
 ## Notifications
 
@@ -148,7 +155,7 @@ title and body. The history limit is configurable in Preferences.
 
 ## AI text tools (optional)
 
-Open **AI text tools** from the sidebar, press `Ctrl+Shift+A`, or call the
+Open **Tools → AI text tools** in the top navigation bar, press `Ctrl+Shift+A`, or call the
 `OpenAITools` D-Bus method. The tools operate **only on text you paste into
 their own dialog**: they never read a `QWebEngineView`, scrape WhatsApp Web,
 access cookies, inject a result into the compose box, or send account/profile
@@ -192,7 +199,8 @@ process per account:
    `none`, `http` or `socks5` proxy host/port. Proxy passwords are not
    supported and are never stored. Hosts are validated to prevent Chromium
    flag injection.
-3. Open **Isolated processes** from the sidebar or press `Ctrl+Shift+P`. The
+3. Open **Tools → Isolated processes** in the top navigation bar or press
+   `Ctrl+Shift+P`. The
    workspace shows each account's effective proxy flag. Use **Launch** or
    **Launch all accounts** to start one worker per account. Each worker gets
    its own Chromium flags, its own profile under
@@ -207,15 +215,15 @@ process per account:
 
 This is a prototype with separate windows, not transparent embedding. In-page
 find, native notifications, downloads and permission prompts from worker
-windows are not yet forwarded to the main window; existing sidebar controls
-continue to apply to default embedded sessions. Do not open the same
+windows are not yet forwarded to the main window; existing top navigation
+bar controls continue to apply to default embedded sessions. Do not open the same
 Chromium profile directory in another application. Authenticated proxies and
 shared QR sessions are deliberately unavailable. See
 `docs/PHASE4B_IMPLEMENTATION.md` and `docs/RESTRICTIONS.md`.
 
 ## Matrix official API prototype (optional)
 
-Open **Matrix API prototype** from the sidebar or call
+Open **Tools → Matrix API prototype** in the top navigation bar or call
 `OpenMatrixPrototype()` over D-Bus. This is **not a full Matrix client** and
 does not create a WhatsApp-style account. It uses exactly two official Matrix
 Client-Server endpoints:
@@ -261,7 +269,8 @@ application's control.
 
 ## Security & backup
 
-Open **Security & backup** from the sidebar or press `Ctrl+Shift+B`.
+Open **Settings → Security & backup** in the top navigation bar or press
+`Ctrl+Shift+B`.
 
 ### Encrypted backups
 
@@ -313,7 +322,7 @@ Default in-app shortcuts (editable in Preferences → Shortcuts):
 | --- | --- |
 | Switch to account 1–9 | `Alt+1` … `Alt+9` |
 | Next / previous account | `Alt+Right` / `Alt+Left` |
-| Toggle sidebar | `Alt+S` |
+| Toggle navigation bar | `Alt+S` |
 | Reload | `F5` |
 | Lock | `Ctrl+Shift+L` |
 | Focus mode | `Ctrl+Shift+F` |
@@ -375,8 +384,8 @@ validation.
 * **Preferences → General → Launch at desktop startup** writes/removes
   `~/.config/autostart/org.whatsduo.WhatsDuo.desktop` (XDG spec; GNOME, KDE, XFCE, …).
 * **Close button minimises to tray**, **Minimise to tray**, **Start hidden in
-  tray** are independent settings. If no tray is available, the sidebar's
-  **Quit** action and the D-Bus `Show` method are the recovery paths.
+  tray** are independent settings. If no tray is available, **Help → Quit** in
+  the top navigation bar and the D-Bus `Show` method are the recovery paths.
 * **Theme:** `system` (follows `QStyleHints.colorScheme` on Qt 6.5+), `light`
   or `dark`. Changes apply immediately.
 
@@ -394,6 +403,13 @@ External AI requests honour a configured HTTP proxy through Python's
 `urllib` cannot use it. Loopback AI endpoints bypass the configured proxy. The
 Matrix official-API prototype is independent of these QtWebEngine proxy
 settings.
+
+WhatsDuo also starts QtWebEngine with QUIC and GPU acceleration disabled by
+default (`--disable-quic` and `--disable-gpu`), in addition to its existing
+hardening flags. These are applied before Qt is imported. If you set
+`QTWEBENGINE_CHROMIUM_FLAGS` yourself, your value replaces **all** app
+defaults — including any configured proxy flag — so include them manually in
+custom debug runs.
 
 ## Downloads and caches
 
@@ -430,7 +446,7 @@ The only supported permissions are:
 
 | Permission | What the package can do |
 | --- | --- |
-| `ui.panel` | Show one bounded, read-only, plain-text panel in the sidebar. At most three panels are displayed. |
+| `ui.panel` | Show one bounded, read-only, plain-text panel in the top navigation bar's plugin strip. At most three panels are displayed. |
 | `notifications.count` | Receive an integer count in a local lifecycle hook. It never receives a title, body, account id or chat metadata. |
 | `theme.tokens` | Supply bounded hex colour tokens that overlay the built-in theme. No CSS, font, URL or plugin stylesheet is accepted. |
 
@@ -475,7 +491,7 @@ implemented.
 
 | Symptom | Action |
 | --- | --- |
-| No tray icon | GNOME needs AppIndicator/KStatusNotifierItem support; otherwise use the sidebar **Quit** and D-Bus `Show` |
+| No tray icon | GNOME needs AppIndicator/KStatusNotifierItem support; otherwise use **Help → Quit** in the top navigation bar and D-Bus `Show` |
 | No notifications | Check a notification daemon is running; `notify-send` is the fallback; check focus mode and per-account mute |
 | No sound | Install `paplay`/`pw-play`/`canberra-gtk-play` or use a `.wav` file with QtMultimedia |
 | Reminder did not appear | Check focus mode, quiet hours and the account's notification mute; suppressed events are still recorded in the notification centre. Repeating reminders do not replay missed intervals while the app was closed |

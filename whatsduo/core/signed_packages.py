@@ -49,7 +49,7 @@ HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 HEX_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 ALLOWED_PERMISSIONS = frozenset({
-    "ui.panel",              # contribute one read-only, plain-text sidebar panel
+    "ui.panel",              # contribute one read-only, plain-text top-navbar panel
     "notifications.count",   # receive a notification count, never title/body
     "theme.tokens",          # contribute a bounded set of colour tokens
 })

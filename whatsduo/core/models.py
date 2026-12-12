@@ -355,7 +355,7 @@ def default_shortcuts() -> dict[str, str]:
     return {
         "next_account": "Alt+Right",
         "previous_account": "Alt+Left",
-        "toggle_sidebar": "Alt+S",
+        "toggle_sidebar": "Alt+S",  # legacy key: collapses the top navigation bar
         "reload": "F5",
         "lock": "Ctrl+Shift+L",
         "focus_mode": "Ctrl+Shift+F",

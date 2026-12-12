@@ -26,6 +26,10 @@ BASE_CHROMIUM_FLAGS: tuple[str, ...] = (
     "--disable-breakpad",
     "--disable-crash-reporter",
     "--js-flags=--max-old-space-size=256",
+    # Match the main process defaults; isolated workers must not silently
+    # re-enable QUIC or GPU acceleration.
+    "--disable-quic",
+    "--disable-gpu",
 )
 
 

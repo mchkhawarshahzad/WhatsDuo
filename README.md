@@ -60,9 +60,9 @@ PyQt6/QtWebEngine.
   explicit capability matrices; restricted features are documented, never
   faked.
 - **Signed local ecosystem (Phase 5a)** — Ed25519-verified declarative panel
-  and theme packages, explicit per-permission consent, read-only sidebar
-  panels, bounded theme tokens, and re-verification before every use. No
-  third-party plugin code is executed.
+  and theme packages, explicit per-permission consent, read-only panels in the
+  top navigation bar, bounded theme tokens, and re-verification before every
+  use. No third-party plugin code is executed.
 - **Explicit verified update checks (Phase 5a)** — a user-configured signed
   release manifest is fetched and verified only after **Check now**; release
   notes and a bare HTTPS link appear only after verification. No automatic
