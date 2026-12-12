@@ -35,6 +35,33 @@ Other formats (`packaging/`) are **starting points, not yet CI-tested**:
 Flatpak manifest, `snapcraft.yaml`, RPM spec, `PKGBUILD`, and an AppImage
 build script. See `docs/PHASE1_IMPLEMENTATION.md` for their status.
 
+### Updating a source checkout over SSH
+
+`scripts/update-over-ssh.sh` updates a clean remote source checkout over SSH.
+It fetches from `git@github.com:mchkhawarshahzad/WhatsDuo.git` by default and
+fast-forwards the remote checkout's **current branch** with
+`git merge --ff-only`. It never resets, cleans, switches branches, or changes
+the remote's `origin` URL.
+
+```bash
+scripts/update-over-ssh.sh deploy@example.org /opt/WhatsDuo
+scripts/update-over-ssh.sh --ref v1.12.0 --skip-deps deploy@example.org /srv/whatsduo
+scripts/update-over-ssh.sh --dry-run deploy@example.org /srv/whatsduo
+```
+
+- SSH key authentication is assumed; configure non-default ports or users in
+  `~/.ssh/config`.
+- `REMOTE_DIR` must be an absolute path, and the remote checkout must be clean
+  (no uncommitted or untracked files).
+- If `.venv/bin/pip` and `requirements.txt` exist, dependencies are refreshed;
+  use `--skip-deps` to skip that step.
+- `--rebuild-deb` rebuilds the DEB after a successful update. The script does
+  not install the package or restart the app.
+- `--dry-run` prints the exact remote script without connecting.
+- `--git-url` overrides the source Git URL, for example to use a mirror.
+- This is a maintainer/deployment helper, not the in-app **Check for updates**
+  feature (which only verifies a signed release manifest).
+
 ## First run
 
 1. The app creates one account named **Personal**. Click it and scan the QR

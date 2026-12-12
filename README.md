@@ -103,6 +103,9 @@ python3 -m venv .venv
 .venv/bin/python -m whatsduo      # or: .venv/bin/python whatsduo.py
 ```
 
+For remote source checkouts, see `docs/USER_GUIDE.md` → *Updating a source
+checkout over SSH* (`scripts/update-over-ssh.sh`).
+
 ### Debian / Ubuntu
 
 ```bash
