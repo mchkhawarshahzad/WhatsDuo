@@ -19,7 +19,8 @@ from .phase6_panels import (
     PrivacyPanel, RecoveryPanel, WorkspacePanel,
 )
 from .phase6_widgets import (
-    Card, Heading, MutedLabel, StatusPill, button_row, fade_in,
+    Card, Heading, MutedLabel, StatusPill, add_scrollable_tab, button_row,
+    fade_in,
 )
 
 CATEGORY_ORDER = ("Commands", "Accounts", "Settings", "Tools", "Actions", "General")
@@ -231,7 +232,10 @@ class CommandCenterDialog(QDialog):
         raw_callbacks = dict(callbacks or {})
         self.setObjectName("Phase6Dialog")
         self.setWindowTitle("WhatsDuo Command Center")
-        self.setMinimumSize(1020, 700)
+        # Scrollable tab pages let the dialog fit smaller desktops without
+        # squeezing dense forms below their minimum usable height.
+        self.setMinimumSize(900, 560)
+        self.resize(1120, 720)
         accounts_getter = raw_callbacks.get("accounts")
         if not callable(accounts_getter):
             accounts_getter = lambda: []
@@ -327,6 +331,8 @@ class CommandCenterDialog(QDialog):
         layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(8)
         self.tabs = QTabWidget()
+        self.tabs.setUsesScrollButtons(True)
+        self.tabs.setElideMode(Qt.TextElideMode.ElideNone)
         self.tab_indices: dict[str, int] = {}
         panels = (
             ("Overview", OverviewPanel(services, overview_callbacks, self)),
@@ -343,7 +349,7 @@ class CommandCenterDialog(QDialog):
             ("Settings", SettingsPanel(settings, settings_callbacks, self)),
         )
         for name, panel in panels:
-            self.tab_indices[name] = self.tabs.addTab(panel, name)
+            self.tab_indices[name] = add_scrollable_tab(self.tabs, panel, name)
         layout.addWidget(self.tabs, 1)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.reject)
@@ -354,9 +360,20 @@ class CommandCenterDialog(QDialog):
         if index is not None:
             self.tabs.setCurrentIndex(index)
 
+    def panel_at(self, index: int) -> QWidget | None:
+        """Return the real panel widget for a scrollable tab index."""
+        widget = self.tabs.widget(index)
+        if widget is None:
+            return None
+        return getattr(widget, "panel", widget)
+
+    def panel(self, name: str) -> QWidget | None:
+        index = self.tab_indices.get(name)
+        return self.panel_at(index) if index is not None else None
+
     def refresh_all(self) -> None:
         for index in range(self.tabs.count()):
-            panel = self.tabs.widget(index)
+            panel = self.panel_at(index)
             if hasattr(panel, "refresh"):
                 try:
                     panel.refresh()

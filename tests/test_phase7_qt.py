@@ -221,7 +221,7 @@ def test_command_center_has_health_report_tab(qapp, tmp_path):
     assert dialog.tabs.tabText(dialog.tab_indices["Health Report"]) == "Health Report"
     dialog.open_tab("Health Report")
     assert dialog.tabs.tabText(dialog.tabs.currentIndex()) == "Health Report"
-    panel = dialog.tabs.currentWidget()
+    panel = dialog.panel("Health Report")
     assert isinstance(panel, HealthReportPanel)
     assert panel.generate() == report
     dialog.refresh_all()

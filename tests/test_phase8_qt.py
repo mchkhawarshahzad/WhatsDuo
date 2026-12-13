@@ -118,7 +118,7 @@ def test_command_center_has_tenth_data_lifecycle_tab(qapp, tmp_path):
     assert dialog.tabs.tabText(dialog.tab_indices["Data Lifecycle"]) == "Data Lifecycle"
     dialog.open_tab("Data Lifecycle")
     assert dialog.tabs.tabText(dialog.tabs.currentIndex()) == "Data Lifecycle"
-    panel = dialog.tabs.currentWidget()
+    panel = dialog.panel("Data Lifecycle")
     assert isinstance(panel, DataLifecyclePanel)
     assert panel.generate() == report
     dialog.refresh_all()

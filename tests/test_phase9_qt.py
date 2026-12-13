@@ -141,7 +141,7 @@ def test_command_center_has_eleventh_session_integrity_tab(qapp, tmp_path):
     assert dialog.tabs.tabText(dialog.tab_indices["Session Integrity"]) == "Session Integrity"
     dialog.open_tab("Session Integrity")
     assert dialog.tabs.tabText(dialog.tabs.currentIndex()) == "Session Integrity"
-    panel = dialog.tabs.currentWidget()
+    panel = dialog.panel("Session Integrity")
     assert isinstance(panel, SessionIntegrityPanel)
     assert panel.generate() == report
     dialog.refresh_all()

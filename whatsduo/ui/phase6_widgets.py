@@ -8,7 +8,8 @@ from typing import Any, Iterable
 from PyQt6.QtCore import QPropertyAnimation, QAbstractAnimation, Qt
 from PyQt6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QHeaderView, QLabel, QLayout,
-    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QScrollArea, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QWidget,
 )
 
 
@@ -59,6 +60,63 @@ class StatusPill(QLabel):
         self.setProperty("phase6State", state)
         self.style().unpolish(self)
         self.style().polish(self)
+
+
+class PanelScrollArea(QScrollArea):
+    """A resizable scroll area that keeps the inner panel directly reachable.
+
+    Dense Command Center/Preferences tabs used to be compressed by the dialog
+    height, which clipped form rows and made lower controls overlap. Wrapping
+    each tab in this area lets Qt show scrollbars instead of squeezing a layout
+    below its usable size. ``panel`` is kept so dialogs and tests can call the
+    real widget's methods without reaching through QScrollArea internals.
+    """
+
+    def __init__(
+        self,
+        panel: QWidget,
+        *,
+        minimum_width: int = 900,
+        maximum_width: int = 1400,
+        minimum_height: int = 320,
+        maximum_height: int = 1600,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.panel = panel
+        self.setObjectName("Phase6ScrollArea")
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        panel.setSizePolicy(
+            QSizePolicy.Policy.MinimumExpanding,
+            QSizePolicy.Policy.MinimumExpanding,
+        )
+        # Use the panel's preferred size as a floor so Qt scrolls instead of
+        # compressing rows. Caps keep an unusually large report preview from
+        # creating an effectively endless scroll region.
+        hint = panel.sizeHint()
+        if hint.width() > 0 and hint.height() > 0:
+            width = min(max(hint.width(), minimum_width), maximum_width)
+            height = min(max(hint.height(), minimum_height), maximum_height)
+            panel.setMinimumSize(
+                max(panel.minimumWidth(), width),
+                max(panel.minimumHeight(), height),
+            )
+        self.setWidget(panel)
+
+
+def add_scrollable_tab(
+    tabs: Any,
+    panel: QWidget,
+    label: str,
+    **kwargs: Any,
+) -> int:
+    """Add one panel as a scrollable tab and return its tab index."""
+    return int(tabs.addTab(PanelScrollArea(panel, **kwargs), label))
 
 
 class EmptyState(QFrame):
