@@ -2355,11 +2355,15 @@ class MainWindow(QMainWindow):
         self._set_status("Plugin registry updated")
 
     def open_updates(self) -> None:
+        # Phase 3: the official GitHub Releases source is the default, so no
+        # manifest URL is required. The cache only replays a previous
+        # verification and is always labelled as cached in the dialog.
         UpdateDialog(
             self.config.settings,
             TRUSTED_RELEASE_KEYS,
             on_change=self.store.save,
             parent=self,
+            cache_path=self.store.root / "update-cache.json",
         ).exec()
 
     # -- Phase 3: encrypted backups, secure wipe, permission audit --------

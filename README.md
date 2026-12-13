@@ -74,6 +74,17 @@ PyQt6/QtWebEngine.
   release manifest is fetched and verified only after **Check now**; release
   notes and a bare HTTPS link appear only after verification. No automatic
   download, install or telemetry.
+- **GitHub Releases update discovery (Phase 3)** — **Settings → Check for
+  updates** discovers releases from this project's own GitHub Releases page by
+  default, so no manifest URL is ever required. Stable and optional beta
+  channels, correct semantic-version comparison with downgrade/draft
+  protection, release date and notes, supported architecture, published Linux
+  packages and their SHA-256 checksums. Discovery only *locates* a release: the
+  signed manifest is then checksum-checked and signature-verified against the
+  pinned release key, and a release with no verifiable manifest is never
+  offered. Cached results are replayed without the network and are always
+  labelled as cached rather than freshly verified. See
+  `docs/GITHUB_UPDATES.md`.
 - **Packaging validation (Phase 5a)** — signed-example verification, DEB
   content checks, version single-sourcing, D-Bus activation and Linux recipe
   syntax checks in `./scripts/validate-packages.sh` and CI.
@@ -148,9 +159,11 @@ AI text tools operate only on text you paste into their own dialog; they do
 not read conversations, inject results or send anything automatically. No
 automatic third-party requests are made beyond WhatsApp Web and links you
 explicitly open; external AI requests require per-request consent. Update checks make a
-network request only after you configure a manifest URL and press **Check
-now**; plugins/themes are local declarative data, not executable code, and
-there is no marketplace or automatic application update. Phase 6 diagnostics
+network request only when you open **Settings → Check for updates** and press
+**Check now** — by default to this project's GitHub Releases page, or to a
+manifest URL you configure yourself; plugins/themes are local declarative
+data, not executable code, and there is no marketplace or automatic
+application update. Phase 6 diagnostics
 report only observable OS, QtWebEngine and app state: they do not read chat
 content, inject JavaScript, infer WhatsApp login state, bypass TLS validation
 or send telemetry. Performance renderer attribution is best effort; unassigned
@@ -221,6 +234,7 @@ when the Qt runtime is unavailable. Manual desktop checklist:
 | `docs/USER_GUIDE.md` | Installation, configuration, shortcuts, D-Bus commands, troubleshooting |
 | `docs/NOTIFICATION_TROUBLESHOOTING.md` | Desktop notification delivery path, diagnostics reason codes, Ubuntu GNOME checklist and Wayland/X11/KDE/dunst compatibility |
 | `docs/ACCOUNT_SIDEBAR.md` | Contextual account sidebar: sections, non-destructive controls, privacy rules, persistence/responsive behaviour, tests and screenshots |
+| `docs/GITHUB_UPDATES.md` | GitHub Releases update discovery: official source by default, stable/beta channels, the discover → checksum → signature trust chain, rejection and rate-limit behaviour, caching and freshness labelling, custom manifest sources and what is deliberately not implemented |
 | `docs/TESTING.md` | Automated + manual test strategy |
 | `CHANGELOG.md` | Version history |
 

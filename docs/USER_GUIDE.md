@@ -138,7 +138,7 @@ shortcut hint have been removed.
 | Settings → Preferences | All settings (see below) |
 | Settings → Security & backup | Encrypted configuration backups, restore, best-effort secure wipe, telemetry policy and permission audit |
 | Settings → Plugins & themes | Install local signed declarative packages, grant each permission explicitly, enable read-only panels and apply/restore verified theme tokens (`Ctrl+Shift+E`) |
-| Settings → Check for updates | Configure a signed manifest URL and verify a release only after pressing **Check now**; no automatic download/install |
+| Settings → Check for updates | Discover releases from the project's GitHub Releases page (or a custom trusted manifest URL), verify the signed manifest, and report only after **Check now**; stable/beta channel, no automatic download/install |
 | Help → About / Quit | Version info / actually quit |
 | Plugin-panel strip | Enabled signed `ui.panel` packages render below the account strip as bounded, read-only plain text; at most three panels are displayed |
 | `▲` / `▼` toggle | Collapse or show the top navigation rows (also `Alt+S`) |
@@ -716,20 +716,40 @@ recover the standard appearance.
 
 ### Check for a signed update
 
-By default no update manifest URL is configured and **no update request is
-made at startup**. To configure one, enter an HTTPS (or loopback HTTP for local
-testing) manifest URL in Preferences → About → **Signed release manifest URL**,
-or in **Tools → Check for updates**. Open **Tools → Check for updates** and
-press **Check now**.
+**No update request is made at startup or in the background.** Open
+**Settings → Check for updates** and press **Check now** when you want to look.
 
-WhatsDuo then makes one bounded GET, verifies the canonical Ed25519 signature
-against its trusted release key, and only afterwards shows the version, date,
-notes and comparison with the installed version. If verification fails, no
-release metadata is shown. The **Open verified release page** button becomes
-available only for a verified bare HTTPS link; the app never downloads or
-installs an update. No account id, cookie, credential, telemetry or automatic
-request is sent. D-Bus `CheckForUpdates()` opens this dialog but does not
-perform the request itself.
+By default WhatsDuo uses the project's own **GitHub Releases** page
+(`mchkhawarshahzad/WhatsDuo`), so there is nothing to configure. Pick
+**Stable** or **Stable + Beta** in the *Release channel* box if you want
+pre-release builds; the choice is remembered.
+
+WhatsDuo then makes one bounded request to the GitHub releases API, selects the
+newest eligible release, downloads only that release's small signed manifest
+(a JSON file — **never a package**), checks the published SHA-256 checksum and
+verifies the canonical Ed25519 signature against its pinned release key. Only
+after all of that does it show the installed version, the latest verified
+version, the release date, the notes, the running architecture, the published
+Linux packages and their checksums. If verification fails, no release metadata
+is shown and you are told why.
+
+**Open release page** becomes available only for a verified bare HTTPS link.
+The app never downloads or installs an update, never executes a release
+artifact, and installing one is always your own action. No account id, cookie,
+credential, telemetry or automatic request is sent. D-Bus `CheckForUpdates()`
+opens this dialog but does not perform the request itself.
+
+Results are cached in `update-cache.json` so a repeat check can avoid the
+network. A cached result is always labelled **cached** and is never presented
+as a fresh verification.
+
+#### Advanced: a custom trusted manifest source
+
+If you host your own signed manifest, paste its HTTPS URL (loopback HTTP is
+allowed for local testing) into **Custom manifest URL**. It is verified with
+the *same* pinned key as the official source, so this option cannot weaken the
+official trust model. Leave the field empty to return to the official GitHub
+source. See `docs/GITHUB_UPDATES.md` for the full trust chain.
 
 Maintainers can create a release manifest with `scripts/sign-release.py` and a
 private key kept outside the repository. See `examples/ecosystem/README.md`.

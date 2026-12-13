@@ -38,6 +38,9 @@ DEFAULT_AI_MODEL = "gpt-4o-mini"
 DEFAULT_AI_TARGET_LANGUAGE = ""
 DEFAULT_MATRIX_HOMESERVER = ""
 DEFAULT_UPDATE_MANIFEST_URL = ""
+# Additive Phase 3 setting: which release channel the updater follows.
+# Kept additive so existing v2 configs keep loading unchanged.
+DEFAULT_UPDATE_CHANNEL = "stable"
 
 def is_web_provider(provider_id: str) -> bool:
     """Regular accounts must be renderable in QtWebEngine.
@@ -268,6 +271,7 @@ class AppSettings:
     process_isolation_enabled: bool = False
     matrix_homeserver: str = DEFAULT_MATRIX_HOMESERVER
     update_manifest_url: str = DEFAULT_UPDATE_MANIFEST_URL
+    update_channel: str = DEFAULT_UPDATE_CHANNEL
     # Phase 6: additive settings. Existing v2 configs receive these defaults.
     recovery_enabled: bool = True
     recovery_max_retries: int = 5
@@ -351,6 +355,11 @@ class AppSettings:
             update_manifest_url=_clean_text(
                 data.get("update_manifest_url"), DEFAULT_UPDATE_MANIFEST_URL, 2048
             ) if data.get("update_manifest_url") else DEFAULT_UPDATE_MANIFEST_URL,
+            update_channel=(
+                "beta"
+                if str(data.get("update_channel") or "").strip().lower() == "beta"
+                else DEFAULT_UPDATE_CHANNEL
+            ),
             recovery_enabled=_bool(data.get("recovery_enabled"), True),
             recovery_max_retries=_int(data.get("recovery_max_retries"), 5, 0, 20),
             recovery_interval_seconds=_int(data.get("recovery_interval_seconds"), 5, 1, 300),
@@ -418,6 +427,7 @@ class AppSettings:
             "process_isolation_enabled": self.process_isolation_enabled,
             "matrix_homeserver": self.matrix_homeserver,
             "update_manifest_url": self.update_manifest_url,
+            "update_channel": self.update_channel,
             "recovery_enabled": self.recovery_enabled,
             "recovery_max_retries": self.recovery_max_retries,
             "recovery_interval_seconds": self.recovery_interval_seconds,
