@@ -393,6 +393,26 @@ class ChatSession(QWebEngineView):
         self._loading_timer.stop()
         self._set_status("suspended")
 
+    def freeze_for_hidden_window(self) -> None:
+        """Pause the page while its window is hidden (close/minimise to tray).
+
+        Unlike :meth:`suspend` this changes nothing else: ``is_loaded``,
+        ``status``, every recovery timer and the browsing context stay exactly
+        as they are, and the profile, cookies and session storage are never
+        touched. It only asks QtWebEngine to stop rendering and running
+        JavaScript so a hidden page costs nothing — and so
+        :meth:`thaw_for_shown_window` can bring the very same page back the
+        moment the window returns, instead of leaving a frozen frame on
+        screen.
+        """
+        if not self.is_loaded and not self._page_loaded:
+            return  # nothing to pause; never load a page just to freeze it
+        self._set_lifecycle_state(frozen=True)
+
+    def thaw_for_shown_window(self) -> None:
+        """Resume a page paused by :meth:`freeze_for_hidden_window`."""
+        self._set_lifecycle_state(frozen=False)
+
     def reload_page(self) -> None:
         self._recovery_timer.stop()
         self._loading_timer.stop()

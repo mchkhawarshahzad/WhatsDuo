@@ -72,7 +72,10 @@ class AccountSidebarPanel(QFrame):
 
         self.collapse_button = QPushButton("›")
         self.collapse_button.setObjectName("AccountSidebarCollapse")
-        self.collapse_button.setToolTip("Collapse the account panel (Alt+S toggles navigation)")
+        # The real shortcut is filled in by MainWindow from the effective
+        # configuration; the static text must never name a different action.
+        # Alt+S collapses the top navigation bar — this panel is Alt+Shift+S.
+        self.collapse_button.setToolTip("Hide the account panel")
         self.collapse_button.setAccessibleName("Collapse account panel")
         self.collapse_button.setFixedWidth(28)
         self.collapse_button.clicked.connect(self.collapseRequested.emit)

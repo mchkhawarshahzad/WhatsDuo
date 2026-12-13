@@ -49,6 +49,9 @@ class _FakeSessionWidget(QWidget):
         self.last_active = 0.0
         self.suspend_calls = 0
         self.ensure_calls = 0
+        self.freeze_calls = 0
+        self.thaw_calls = 0
+        self.reload_calls = 0
 
     def suspend(self) -> None:
         self.suspend_calls += 1
@@ -59,6 +62,15 @@ class _FakeSessionWidget(QWidget):
         self.ensure_calls += 1
         self.is_loaded = True
         self.status = "ready"
+
+    def freeze_for_hidden_window(self) -> None:
+        self.freeze_calls += 1
+
+    def thaw_for_shown_window(self) -> None:
+        self.thaw_calls += 1
+
+    def reload_page(self) -> None:
+        self.reload_calls += 1
 
 
 class _FakeSessions(QObject):
@@ -548,3 +560,192 @@ def test_toggle_command_is_registered(window):
 
 def test_default_shortcut_is_present():
     assert AppSettings().shortcuts["account_sidebar"] == "Alt+Shift+S"
+
+
+# -- restore affordance after collapsing ----------------------------------
+#
+# The panel's own collapse button lives inside the panel it hides, so without
+# these affordances a mouse user who collapses the panel has no way back.
+
+
+def test_collapse_exposes_a_mouse_reachable_restore_button(window, account):
+    window._refresh_account_sidebar()
+    restore = window.sidebar_restore_button
+    assert window.account_sidebar.isVisible() is True
+    assert restore.isVisible() is False
+
+    window.toggle_account_sidebar()  # user clicks the panel's › button path
+
+    assert window.account_sidebar.isVisible() is False
+    assert restore.isVisible() is True, "a collapsed panel must stay reachable"
+    assert restore.accessibleName() == "Show account panel"
+
+
+def test_clicking_the_restore_button_brings_the_panel_back(window, account):
+    window.toggle_account_sidebar()
+    assert window.account_sidebar.isVisible() is False
+
+    window.sidebar_restore_button.click()
+    qapp_process()
+
+    assert window.account_sidebar.isVisible() is True
+    assert window.sidebar_restore_button.isVisible() is False
+    assert window.config.settings.account_sidebar_visible is True
+
+
+def test_restore_button_is_offered_for_a_responsive_auto_hide(window, account):
+    window.resize(760, 700)  # below RESPONSIVE_BREAKPOINT
+    window._apply_responsive_sidebar(760)
+
+    assert window.account_sidebar.isVisible() is False
+    assert window.sidebar_restore_button.isVisible() is True
+    # The user's own preference is untouched by the responsive collapse.
+    assert window.config.settings.account_sidebar_visible is True
+
+    # Growing the window again restores the panel and hides the edge button.
+    window.resize(1240, 780)
+    window._apply_responsive_sidebar(1240)
+    assert window.account_sidebar.isVisible() is True
+    assert window.sidebar_restore_button.isVisible() is False
+
+
+def test_restore_button_is_not_offered_without_an_account(window):
+    window._refresh_account_sidebar()
+    assert window.account_sidebar.isVisible() is False
+    assert window.sidebar_restore_button.isVisible() is False
+
+
+# -- honest shortcut hints ------------------------------------------------
+
+
+def test_collapse_tooltip_names_the_account_panel_shortcut(window, account):
+    shortcuts = window._effective_shortcuts()
+    # Alt+S collapses the TOP navigation bar; the panel is Alt+Shift+S.
+    assert shortcuts["account_sidebar"] == "Alt+Shift+S"
+    assert shortcuts["toggle_sidebar"] == "Alt+S"
+    assert shortcuts["account_sidebar"] != shortcuts["toggle_sidebar"]
+
+    collapse_tip = window.account_sidebar.collapse_button.toolTip()
+    restore_tip = window.sidebar_restore_button.toolTip()
+    assert shortcuts["account_sidebar"] in collapse_tip
+    assert shortcuts["account_sidebar"] in restore_tip
+    # The old wording pointed at the wrong action entirely.
+    assert "navigation" not in collapse_tip
+
+
+def test_view_menu_offers_a_checkable_account_panel_toggle(window, account):
+    action = window.nav_actions["Account panel"]
+    assert action in window.nav_menus["view"].actions()
+    assert action.isCheckable() is True
+    assert action.isChecked() is True  # panel is currently shown
+
+    window.toggle_account_sidebar()
+    assert action.isChecked() is False
+    assert window.account_sidebar.isVisible() is False
+
+    window.toggle_account_sidebar()
+    assert action.isChecked() is True
+    assert window.account_sidebar.isVisible() is True
+
+
+# -- pages recover when the window comes back from the tray ---------------
+#
+# Nothing else in the application resumes a page on restore: sessions were
+# only resumed on account switch or via the panel's Load button, so a page
+# frozen or suspended while the window was hidden stayed on screen as a dead
+# frame (typically WhatsApp Web stuck on its loading screen).
+
+
+def _loaded_account_session(window, account):
+    window.sessions.acquire(account.id)
+    window.sessions.mark_active(account.id)
+    session = window.sessions.sessions[account.id]
+    assert session.status == "ready"
+    return session
+
+
+def test_hiding_the_window_freezes_the_active_page(window, account):
+    session = _loaded_account_session(window, account)
+
+    window.hide()
+    qapp_process()
+
+    assert session.freeze_calls == 1
+    # A hidden-window freeze must not unload or re-status the session.
+    assert session.is_loaded is True
+    assert session.status == "ready"
+
+
+def test_showing_the_window_resumes_a_page_suspended_while_hidden(window, account):
+    session = _loaded_account_session(window, account)
+    window.hide()
+    qapp_process()
+
+    # Simulate an idle/explicit suspend that happened while hidden.
+    session.suspend()
+    session.ensure_calls = 0
+    assert session.status == "suspended"
+
+    window.show()
+    qapp_process()
+
+    assert session.ensure_calls == 1, "the page must be resumed on restore"
+    assert session.is_loaded is True
+    assert session.status == "ready"
+
+
+def test_showing_the_window_reloads_a_blank_page(window, account):
+    session = _loaded_account_session(window, account)
+    window.hide()
+    qapp_process()
+    session.status = "blank"
+    session.reload_calls = 0
+
+    window.show()
+    qapp_process()
+
+    assert session.reload_calls == 1, "a blank frame never recovers on its own"
+    assert session.ensure_calls == 0
+
+
+def test_showing_the_window_does_not_reload_a_healthy_page(window, account):
+    session = _loaded_account_session(window, account)
+    window.hide()
+    qapp_process()
+    session.reload_calls = 0
+    session.ensure_calls = 0
+
+    window.show()
+    qapp_process()
+
+    assert session.reload_calls == 0, "a healthy page must be left alone"
+    assert session.ensure_calls == 1  # unfreeze only
+    assert session.status == "ready"
+
+
+def test_resume_is_skipped_if_the_window_is_hidden_again(window, account):
+    session = _loaded_account_session(window, account)
+    session.status = "suspended"
+    session.is_loaded = False
+    session.ensure_calls = 0
+
+    window.show()
+    window.hide()  # hidden again before the deferred resume ran
+    qapp_process()
+
+    assert session.ensure_calls == 0
+
+
+def test_only_the_active_page_is_touched_on_hide(window, account):
+    window.sessions.acquire(account.id)
+    window.sessions.mark_active(account.id)
+    other = window.registry.add("Other")
+    window.sessions.acquire(other.id)  # background session, never active
+    background = window.sessions.sessions[other.id]
+    background.freeze_calls = 0
+
+    window.hide()
+    qapp_process()
+
+    assert window.sessions.sessions[account.id].freeze_calls == 1
+    assert background.freeze_calls == 0, "background pages stay untouched"
