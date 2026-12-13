@@ -71,13 +71,21 @@ def test_dbus_service_callbacks_and_graceful_no_bus(qapp):
 
 
 def test_notification_backend_without_session_bus(qapp):
+    from whatsduo.core.notification_delivery import NotificationDeliveryResult
     from whatsduo.desktop.notifications import DBusNotificationBackend
 
     backend = DBusNotificationBackend()
     assert isinstance(backend.available(), bool)
     if not backend.available():
         draft = build_draft(Account("a", "Work"), AppSettings(), "Alice", "Hello")
-        assert backend.notify(draft, ["default", "Open chat"]) == 0
+        result = backend.notify(draft, ["default", "Open chat"])
+        # A missing session bus or notification daemon must be reported as a
+        # structured result with an actionable reason, not a bare 0.
+        assert isinstance(result, NotificationDeliveryResult)
+        assert result.delivered is False
+        assert result.delivered_via == "none"
+        assert result.reason
+        assert result.may_fallback is True
 
 
 def test_notification_identity_hints_match_installed_desktop_entry(qapp):

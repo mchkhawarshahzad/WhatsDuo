@@ -1863,7 +1863,10 @@ class MainWindow(QMainWindow):
             on_open_health_report=self.open_health_report,
             on_open_data_lifecycle=self.open_data_lifecycle,
             on_open_session_integrity=self.open_session_integrity,
-            on_open_config_conformance=self.open_config_conformance, parent=self,
+            on_open_config_conformance=self.open_config_conformance,
+            on_notification_diagnostics=getattr(self.notifications, "refresh_diagnostics", None),
+            on_test_notification=getattr(self.notifications, "notify_test", None),
+            parent=self,
         )
         if dialog.exec() != PreferencesDialog.DialogCode.Accepted:
             return
@@ -2291,6 +2294,8 @@ class MainWindow(QMainWindow):
             self._isolated_workspace = None
         if self.reminder_scheduler is not None and hasattr(self.reminder_scheduler, "stop"):
             self.reminder_scheduler.stop()
+        if self.notifications is not None and hasattr(self.notifications, "shutdown"):
+            self.notifications.shutdown()
         self.shutdown_phase6()
         if hasattr(self.sessions, "release_all"):
             self.sessions.release_all()

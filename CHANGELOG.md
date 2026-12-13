@@ -6,6 +6,22 @@ All notable changes to this project are documented here. Versions follow
 ## [Unreleased]
 
 ### Fixed
+- **Desktop notification delivery**: every D-Bus `Notify` attempt now returns a
+  structured result instead of a bare ID/`0`. The backend distinguishes a real
+  desktop popup from an in-app history record, validates the daemon's reply,
+  marshals `urgency` as a D-Bus `uchar` hint (no `int32` mismatch), stops
+  leaking the account ID as a hint, and records a fixed reason code for every
+  failure. Session-bus, daemon-registration, interface-validity and
+  `ActionInvoked`/`NotificationClosed` subscriptions are tracked with a service
+  watcher so a daemon that starts late is picked up without a restart, and
+  `shutdown()` releases the subscriptions.
+- **No duplicate notifications**: fallbacks (`notify-send`, tray) run only when
+  the D-Bus attempt is known to have created no popup — never after a call
+  failure or an unusable reply — and an identical message notification is
+  suppressed for a short window while still being recorded in history.
+- **Notification actions**: `Open chat` still calls the official
+  `QWebEngineNotification.click()` and focuses the owning account; the
+  notification-close mapping is bounded and released on shutdown.
 - **Command Center signal lifetime**: Performance and Recovery panels now use
   QObject-bound service slots instead of `self`-capturing lambdas, preventing
   `RuntimeError: wrapped C/C++ object of type QLabel has been deleted` and an
@@ -30,7 +46,26 @@ All notable changes to this project are documented here. Versions follow
   table, corrected ADR-28/29/30 references, added ADR-31 and updated the
   assessment/testing strategy for the gap audit.
 
+### Added
+- **Actionable notification diagnostics**: `NotificationService.diagnostics()`
+  / `refresh_diagnostics()` return a privacy-safe report (bus/daemon/interface
+  state, advertised capabilities, server info, session type, focus/quiet-hours/
+  preview policy, last delivery channel and fixed recommendations) with no
+  message content, account IDs or daemon error strings. **Preferences →
+  Notifications** now shows a *Desktop delivery* row with **Refresh
+  diagnostics** and **Send test notification**; `notify_test()` reports success
+  only when a desktop popup was actually delivered.
+- `whatsduo/core/notification_delivery.py` with
+  `NotificationDeliveryResult`, `NotificationDiagnostics`, fixed reason codes
+  and safe-fallback predicates.
+
 ### Tests and docs
+- Added `tests/test_phase1_notifications.py` for structured delivery results,
+  typed D-Bus hints, replacement IDs, Open chat actions, duplicate suppression,
+  fallback safety, focus/mute/privacy policy and privacy-safe diagnostics.
+- Added `docs/NOTIFICATION_TROUBLESHOOTING.md` (delivery path, reason codes,
+  Ubuntu GNOME checklist, Wayland/X11/KDE/dunst compatibility) and refreshed the
+  user guide and testing strategy.
 - Added `tests/test_ui_lifetime_qt.py` for service emissions after individual
   panel and whole-dialog deletion, scroll-safe layouts, wrapped-panel
   refresh/save flows and bounded scroll-wrapper sizes; updated Phase 7–10 Qt

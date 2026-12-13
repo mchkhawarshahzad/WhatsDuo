@@ -219,6 +219,8 @@ class PreferencesDialog(QDialog):
         on_open_data_lifecycle: Callable[[], None] | None = None,
         on_open_session_integrity: Callable[[], None] | None = None,
         on_open_config_conformance: Callable[[], None] | None = None,
+        on_notification_diagnostics: Callable[[], dict[str, object]] | None = None,
+        on_test_notification: Callable[[], bool] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -230,6 +232,8 @@ class PreferencesDialog(QDialog):
         self.on_open_data_lifecycle = on_open_data_lifecycle
         self.on_open_session_integrity = on_open_session_integrity
         self.on_open_config_conformance = on_open_config_conformance
+        self.on_notification_diagnostics = on_notification_diagnostics
+        self.on_test_notification = on_test_notification
         self.settings = config.settings
         self.setWindowTitle("WhatsDuo preferences")
         # Tabs are independently scrollable so dense pages (especially the
@@ -364,7 +368,78 @@ class PreferencesDialog(QDialog):
         self.history_limit.setRange(0, 5000)
         self.history_limit.setValue(self.settings.notification_history_limit)
         form.addRow("Notification history entries", self.history_limit)
+        self.notification_status = QLabel("Desktop notification diagnostics have not been loaded.")
+        self.notification_status.setWordWrap(True)
+        form.addRow("Desktop delivery", self.notification_status)
+        diagnostics_row = QWidget()
+        diagnostics_layout = QHBoxLayout(diagnostics_row)
+        diagnostics_layout.setContentsMargins(0, 0, 0, 0)
+        self.refresh_notification_diagnostics = QPushButton("Refresh diagnostics")
+        self.refresh_notification_diagnostics.clicked.connect(
+            self._refresh_notification_diagnostics
+        )
+        self.test_notification_button = QPushButton("Send test notification")
+        self.test_notification_button.clicked.connect(self._test_notification)
+        diagnostics_layout.addWidget(self.refresh_notification_diagnostics)
+        diagnostics_layout.addWidget(self.test_notification_button)
+        form.addRow("", diagnostics_row)
+        self._refresh_notification_diagnostics()
         return widget
+
+    def _refresh_notification_diagnostics(self) -> None:
+        if self.on_notification_diagnostics is None:
+            self.notification_status.setText(
+                "Desktop notification diagnostics are unavailable in this context."
+            )
+            return
+        try:
+            report = dict(self.on_notification_diagnostics() or {})
+        except Exception:
+            self.notification_status.setText("Desktop notification diagnostics could not be loaded.")
+            return
+        if report.get("session_bus_connected") and report.get("notification_service_registered"):
+            state = "D-Bus notification service available"
+        elif not report.get("session_bus_connected"):
+            state = "No D-Bus session bus"
+        else:
+            state = "No notification daemon registered"
+        server = str(report.get("server_name") or "").strip()
+        if server:
+            state += f" ({server})"
+        last = report.get("last_delivery") if isinstance(report.get("last_delivery"), dict) else {}
+        delivered_via = str(last.get("delivered_via") or "none")
+        reason = str(last.get("reason") or "")
+        detail = f"Last delivery: {delivered_via}"
+        if reason:
+            detail += f" ({reason})"
+        recommendations = report.get("recommendations") or []
+        first = str(recommendations[0]) if recommendations else ""
+        text = f"{state}. {detail}."
+        if first:
+            text += f" {first}"
+        self.notification_status.setText(text)
+
+    def _test_notification(self) -> None:
+        if self.on_test_notification is None:
+            self.notification_status.setText(
+                "Desktop notification testing is unavailable in this context."
+            )
+            return
+        try:
+            delivered = bool(self.on_test_notification())
+        except Exception:
+            delivered = False
+        self._refresh_notification_diagnostics()
+        if delivered:
+            self.notification_status.setText(
+                "Test notification delivered to the desktop. "
+                + self.notification_status.text()
+            )
+        else:
+            self.notification_status.setText(
+                "Test notification was not delivered to the desktop. "
+                + self.notification_status.text()
+            )
 
     def _downloads_tab(self) -> QWidget:
         widget = QWidget()
