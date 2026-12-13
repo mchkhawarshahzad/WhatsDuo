@@ -132,6 +132,10 @@ class AppDBusService(QObject):
         self._call("open_matrix_prototype")
 
     @pyqtSlot()
+    def OpenWhatsappBusiness(self) -> None:
+        self._call("open_whatsapp_business")
+
+    @pyqtSlot()
     def OpenPlugins(self) -> None:
         self._call("open_plugins")
 

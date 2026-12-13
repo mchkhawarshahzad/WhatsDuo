@@ -133,6 +133,7 @@ shortcut hint have been removed.
 | Tools → AI text tools | Consent-gated rewrite/translation on text you paste; exact request preview, Secret Service API-key management and clipboard-only results |
 | Tools → Isolated processes | Opt-in one-process-per-account workspace with real per-account proxies, capability negotiation and separate worker windows (`Ctrl+Shift+P`) |
 | Tools → Matrix API prototype | Verify a Matrix access token and list joined room IDs through two official endpoints; exact disclosure and Secret Service token storage |
+| Tools → WhatsApp Business API | Verify a WhatsApp Business Cloud API token, show phone-number status and quality, and optionally list account numbers and template names; GET-only, sends and receives no messages |
 | View → Detach to window / Mini chat window | Move the active account into a real second window (mini = small + always-on-top); closing it returns the session |
 | View → Lock now | Hide all conversation content behind a PIN |
 | Settings → Preferences | All settings (see below) |
@@ -456,6 +457,51 @@ QtWebEngine proxy flags; Python's `urllib` uses the system proxy environment
 and default certificate verification. Homeserver API retention is outside the
 application's control.
 
+## WhatsApp Business Cloud API (optional)
+
+Open **Tools → WhatsApp Business API** in the top navigation bar, search
+"whatsapp" in the `Ctrl+K` palette, or call `OpenWhatsappBusiness()` over
+D-Bus. This is a **verification and inventory** integration with Meta's
+official WhatsApp Business Cloud API — it is *not* a messaging client and
+does not create a WhatsApp-style account.
+
+Enter your **Phone number ID** (required) and, if you want the two listings,
+your **WhatsApp Business Account ID** (optional), both from Meta Business
+Suite → WhatsApp → API setup, plus a **permanent access token**, then press
+**Save token and verify connection**.
+
+What you get back:
+
+* the phone number's verified name, account status (`CONNECTED`,
+  `RESTRICTED`, …) and quality rating (`GREEN` / `YELLOW` / `RED`);
+* with a Business Account ID: up to 100 phone numbers and up to 200 approved
+  template names with language, status and category.
+
+What you do **not** get, by design:
+
+* **No messages are sent or received.** The provider issues `GET` requests
+  only — there is no `POST`, no webhook and no `/{id}/messages` call — so
+  nothing can be sent from this dialog.
+* **No message bodies, chat content, contacts or conversations are read**,
+  and template *bodies* are not requested either.
+* It is not rendered through QtWebEngine and cannot be added as a regular
+  web-wrapper account. Your conversations stay in WhatsApp Web exactly as
+  before, and no existing Chromium profile, cookie, session or QR login is
+  touched.
+
+The token is stored only in GNOME Keyring / KDE Wallet through the freedesktop
+Secret Service and sent as an `Authorization: Bearer` header over HTTPS to the
+**fixed** `graph.facebook.com` origin, which you cannot change. It is never
+written to `config.json`, a backup, a URL or a log, and it never appears in a
+result or an error message. If Secret Service is unavailable the dialog says
+so and uses the token for that one verification only, without writing it to
+disk. Only the two non-secret resource ids are saved in configuration.
+
+**Remove stored token** clears it from Secret Service. No telemetry is sent
+and no request happens until you press the button. See
+`docs/WHATSAPP_BUSINESS_API.md` for the full endpoint list, bounds and trust
+model.
+
 ## Privacy & security
 
 * **Preferences → Security:** set/change a PIN (stored only as a PBKDF2
@@ -585,7 +631,8 @@ gdbus call --session --dest org.whatsduo.WhatsDuo \
 
 Other methods: `Hide`, `SwitchTo <account-id>`, `OpenNotifications`,
 `OpenTemplates`, `OpenReminders`, `FindInPage`, `OpenSecurity`, `OpenAITools`,
-`OpenIsolatedWorkspace`, `OpenMatrixPrototype`, `OpenPlugins`,
+`OpenIsolatedWorkspace`, `OpenMatrixPrototype`, `OpenWhatsappBusiness`,
+`OpenPlugins`,
 `CheckForUpdates`, `OpenCommandPalette`, `OpenCommandCenter`, `OpenWorkspaces`,
 `SwitchWorkspace <workspace-id>`, `OpenNetworkIntelligence`,
 `OpenSessionRecovery`, `OpenPerformance`, `OpenAutomation`,

@@ -51,7 +51,7 @@ Discovery never establishes trust. The order below is enforced in
 4. **Check the checksum.** The asset's published SHA-256 (`digest` field) is
    compared with the downloaded bytes before anything else is parsed.
 5. **Verify the signature.** The manifest's Ed25519 signature is verified
-   against the pinned key in `whatsduo/ecosystem.keys.TRUSTED_RELEASE_KEYS`.
+   against `TRUSTED_RELEASE_KEYS` in `whatsduo/ecosystem/keys.py`.
    Unknown key ids, bad signatures, unsupported formats, unknown manifest
    fields and non-canonical payloads are all rejected.
 6. **Cross-check.** The signed manifest's version must equal the numeric core

@@ -85,6 +85,16 @@ PyQt6/QtWebEngine.
   offered. Cached results are replayed without the network and are always
   labelled as cached rather than freshly verified. See
   `docs/GITHUB_UPDATES.md`.
+- **WhatsApp Business Cloud API — verify only (Phase 2)** — **Tools →
+  WhatsApp Business API** verifies a permanent token against the fixed
+  `graph.facebook.com` origin and shows the phone number's verified name,
+  account status and quality rating, plus (optionally) the account's phone
+  numbers and approved template names. **It sends and receives no messages**:
+  GET requests only, no `POST`, no webhook, no `/{id}/messages`, and no
+  message bodies, chat content or contacts are read. The token lives only in
+  Secret Service, is never written to config, backups or logs, and the
+  capability matrix declares no message-content access. See
+  `docs/WHATSAPP_BUSINESS_API.md`.
 - **Packaging validation (Phase 5a)** — signed-example verification, DEB
   content checks, version single-sourcing, D-Bus activation and Linux recipe
   syntax checks in `./scripts/validate-packages.sh` and CI.
@@ -163,7 +173,9 @@ network request only when you open **Settings → Check for updates** and press
 **Check now** — by default to this project's GitHub Releases page, or to a
 manifest URL you configure yourself; plugins/themes are local declarative
 data, not executable code, and there is no marketplace or automatic
-application update. Phase 6 diagnostics
+application update. The optional WhatsApp Business Cloud API integration is
+verification and inventory only: it reads account metadata over `GET` and can
+never send or receive a message. Phase 6 diagnostics
 report only observable OS, QtWebEngine and app state: they do not read chat
 content, inject JavaScript, infer WhatsApp login state, bypass TLS validation
 or send telemetry. Performance renderer attribution is best effort; unassigned
@@ -235,6 +247,7 @@ when the Qt runtime is unavailable. Manual desktop checklist:
 | `docs/NOTIFICATION_TROUBLESHOOTING.md` | Desktop notification delivery path, diagnostics reason codes, Ubuntu GNOME checklist and Wayland/X11/KDE/dunst compatibility |
 | `docs/ACCOUNT_SIDEBAR.md` | Contextual account sidebar: sections, non-destructive controls, privacy rules, persistence/responsive behaviour, tests and screenshots |
 | `docs/GITHUB_UPDATES.md` | GitHub Releases update discovery: official source by default, stable/beta channels, the discover → checksum → signature trust chain, rejection and rate-limit behaviour, caching and freshness labelling, custom manifest sources and what is deliberately not implemented |
+| `docs/WHATSAPP_BUSINESS_API.md` | WhatsApp Business Cloud API verification and inventory: fixed `graph.facebook.com` origin, GET-only guarantee, endpoint list, capability matrix, Secret Service token handling, bounds, sanitised errors and what is deliberately not implemented |
 | `docs/TESTING.md` | Automated + manual test strategy |
 | `CHANGELOG.md` | Version history |
 

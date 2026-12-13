@@ -115,6 +115,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "open_ai_tools": window.open_ai_tools,
             "open_isolated_workspace": window.open_isolated_workspace,
             "open_matrix_prototype": window.open_matrix_prototype,
+            "open_whatsapp_business": window.open_whatsapp_business,
             "open_plugins": window.open_plugins,
             "check_for_updates": window.open_updates,
             "open_command_palette": window.open_command_palette,
