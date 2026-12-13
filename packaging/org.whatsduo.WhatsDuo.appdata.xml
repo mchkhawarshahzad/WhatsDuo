@@ -36,6 +36,11 @@
     <content_attribute id="social-chat">intense</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.15.0" date="2026-12-11">
+      <description>
+        <p>Phase 8: user-initiated, local-only data lifecycle and bounded history retention controls, with a tenth Command Center tab, a standalone no-Qt CLI, JSON/Markdown audit reports and explicit dry-run/apply modes. Reports are bounded and omit account identifiers, notification bodies, chat content, PINs, tokens, cookies, proxy credentials and absolute home paths. Applying retention rewrites only known local JSON histories atomically; accounts, QR logins, Chromium profiles, cookies, caches, downloads, credentials and quarantine files are never deleted. No network request, telemetry or new runtime dependency is added.</p>
+      </description>
+    </release>
     <release version="1.14.0" date="2026-12-11">
       <description>
         <p>Phase 7: user-initiated, local-only JSON and Markdown health reports from observable app state, with a standalone no-Qt CLI verifier, a Command Center Health Report panel, command/shortcut/D-Bus/Preferences integration and a static capability-boundary scan. Reports are bounded and omit account identifiers, notification bodies, chat content, PINs, tokens, cookies, proxy credentials and absolute home paths. No network request or telemetry is added and no new runtime dependency is required.</p>

@@ -34,7 +34,7 @@ def main() -> int:
     embedded = verify_signed_release(
         EXAMPLE_SIGNED_RELEASE, TRUSTED_RELEASE_KEYS, __version__
     )
-    release_path = ROOT / "examples/ecosystem/release-1.14.0.json"
+    release_path = ROOT / "examples/ecosystem/release-1.15.0.json"
     from_file = verify_signed_release(
         json.loads(release_path.read_text(encoding="utf-8")),
         TRUSTED_RELEASE_KEYS,

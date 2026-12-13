@@ -57,10 +57,10 @@ class FakeOpener:
 
 def _release_fields(**overrides):
     fields = {
-        "version": "1.15.0",
+        "version": "1.16.0",
         "date": "2026-12-11",
         "notes": "A verified test release.",
-        "url": "https://github.com/mchkhawarshahzad/WhatsDuo/releases/tag/v1.15.0",
+        "url": "https://github.com/mchkhawarshahzad/WhatsDuo/releases/tag/v1.16.0",
         "key_id": "test-release",
         "min_supported_version": "1.7.0",
     }
@@ -74,7 +74,7 @@ def test_signed_release_is_verified_before_metadata_is_exposed():
     payload = sign_release_manifest(_release_fields(), key)
     result = verify_signed_release(payload, trusted, __version__)
     assert result.update_available is True
-    assert result.latest_version == "1.15.0"
+    assert result.latest_version == "1.16.0"
     assert result.signature_verified is True
     assert result.release_url.startswith("https://")
     assert "A verified test release." in result.notes

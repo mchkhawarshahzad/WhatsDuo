@@ -114,3 +114,17 @@ technically restricted features.
   values, AI keys, proxy credentials, cookies, tokens, chat/DOM content and
   absolute home paths. Generation is user-initiated; no report is uploaded,
   synced or attached to an automatic request.
+* Phase 8 data lifecycle controls are local, user-initiated and bounded. A
+  dry-run audit is the default; an explicit **Apply retention** action trims
+  only known bounded history fields in known local JSON state documents,
+  atomically and with `0600` permissions. Accounts, QR logins, Chromium
+  profiles, cookies, caches, downloads, chat content, DOM state, credentials,
+  Secret Service values, AI keys, proxy credentials and quarantine files are
+  never deleted or read into a report. State files with a newer schema are left
+  untouched. Reports omit account/workspace identifiers, notification bodies,
+  URLs and absolute home paths; generation performs no network request and
+  sends no telemetry. No background retention job, automatic update, cloud
+  sync or new runtime dependency is added. Reports are not backups, restore
+  tools, signed attestations, security audits or live WhatsApp connection
+  checks; the verifier checks structure and privacy invariants, not every
+  possible source vulnerability or live desktop behaviour.

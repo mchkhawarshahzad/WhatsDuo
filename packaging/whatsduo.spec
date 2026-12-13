@@ -1,6 +1,6 @@
 # Fedora/RPM spec — STARTING POINT, not yet CI-tested.
 Name:           whatsduo
-Version:        1.14.0
+Version:        1.15.0
 Release:        1%{?dist}
 Summary:        Lightweight multi-account WhatsApp Web workspace
 License:        MIT
@@ -25,8 +25,11 @@ Phase 6 adds a Ctrl+K Command Center, non-destructive workspace profiles,
 observable network diagnostics, bounded session recovery, local performance
 insights, notification routing and timezone-aware schedules. Phase 7 adds
 user-initiated local JSON/Markdown health reports, a standalone no-Qt verifier
-and privacy-invariant checks. No chat content, DOM access, JavaScript
-injection, TLS bypass, network request or telemetry is added.
+and privacy-invariant checks. Phase 8 adds user-initiated local data lifecycle
+and bounded history retention controls, a tenth Command Center tab, a standalone
+no-Qt CLI, JSON/Markdown audit reports and explicit dry-run/apply modes. No chat
+content, DOM access, JavaScript injection, TLS bypass, network request or
+telemetry is added.
 
 %prep
 %autosetup
@@ -55,6 +58,12 @@ install -Dm644 README.md %{buildroot}%{_docdir}/whatsduo/README.md
 %{_docdir}/whatsduo/README.md
 
 %changelog
+* Fri Dec 11 2026 SamraLabs - 1.15.0-1
+- Phase 8: local data lifecycle and bounded retention controls, a tenth
+  Command Center tab, standalone no-Qt CLI, JSON/Markdown audit reports,
+  D-Bus/shortcut/Preferences integration, refreshed signed example release
+  metadata and docs.
+
 * Fri Dec 11 2026 SamraLabs - 1.14.0-1
 - Phase 7: local health reports, JSON/Markdown exports, standalone CLI
   verifier, Health Report panel, command/shortcut/D-Bus/Preferences integration,

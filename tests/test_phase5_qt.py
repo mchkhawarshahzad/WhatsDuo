@@ -135,10 +135,10 @@ def test_update_dialog_verifies_before_showing_metadata(qapp, monkeypatch):
     trusted = {"test-release": public_key_pem(key)}
     payload = sign_release_manifest(
         {
-            "version": "1.15.0",
+            "version": "1.16.0",
             "date": "2026-12-11",
             "notes": "Verified release.",
-            "url": "https://github.com/mchkhawarshahzad/WhatsDuo/releases/tag/v1.15.0",
+            "url": "https://github.com/mchkhawarshahzad/WhatsDuo/releases/tag/v1.16.0",
             "key_id": "test-release",
         },
         key,

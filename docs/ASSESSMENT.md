@@ -259,6 +259,7 @@ Design rules: **dependency inversion** (UI never imports QtWebEngine directly), 
 | **5 — Ecosystem** | Plugin framework (registration, lifecycle hooks, permission scopes, version compatibility, signed packages), SDK + example plugin, theme marketplace, full packaging + signed updates | Sandboxed plugin cannot access sessions/credentials |
 | **6 — Command Center & local intelligence** | Central command registry/palette, versioned atomic state files, non-destructive workspace profiles, user-initiated observable diagnostics, bounded recovery, `/proc` performance insights, notification routing and timezone-aware schedules | Pure-domain tests, offscreen Qt integration, no DOM/JS/telemetry/TLS bypass, existing QR logins preserved |
 | **7 — Local health reports** | Bounded, user-initiated JSON/Markdown reports from observable local state; standalone no-Qt CLI verifier; Command Center Health Report panel, command/shortcut/D-Bus/Preferences integration; privacy invariants and capability scan | Pure/offscreen/packaging/version tests, full suites, no network/chat/credential/telemetry, refreshed signed example release metadata |
+| **8 — Local data lifecycle** | User-initiated, bounded retention policy; dry-run/apply plan; JSON/Markdown audit reports; standalone no-Qt CLI verifier; tenth Command Center tab, command/shortcut/D-Bus/Preferences integration; additive settings and config schema v2 | Pure/offscreen/packaging/version tests, full suites, no network/telemetry/session-data deletion, refreshed signed example release metadata |
 
 **Implementation status (2026-12-11):** Phase 1 shipped as v1.7.0. Most Phase 2
 items — notification centre, focus scheduling, shortcut editor, download
@@ -288,7 +289,12 @@ Phase 7 (v1.14.0) implements local, user-initiated JSON and Markdown health
 reports, a standalone no-Qt verifier, a nine-tab Command Center Health Report
 panel, command/shortcut/D-Bus/Preferences integration, a static capability
 scan and strict privacy invariants; see `docs/PHASE7_IMPLEMENTATION.md`.
-Phase 5b remains future work: OS-confined executable plugins, a network
+Phase 8 (v1.15.0) implements local, user-initiated data lifecycle and bounded
+history retention controls, a dry-run/apply audit plan, a tenth Command Center
+Data Lifecycle tab, a standalone no-Qt CLI, JSON/Markdown reports, additive
+settings and strict privacy invariants; see
+`docs/PHASE8_IMPLEMENTATION.md`. Phase 5b remains future work: OS-confined
+executable plugins, a network
 marketplace, signed production binaries/releases and automatic updates.
 
 ---

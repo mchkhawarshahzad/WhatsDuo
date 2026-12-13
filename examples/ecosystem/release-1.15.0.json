@@ -1,0 +1,12 @@
+{
+  "format": "whatsduo-release-v1",
+  "manifest": {
+    "date": "2026-12-11",
+    "key_id": "whatsduo-example-release",
+    "min_supported_version": "1.7.0",
+    "notes": "Phase 8 adds user-initiated, local-only data lifecycle and bounded history retention controls, a standalone no-Qt CLI, a tenth Command Center tab, JSON/Markdown audit reports, D-Bus/shortcut/Preferences integration and privacy-invariant checks. Dry-run is the default; applying retention rewrites only known local JSON histories atomically. No network request, telemetry, chat content, credentials, cookies, account identifiers or session data are touched. No new runtime dependency is added.",
+    "url": "https://github.com/mchkhawarshahzad/WhatsDuo/releases/tag/v1.15.0",
+    "version": "1.15.0"
+  },
+  "signature": "1LlHbrrEWjjEodaDv2eEVAq6N8YFRocSfLtsBBv2GLRe2c/NpHbKqdq0/T+sZj4u0hg+J/QtxeDFEulOEIZQCQ=="
+}
