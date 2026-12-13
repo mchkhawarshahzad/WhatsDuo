@@ -1,4 +1,4 @@
-# WhatsDuo user guide (v1.15.0)
+# WhatsDuo user guide (v1.16.0)
 
 ## Install
 
@@ -25,7 +25,7 @@ by `requirements.txt` and the DEB dependencies.
 
 ```bash
 ./scripts/build-deb.sh
-sudo dpkg -i ./pkg/whatsduo_1.15.0_all.deb
+sudo dpkg -i ./pkg/whatsduo_1.16.0_all.deb
 sudo apt -f install -y          # resolve PyQt6 dependencies if needed
 whatsduo                        # or launch "WhatsDuo" from the app menu
 sudo dpkg -r whatsduo           # removal
@@ -45,7 +45,7 @@ the remote's `origin` URL.
 
 ```bash
 scripts/update-over-ssh.sh deploy@example.org /opt/WhatsDuo
-scripts/update-over-ssh.sh --ref v1.15.0 --skip-deps deploy@example.org /srv/whatsduo
+scripts/update-over-ssh.sh --ref v1.16.0 --skip-deps deploy@example.org /srv/whatsduo
 scripts/update-over-ssh.sh --dry-run deploy@example.org /srv/whatsduo
 ```
 
@@ -788,6 +788,66 @@ sections and the same privacy invariants. A tampered or privacy-violating
 report produces a non-zero exit code. The report is a local audit, not a
 backup/restore tool, signed attestation, security audit or live WhatsApp
 connection check.
+
+## Local session integrity & profile isolation (Phase 9)
+
+The **Session Integrity** tab (Command Center → Session Integrity or
+`Ctrl+Shift+O`) audits the shape and permissions of local account profile
+directories. It is user-initiated and local-only: dry-run is the default, no
+background job runs, and no network request, telemetry or external sync is
+added. The audit inspects directory metadata and bounded entry counts only —
+never Chromium profile contents, cookies, caches, chat content, DOM state or
+credentials.
+
+Press **Preview audit** to generate a `whatsduo-session-integrity-v1` report.
+The panel shows the active policy, expected profile directories, permission
+modes, symlink/shared-path findings, orphan-directory counts, known state-file
+modes, quarantine files and a redacted Markdown preview. **Export JSON** and
+**Export Markdown** write a validated `0600` report to a location you choose;
+**Verify an existing report** checks an offline JSON or Markdown report for
+schema, bounds, summary consistency and privacy invariants.
+
+Press **Normalize permissions** only when you want to normalise expected
+directory permissions. The app asks for confirmation and changes directory
+modes to `0700` on POSIX only. It never reads or modifies file contents,
+Chromium profile data, cookies, caches, downloads, chat content or
+credentials, and it never deletes quarantine files or orphan profile
+directories. Symlinked or missing profile paths are reported and left
+untouched. Reports contain counts and fixed labels only — no account/workspace
+identifiers, notification bodies, secrets, URLs or absolute home paths.
+
+Preferences → Sessions exposes additive **Enable local profile integrity
+audits** and **Report group/world-accessible profile directories** settings
+plus a button that opens the panel. Config schema remains v2; existing configs
+receive safe defaults. The `Ctrl+Shift+O` shortcut, five command-palette
+entries, Command Center/Tools menu actions and D-Bus
+`OpenSessionIntegrity()` open local views without generating, applying or
+sending anything automatically.
+
+### Audit or normalize permissions without the GUI
+
+`scripts/verify-session-integrity.py` imports only the pure-Python layer, so it
+works with PyQt6 unavailable:
+
+```bash
+python3 scripts/verify-session-integrity.py \
+  --root ~/.local/share/WhatsDuo \
+  --generate-json report.json --generate-markdown report.md \
+  --verify report.json report.md
+
+# Explicit apply mode; dry-run remains the default without --apply.
+python3 scripts/verify-session-integrity.py \
+  --root ~/.local/share/WhatsDuo --apply \
+  --generate-json applied.json
+```
+
+The verifier checks the JSON schema, size/item bounds, required sections,
+policy/action/summary consistency, privacy flags, forbidden keys/strings and
+account or workspace identifier patterns. For Markdown it checks required
+sections and the same privacy invariants. A tampered or privacy-violating
+report produces a non-zero exit code. The report is a local audit, not a
+backup/restore tool, signed attestation, security audit, live WhatsApp
+connection check or proof that a QtWebEngine profile is valid.
 
 ## Troubleshooting
 

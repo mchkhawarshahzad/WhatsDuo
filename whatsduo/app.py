@@ -127,6 +127,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "open_automation": window.open_automation,
             "open_health_report": window.open_health_report,
             "open_data_lifecycle": window.open_data_lifecycle,
+            "open_session_integrity": window.open_session_integrity,
             "resume_schedule": window.resume_workspace_schedule,
             "quit": window.quit_app,
         }

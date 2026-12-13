@@ -4,10 +4,10 @@ A lightweight, privacy-focused **Linux messaging workspace** for multiple
 WhatsApp Web accounts — not just a browser wrapper. Built with Python and
 PyQt6/QtWebEngine.
 
-> Version 1.15.0 is the **Phase 8 local data lifecycle & retention controls**
+> Version 1.16.0 is the **Phase 9 local session isolation & profile integrity audit**
 > release (Phase 1 shipped as 1.7.0, Phase 2 as 1.8.0, Phase 3 as 1.9.0,
 > Phase 4a as 1.10.0, Phase 4b as 1.11.0, Phase 5a as 1.12.0, Phase 6 as
-> 1.13.0 and Phase 7 as 1.14.0). See
+> 1.13.0, Phase 7 as 1.14.0 and Phase 8 as 1.15.0). See
 > [`docs/ASSESSMENT.md`](docs/ASSESSMENT.md) for the full architecture review
 > and roadmap, and
 > [`docs/PHASE1_IMPLEMENTATION.md`](docs/PHASE1_IMPLEMENTATION.md),
@@ -18,7 +18,8 @@ PyQt6/QtWebEngine.
 > [`docs/PHASE5_IMPLEMENTATION.md`](docs/PHASE5_IMPLEMENTATION.md), and
 > [`docs/PHASE6_IMPLEMENTATION.md`](docs/PHASE6_IMPLEMENTATION.md), and
 > [`docs/PHASE7_IMPLEMENTATION.md`](docs/PHASE7_IMPLEMENTATION.md), and
-> [`docs/PHASE8_IMPLEMENTATION.md`](docs/PHASE8_IMPLEMENTATION.md) for
+> [`docs/PHASE8_IMPLEMENTATION.md`](docs/PHASE8_IMPLEMENTATION.md), and
+> [`docs/PHASE9_IMPLEMENTATION.md`](docs/PHASE9_IMPLEMENTATION.md) for
 > exactly what was added, tested and deferred in each phase.
 
 ## Features
@@ -76,7 +77,7 @@ PyQt6/QtWebEngine.
   content checks, version single-sourcing, D-Bus activation and Linux recipe
   syntax checks in `./scripts/validate-packages.sh` and CI.
 - **Command Center and workspaces (Phase 6)** — a `Ctrl+K` fuzzy command
-  palette over a central registry, ten-tab Command Center, versioned atomic
+  palette over a central registry, eleven-tab Command Center, versioned atomic
   local state files, non-destructive workspace profiles with per-workspace
   account views, theme/focus/notification/shortcut/startup/window settings,
   example profiles and a tray workspace menu. Switching a workspace never
@@ -102,6 +103,16 @@ PyQt6/QtWebEngine.
   accounts, QR logins, Chromium profiles, cookies, caches, downloads, chat
   content, credentials and quarantine files are never deleted. Dry-run is the
   default and no network request, telemetry or background job is added.
+- **Local session integrity (Phase 9)** — user-initiated, bounded audits of
+  local account profile directory shape, POSIX permissions, symlinks,
+  shared-path risks, orphan directories, known state-file modes and quarantine
+  files; dry-run by default with explicit `0700` directory-permission
+  normalisation, an eleventh Command Center **Session Integrity** tab,
+  JSON/Markdown reports and a standalone no-Qt CLI with `Ctrl+Shift+O`,
+  command, D-Bus and Preferences integration. Chromium profile contents,
+  cookies, caches, chat content and credentials are never read or modified;
+  quarantine files and orphan directories are preserved. No network request,
+  telemetry or background job is added.
 - **Local automation (Phase 6)** — priority-based notification routing over
   observable context only, per-workspace notification policy/account mute,
   timezone-aware schedules with deterministic conflict handling and manual
@@ -155,7 +166,7 @@ checkout over SSH* (`scripts/update-over-ssh.sh`).
 
 ```bash
 ./scripts/build-deb.sh
-sudo dpkg -i ./pkg/whatsduo_1.15.0_all.deb && sudo apt -f install -y
+sudo dpkg -i ./pkg/whatsduo_1.16.0_all.deb && sudo apt -f install -y
 ```
 
 Flatpak, Snap, RPM, Arch and AppImage recipes live in `packaging/` and are

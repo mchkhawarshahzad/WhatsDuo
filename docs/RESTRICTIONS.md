@@ -128,3 +128,18 @@ technically restricted features.
   tools, signed attestations, security audits or live WhatsApp connection
   checks; the verifier checks structure and privacy invariants, not every
   possible source vulnerability or live desktop behaviour.
+* Phase 9 session integrity audits are local, user-initiated, point-in-time
+  metadata checks, not a security audit, signed attestation, backup/restore
+  tool, live WhatsApp Web connection check or proof that a QtWebEngine profile
+  is valid. Dry-run is the default; explicit **Normalize permissions** changes
+  only expected existing non-symlink directory modes to `0700` on POSIX. The
+  audit never reads or modifies Chromium profile contents, cookies, caches,
+  downloads, chat content, DOM state, credentials, Secret Service values, AI
+  keys or proxy credentials. Symlinks, quarantine files and orphan profile
+  directories are reported and preserved, never followed, deleted or repaired.
+  Reports omit account/workspace identifiers, notification bodies, URLs and
+  absolute home paths; generation performs no network request and sends no
+  telemetry. No background integrity job, automatic update, cloud sync or new
+  runtime dependency is added. The verifier checks structure and privacy
+  invariants, not every possible source vulnerability or live desktop
+  behaviour.

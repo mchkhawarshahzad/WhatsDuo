@@ -36,6 +36,11 @@
     <content_attribute id="social-chat">intense</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.16.0" date="2026-12-11">
+      <description>
+        <p>Phase 9: user-initiated, local-only session isolation and profile integrity audits, with an eleventh Command Center tab, a standalone no-Qt CLI, JSON/Markdown audit reports and explicit dry-run/apply modes. Reports inspect only directory metadata, bounded entry counts and known local state-file modes; they omit account identifiers, chat content, credentials, cookies, session tokens and absolute home paths. Explicit apply only normalises expected directory permissions to 0700 on POSIX and never reads or modifies Chromium profile contents, caches, cookies, chat content or credentials. Quarantine files and orphan profile directories are preserved. No network request, telemetry or new runtime dependency is added.</p>
+      </description>
+    </release>
     <release version="1.15.0" date="2026-12-11">
       <description>
         <p>Phase 8: user-initiated, local-only data lifecycle and bounded history retention controls, with a tenth Command Center tab, a standalone no-Qt CLI, JSON/Markdown audit reports and explicit dry-run/apply modes. Reports are bounded and omit account identifiers, notification bodies, chat content, PINs, tokens, cookies, proxy credentials and absolute home paths. Applying retention rewrites only known local JSON histories atomically; accounts, QR logins, Chromium profiles, cookies, caches, downloads, credentials and quarantine files are never deleted. No network request, telemetry or new runtime dependency is added.</p>

@@ -286,6 +286,9 @@ class AppSettings:
     # Phase 8: additive settings. Existing v2 configs receive these defaults.
     data_lifecycle_enabled: bool = True
     data_lifecycle_dry_run: bool = True
+    # Phase 9: additive settings. Existing v2 configs receive these defaults.
+    session_integrity_enabled: bool = True
+    session_integrity_strict_permissions: bool = True
 
     @classmethod
     def from_dict(cls, data: Any) -> "AppSettings":
@@ -367,6 +370,10 @@ class AppSettings:
             notification_routing_enabled=_bool(data.get("notification_routing_enabled"), True),
             data_lifecycle_enabled=_bool(data.get("data_lifecycle_enabled"), True),
             data_lifecycle_dry_run=_bool(data.get("data_lifecycle_dry_run"), True),
+            session_integrity_enabled=_bool(data.get("session_integrity_enabled"), True),
+            session_integrity_strict_permissions=_bool(
+                data.get("session_integrity_strict_permissions"), True
+            ),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -416,6 +423,8 @@ class AppSettings:
             "notification_routing_enabled": self.notification_routing_enabled,
             "data_lifecycle_enabled": self.data_lifecycle_enabled,
             "data_lifecycle_dry_run": self.data_lifecycle_dry_run,
+            "session_integrity_enabled": self.session_integrity_enabled,
+            "session_integrity_strict_permissions": self.session_integrity_strict_permissions,
         }
 
 
@@ -444,6 +453,7 @@ def default_shortcuts() -> dict[str, str]:
         "automation": "Ctrl+Shift+U",
         "health_report": "Ctrl+Shift+J",
         "data_lifecycle": "Ctrl+Shift+Y",
+        "session_integrity": "Ctrl+Shift+O",
     }
 
 

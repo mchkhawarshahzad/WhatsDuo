@@ -218,3 +218,4 @@ def test_phase5a_setting_and_shortcut_are_additive_and_round_trip():
     assert default_shortcuts()["plugins"] == "Ctrl+Shift+E"
     assert default_shortcuts()["health_report"] == "Ctrl+Shift+J"
     assert default_shortcuts()["data_lifecycle"] == "Ctrl+Shift+Y"
+    assert default_shortcuts()["session_integrity"] == "Ctrl+Shift+O"

@@ -38,6 +38,17 @@ from ..core.data_lifecycle import (
     validate_data_lifecycle_markdown,
     validate_data_lifecycle_report,
 )
+from ..core.session_integrity import (
+    MAX_REPORT_BYTES as MAX_SESSION_INTEGRITY_REPORT_BYTES,
+    SessionIntegrityError,
+    SessionIntegrityPolicy,
+    apply_session_integrity_plan,
+    build_session_integrity_report,
+    export_session_integrity_report,
+    session_integrity_context_from_root,
+    validate_session_integrity_markdown,
+    validate_session_integrity_report,
+)
 from ..core.health_report import (
     MAX_REPORT_BYTES,
     HealthReportError,
@@ -153,6 +164,7 @@ class MainWindow(QMainWindow):
         self.command_palette: CommandPalette | None = None
         self.command_shortcut: QShortcut | None = None
         self._last_data_lifecycle_report: dict[str, Any] | None = None
+        self._last_session_integrity_report: dict[str, Any] | None = None
 
         self.setWindowTitle(f"{APP_NAME} {__version__}")
         self.setWindowIcon(app_icon())
@@ -299,6 +311,7 @@ class MainWindow(QMainWindow):
         self._add_action(command_center, "Automation…", lambda: self.open_command_center("Automation"))
         self._add_action(command_center, "Health report…", lambda: self.open_command_center("Health Report"))
         self._add_action(command_center, "Data lifecycle…", lambda: self.open_command_center("Data Lifecycle"))
+        self._add_action(command_center, "Session integrity…", lambda: self.open_command_center("Session Integrity"))
         self._add_action(command_center, "Privacy & restrictions…", lambda: self.open_command_center("Privacy"))
         self._add_action(command_center, "Settings & local state…", lambda: self.open_command_center("Settings"))
 
@@ -312,6 +325,7 @@ class MainWindow(QMainWindow):
         self._add_action(tools, "Matrix API prototype", self.open_matrix_prototype)
         self._add_action(tools, "Verify a health report…", self.verify_health_report)
         self._add_action(tools, "Verify a data lifecycle report…", self.verify_data_lifecycle_report)
+        self._add_action(tools, "Verify a session integrity report…", self.verify_session_integrity_report)
 
         view = self.menu_bar.addMenu("&View")
         self.nav_menus["view"] = view
@@ -573,6 +587,16 @@ class MainWindow(QMainWindow):
             ("data", "lifecycle", "json", "export"), self.export_data_lifecycle_report_json)
         add("actions.export_data_lifecycle_report_markdown", "Export data lifecycle report as Markdown", "Write a validated local Markdown retention audit", "Actions",
             ("data", "lifecycle", "markdown", "export"), self.export_data_lifecycle_report_markdown)
+        add("tools.session_integrity", "Local session integrity", "Audit local profile directory isolation and permissions with a validated report", "Tools",
+            ("session", "integrity", "profile", "permissions", "audit"), self.open_session_integrity, "session_integrity")
+        add("tools.verify_session_integrity_report", "Verify a session integrity report", "Check a local JSON or Markdown profile integrity audit for schema and privacy invariants", "Tools",
+            ("session", "integrity", "verify", "privacy"), self.verify_session_integrity_report)
+        add("actions.apply_session_integrity_permissions", "Normalize local session directory permissions", "Explicitly normalise expected profile directory permissions after confirmation", "Actions",
+            ("session", "integrity", "permissions", "apply"), self.apply_session_integrity_permissions)
+        add("actions.export_session_integrity_report_json", "Export session integrity report as JSON", "Write a validated local JSON profile integrity audit", "Actions",
+            ("session", "integrity", "json", "export"), self.export_session_integrity_report_json)
+        add("actions.export_session_integrity_report_markdown", "Export session integrity report as Markdown", "Write a validated local Markdown profile integrity audit", "Actions",
+            ("session", "integrity", "markdown", "export"), self.export_session_integrity_report_markdown)
         add("actions.focus_on", "Enable focus mode", "Suppress desktop notifications", "Actions",
             ("focus", "enable", "quiet"), lambda: self._set_focus_mode(True), "focus_mode",
             lambda ctx: not ctx.get("focus", False))
@@ -884,6 +908,11 @@ class MainWindow(QMainWindow):
             "export_data_lifecycle_report_json": self.export_data_lifecycle_report_json,
             "export_data_lifecycle_report_markdown": self.export_data_lifecycle_report_markdown,
             "verify_data_lifecycle_report": self.verify_data_lifecycle_report,
+            "build_session_integrity_report": self.generate_session_integrity_report,
+            "apply_session_integrity_permissions": self.apply_session_integrity_permissions,
+            "export_session_integrity_report_json": self.export_session_integrity_report_json,
+            "export_session_integrity_report_markdown": self.export_session_integrity_report_markdown,
+            "verify_session_integrity_report": self.verify_session_integrity_report,
         }
         dialog = CommandCenterDialog(self.phase6, callbacks, self)
         if tab:
@@ -1163,6 +1192,153 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Data lifecycle", "Report is invalid:\n" + "\n".join(issues[:5]))
         else:
             QMessageBox.information(self, "Data lifecycle", "Report is valid and passed privacy checks.")
+        return issues
+
+    def open_session_integrity(self) -> None:
+        """Open the local session isolation and profile integrity panel."""
+        self.open_command_center("Session Integrity")
+
+    def _session_integrity_context(self) -> dict[str, Any]:
+        """Build an offline context from local config and live settings only."""
+        context = session_integrity_context_from_root(
+            self.store.root,
+            version=__version__,
+            qt_version=PYQT_VERSION_STR,
+            source="live-app",
+            settings=self.config.settings,
+        )
+        context.update({
+            "accounts": [
+                {"id": account.id}
+                for account in self.config.accounts
+            ],
+            "process_isolation_enabled": bool(
+                self.config.settings.process_isolation_enabled
+            ),
+            "policy": SessionIntegrityPolicy.from_settings(self.config.settings),
+        })
+        return context
+
+    def generate_session_integrity_report(self) -> dict[str, Any]:
+        """Build a bounded dry-run integrity audit; never writes local state."""
+        document = build_session_integrity_report(self._session_integrity_context())
+        self._last_session_integrity_report = (
+            document if not validate_session_integrity_report(document) else None
+        )
+        return document
+
+    def apply_session_integrity_permissions(self) -> dict[str, Any] | None:
+        """Explicitly normalise expected directory permissions after confirmation."""
+        if not self.config.settings.session_integrity_enabled:
+            QMessageBox.information(
+                self, "Session integrity",
+                "Session integrity controls are disabled in Preferences → Sessions.",
+            )
+            return None
+        context = self._session_integrity_context()
+        preview = build_session_integrity_report(context)
+        proposed = int(preview.get("summary", {}).get("proposed_normalization_count", 0) or 0)
+        answer = QMessageBox.question(
+            self, "Normalize session permissions",
+            f"This will normalise permissions for {proposed} expected local "
+            "profile director(y/ies) to 0700 on POSIX. Chromium profile "
+            "contents, cookies, caches, downloads, chat content and "
+            "credentials are never read or modified. Quarantine files and "
+            "orphan profile directories are preserved. A validated audit can "
+            "be exported afterwards. Continue?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return None
+        try:
+            document = apply_session_integrity_plan(self.store.root, context)
+            issues = validate_session_integrity_report(document)
+            if issues:
+                raise SessionIntegrityError("; ".join(issues[:3]))
+        except (SessionIntegrityError, OSError, ValueError) as exc:
+            QMessageBox.warning(
+                self, "Session integrity",
+                f"Could not apply a validated permission plan: {type(exc).__name__}: {exc}",
+            )
+            return None
+        self._last_session_integrity_report = document
+        applied = int(document.get("summary", {}).get("applied_normalization_count", 0) or 0)
+        self._set_status("Local session directory permissions normalised")
+        QMessageBox.information(
+            self, "Session integrity",
+            f"Normalised permissions for {applied} expected local profile "
+            "director(y/ies). Export a report to keep a local audit of this action.",
+        )
+        return document
+
+    def _current_session_integrity_report(self) -> dict[str, Any]:
+        last = self._last_session_integrity_report
+        if isinstance(last, dict) and not validate_session_integrity_report(last):
+            return last
+        return self.generate_session_integrity_report()
+
+    def _export_session_integrity_report(self, fmt: str) -> bool:
+        if fmt not in ("json", "markdown"):
+            return False
+        document = self._current_session_integrity_report()
+        issues = validate_session_integrity_report(document)
+        if issues:
+            QMessageBox.warning(
+                self, "Session integrity",
+                "Could not export an invalid integrity report:\n" + "\n".join(issues[:3]),
+            )
+            return False
+        suffix = "json" if fmt == "json" else "md"
+        file_filter = "JSON report (*.json)" if fmt == "json" else "Markdown report (*.md *.markdown)"
+        default_name = f"whatsduo-session-integrity-{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}.{suffix}"
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export local session integrity report", str(Path.home() / default_name), file_filter,
+        )
+        if not path:
+            return False
+        try:
+            export_session_integrity_report(path, document, fmt)
+        except (SessionIntegrityError, OSError, ValueError) as exc:
+            QMessageBox.warning(
+                self, "Session integrity",
+                f"Could not export a validated report: {type(exc).__name__}: {exc}",
+            )
+            return False
+        self._set_status("Local session integrity report exported")
+        QMessageBox.information(self, "Session integrity", f"Saved a validated local report to:\n{path}")
+        return True
+
+    def export_session_integrity_report_json(self) -> bool:
+        return self._export_session_integrity_report("json")
+
+    def export_session_integrity_report_markdown(self) -> bool:
+        return self._export_session_integrity_report("markdown")
+
+    def verify_session_integrity_report(self) -> list[str]:
+        """Verify a user-selected local JSON or Markdown integrity audit."""
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Verify a local session integrity report", str(Path.home()),
+            "Session integrity reports (*.json *.md *.markdown);;JSON (*.json);;Markdown (*.md *.markdown)",
+        )
+        if not path:
+            return ["No report selected."]
+        target = Path(path)
+        try:
+            if target.stat().st_size > MAX_SESSION_INTEGRITY_REPORT_BYTES:
+                issues = [f"Report exceeds {MAX_SESSION_INTEGRITY_REPORT_BYTES} bytes"]
+            else:
+                text = target.read_text(encoding="utf-8")
+                if target.suffix.lower() in {".md", ".markdown"} or not text.lstrip().startswith("{"):
+                    issues = validate_session_integrity_markdown(text)
+                else:
+                    issues = validate_session_integrity_report(json.loads(text))
+        except (OSError, ValueError, UnicodeError) as exc:
+            issues = [f"Could not read or parse report: {type(exc).__name__}"]
+        if issues:
+            QMessageBox.warning(self, "Session integrity", "Report is invalid:\n" + "\n".join(issues[:5]))
+        else:
+            QMessageBox.information(self, "Session integrity", "Report is valid and passed privacy checks.")
         return issues
 
     def open_restrictions_document(self) -> None:
@@ -1513,7 +1689,8 @@ class MainWindow(QMainWindow):
             self.config, self.store, self.autostart,
             on_clear_data=self.clear_session_data,
             on_open_health_report=self.open_health_report,
-            on_open_data_lifecycle=self.open_data_lifecycle, parent=self,
+            on_open_data_lifecycle=self.open_data_lifecycle,
+            on_open_session_integrity=self.open_session_integrity, parent=self,
         )
         if dialog.exec() != PreferencesDialog.DialogCode.Accepted:
             return
@@ -2044,5 +2221,8 @@ class MainWindow(QMainWindow):
             return True
         if sequence == shortcuts.get("data_lifecycle"):
             self.open_data_lifecycle()
+            return True
+        if sequence == shortcuts.get("session_integrity"):
+            self.open_session_integrity()
             return True
         return super().eventFilter(obj, event)
