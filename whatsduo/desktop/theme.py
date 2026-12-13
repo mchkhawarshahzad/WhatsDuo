@@ -119,6 +119,41 @@ class ThemeManager(QObject):
         QWidget#TopNavbar {{ background-color: {t['surface_alt']}; border-bottom: 1px solid {t['border']}; }}
         QWidget#NavbarHeader {{ background-color: {t['surface_alt']}; }}
         QWidget#AccountBar {{ background-color: {t['bg']}; border-top: 1px solid {t['border']}; }}
+        QWidget#AccountSidebar {{ background-color: {t['surface']}; border-left: 1px solid {t['border']}; }}
+        QWidget#AccountSidebarHeader {{ background-color: {t['surface_alt']}; border-bottom: 1px solid {t['border']}; }}
+        QLabel#AccountSidebarTitle {{ color: {t['text']}; font-size: 14px; font-weight: 700; }}
+        QLabel#AccountSidebarAccent {{ background-color: {t['accent']}; border-radius: 5px; }}
+        QPushButton#AccountSidebarCollapse {{
+            color: {t['text']}; background-color: {t['surface']}; border: 1px solid {t['border']};
+            border-radius: 4px; font-weight: 700; padding: 2px 6px;
+        }}
+        QPushButton#AccountSidebarCollapse:hover {{ border-color: {t['accent']}; color: {t['accent']}; }}
+        QScrollArea#AccountSidebarScroll {{ background: transparent; border: none; }}
+        QWidget#AccountSidebarBody {{ background: transparent; }}
+        QFrame#AccountSidebarSection {{
+            background-color: {t['surface_alt']}; border: 1px solid {t['border']};
+            border-radius: 8px;
+        }}
+        QLabel#AccountSidebarHeading {{
+            color: {t['accent']}; font-size: 11px; font-weight: 700;
+            text-transform: uppercase; letter-spacing: 1px;
+        }}
+        QLabel#AccountSidebarKey {{ color: {t['muted']}; font-size: 11px; }}
+        QLabel#AccountSidebarValue {{ color: {t['text']}; font-size: 12px; font-weight: 600; }}
+        QLabel#AccountSidebarValue[stateKind="ok"] {{ color: {t['accent']}; }}
+        QLabel#AccountSidebarValue[stateKind="warn"] {{ color: #e9b949; }}
+        QLabel#AccountSidebarValue[stateKind="error"] {{ color: {t['danger']}; }}
+        QLabel#AccountSidebarCounts {{ color: {t['muted']}; font-size: 11px; }}
+        QPushButton#AccountSidebarButton, QPushButton#AccountSidebarTool {{
+            color: {t['text']}; background-color: {t['surface']}; border: 1px solid {t['border']};
+            border-radius: 6px; padding: 6px 8px; text-align: left; font-weight: 600;
+        }}
+        QPushButton#AccountSidebarButton:hover, QPushButton#AccountSidebarTool:hover {{
+            border-color: {t['accent']}; background-color: {t['surface']};
+        }}
+        QPushButton#AccountSidebarTool {{ font-weight: 500; color: {t['accent']}; }}
+        QCheckBox#AccountSidebarCheck {{ color: {t['text']}; }}
+        QSplitter::handle {{ background-color: {t['border']}; width: 1px; }}
         QWidget#PluginPanelRow {{ background-color: {t['surface']}; border-top: 1px solid {t['border']}; }}
         QScrollArea#AccountScroll {{ background: transparent; border: none; }}
         QWidget#AccountScrollContent {{ background: transparent; }}

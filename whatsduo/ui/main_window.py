@@ -18,8 +18,8 @@ from PyQt6.QtCore import PYQT_VERSION_STR, QEvent, Qt, QTimer, QUrl, pyqtSlot
 from PyQt6.QtGui import QAction, QDesktopServices, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow,
-    QMenuBar, QMessageBox, QPushButton, QScrollArea, QStackedWidget,
-    QVBoxLayout, QWidget,
+    QMenuBar, QMessageBox, QPushButton, QScrollArea, QSplitter,
+    QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from .. import APP_NAME, __version__
@@ -93,6 +93,12 @@ from .dialogs import (
 from .ai_dialog import AIDialog
 from .matrix_dialog import MatrixDialog
 from .plugin_dialog import PluginDialog
+from .account_sidebar import (
+    MIN_CONTENT_WIDTH, RESPONSIVE_BREAKPOINT, SIDEBAR_DEFAULT_WIDTH,
+    SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, AccountSidebarPanel,
+    AccountSidebarSnapshot, format_bytes, permission_summary,
+    profile_health_from_state,
+)
 from .find_bar import FindBar
 from .lock_overlay import LockOverlay
 from .reminders_dialog import RemindersDialog
@@ -111,6 +117,35 @@ STATUS_LABELS = {
     "blank": "□ Blank page",
     "external": "↗ External",
 }
+
+# Upper bound for the sidebar's cache-size walk so a huge cache directory can
+# never block the UI thread.
+_CACHE_SIZE_LIMIT = 4096
+_CACHE_SIZE_MAX_BYTES = 8 * 1024 * 1024 * 1024
+
+
+def _directory_size(path: object, *, limit: int = _CACHE_SIZE_LIMIT) -> int:
+    """Return a bounded on-disk size in bytes for a cache directory."""
+    from pathlib import Path
+
+    try:
+        root = Path(str(path))
+        if not root.is_dir():
+            return 0
+        total = 0
+        seen = 0
+        for entry in root.rglob("*"):
+            seen += 1
+            if seen > limit or total >= _CACHE_SIZE_MAX_BYTES:
+                break
+            try:
+                if entry.is_file() and not entry.is_symlink():
+                    total += entry.stat().st_size
+            except OSError:
+                continue
+        return total
+    except Exception:
+        return 0
 
 
 class MainWindow(QMainWindow):
@@ -190,6 +225,15 @@ class MainWindow(QMainWindow):
         self._locked = False
         self._last_activity = time.monotonic()
         self.status_message = ""
+        # Contextual account sidebar state (Phase 4). ``_sidebar_intent`` is
+        # the user's own visibility choice; ``_sidebar_auto_hidden`` records a
+        # responsive collapse on a narrow window so it can be restored.
+        self._sidebar_intent = bool(getattr(self.config.settings, "account_sidebar_visible", True))
+        self._sidebar_auto_hidden = False
+        self._sidebar_saving = False
+        # Tracked explicitly: QWidget.isVisible() is false whenever any ancestor
+        # is hidden, so it cannot record our own show/hide intent.
+        self._sidebar_shown = False
 
         self.central = QWidget()
         self.setCentralWidget(self.central)
@@ -225,7 +269,28 @@ class MainWindow(QMainWindow):
         content_layout.addWidget(self.stack, 1)
 
         main_layout.addWidget(self.navbar)
-        main_layout.addWidget(self.content_area, 1)
+
+        # The conversation stays the primary workspace; the contextual account
+        # panel sits to its right in a splitter so the user can resize or
+        # collapse it without touching any Chromium profile.
+        self.body_splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.body_splitter.setObjectName("AccountBodySplitter")
+        self.body_splitter.addWidget(self.content_area)
+        self.account_sidebar = AccountSidebarPanel()
+        self.body_splitter.addWidget(self.account_sidebar)
+        # Collapsible flags must be set after the widgets exist, otherwise
+        # Qt reports "Index out of range" and ignores them.
+        self.body_splitter.setChildrenCollapsible(False)
+        self.body_splitter.setCollapsible(0, False)
+        self.body_splitter.setCollapsible(1, False)
+        self.body_splitter.setStretchFactor(0, 1)
+        self.body_splitter.setStretchFactor(1, 0)
+        self.body_splitter.setHandleWidth(1)
+        main_layout.addWidget(self.body_splitter, 1)
+
+        self.account_sidebar.collapseRequested.connect(self._collapse_account_sidebar)
+        self.account_sidebar.actionRequested.connect(self._on_account_sidebar_action)
+        self.body_splitter.splitterMoved.connect(self._on_sidebar_splitter_moved)
 
         self.lock_overlay = LockOverlay(self._verify_pin, self.central)
         self.lock_overlay.hide()
@@ -543,6 +608,8 @@ class MainWindow(QMainWindow):
             ("account", "create", "add"), self.add_account)
         add("accounts.settings", "Account settings", "Edit the active account", "Accounts",
             ("account", "settings", "mute"), self.edit_active_account, available=has_accounts)
+        add("accounts.sidebar", "Toggle account panel", "Show or hide the contextual account panel", "Accounts",
+            ("account", "panel", "sidebar", "context"), self.toggle_account_sidebar, "account_sidebar")
         add("accounts.next", "Next account", "Switch to the next visible account", "Accounts",
             ("account", "next"), self.next_account, "next_account", has_accounts)
         add("accounts.previous", "Previous account", "Switch to the previous visible account", "Accounts",
@@ -851,6 +918,7 @@ class MainWindow(QMainWindow):
             self.tray.set_workspaces(self.phase6.workspaces.list(self.config.accounts), view.profile.id)
         self._refresh_workspace_menu()
         self._register_commands()
+        self._refresh_account_sidebar()
 
     def _set_always_on_top(self, value: bool, *, persist: bool = True) -> None:
         flags = self.windowFlags()
@@ -1639,6 +1707,7 @@ class MainWindow(QMainWindow):
         if self.tray is not None:
             self.tray.rebuild_accounts(self._workspace_accounts(), self.sessions.status_map() if self.sessions else {})
             self.tray.set_focus_checked(self.config.settings.focus_mode)
+        self._refresh_account_sidebar()
 
     def _refresh_account_buttons(self) -> None:
         statuses = self.sessions.status_map() if self.sessions else {}
@@ -1662,12 +1731,257 @@ class MainWindow(QMainWindow):
         self._refresh_account_buttons()
         if self.tray is not None:
             self.tray.rebuild_accounts(self._workspace_accounts(), self.sessions.status_map())
+        self._refresh_account_sidebar()
 
     def _account_context_menu(self, index: int) -> None:
         # A real, small action: open the settings dialog for the right-clicked account.
         if 0 <= index < len(self._workspace_accounts()):
             self.switch_account(index)
             self.edit_active_account()
+
+    # -- contextual account sidebar (Phase 4) ------------------------------
+    def _build_account_sidebar_snapshot(self) -> AccountSidebarSnapshot:
+        """Assemble a privacy-safe snapshot for the selected account.
+
+        Reads only observable page state, counts and persisted settings — no
+        page content, cookies, local storage or authentication material.
+        """
+        account = self._active_account()
+        if account is None:
+            return AccountSidebarSnapshot(empty=True)
+
+        # ``sessions`` is a service interface that test doubles also implement,
+        # so every optional method is looked up defensively.
+        status_map_fn = getattr(self.sessions, "status_map", None)
+        statuses = status_map_fn() if callable(status_map_fn) and self.sessions else {}
+        page_states_fn = getattr(self.sessions, "page_states", None)
+        page_states = page_states_fn() if callable(page_states_fn) and self.sessions else {}
+        if not isinstance(page_states, dict):
+            page_states = {}
+        state = page_states.get(account.id, {})
+        if not isinstance(state, dict):
+            state = {}
+        status = str(statuses.get(account.id, state.get("status", "suspended")))
+        health_text, health_kind = profile_health_from_state(
+            {**state, "status": status}
+        )
+
+        page_labels = {
+            "suspended": "💤 Suspended",
+            "loading": "◌ Loading",
+            "ready": "● Page ready",
+            "failed": "▲ Page failed",
+            "blank": "□ Blank page",
+            "external": "↗ External",
+        }
+        page_kind = status if status in ("suspended", "loading", "ready", "failed", "blank", "external") else "unknown"
+
+        cache_size = "—"
+        cache_path = state.get("cache_path")
+        if cache_path:
+            cache_size = format_bytes(_directory_size(cache_path))
+
+        sessions_map = getattr(self.sessions, "sessions", None)
+        session = sessions_map.get(account.id) if isinstance(sessions_map, dict) else None
+        loaded = bool(getattr(session, "is_loaded", False)) if session is not None else False
+
+        notifications = self.notifications
+        history = getattr(notifications, "history", None) if notifications else None
+        notification_count = len(history.for_account(account.id)) if history is not None else 0
+
+        recovery_service = getattr(self.phase6, "recovery_service", None)
+        recovery_events = 0
+        if recovery_service is not None and hasattr(recovery_service, "history"):
+            try:
+                recovery_events = sum(
+                    1 for item in recovery_service.history(200)
+                    if str(item.get("account_id", "")) == account.id
+                )
+            except Exception:
+                recovery_events = 0
+
+        workspace_name = ""
+        view = getattr(self, "_workspace_view", None)
+        if view is not None:
+            workspace_name = str(getattr(getattr(view, "profile", None), "name", "") or "")
+
+        return AccountSidebarSnapshot(
+            account_id=account.id,
+            display_name=account.name,
+            accent=getattr(account, "accent", "#00a884"),
+            provider=getattr(account, "provider", "whatsapp_web"),
+            page_state=page_labels.get(status, status.title() or "Unknown"),
+            page_state_kind=page_kind,
+            profile_health=health_text,
+            profile_health_kind=health_kind,
+            loaded=loaded,
+            cache_size=cache_size,
+            workspace=workspace_name,
+            notifications_enabled=bool(getattr(account, "notifications_enabled", True)),
+            load_on_startup=bool(getattr(account, "load_on_startup", True)),
+            hide_previews=bool(getattr(account, "hide_previews", False)),
+            has_custom_sound=bool(getattr(account, "notification_sound", "")),
+            proxy_configured=getattr(account, "proxy", None) is not None,
+            permission_summary=permission_summary(getattr(account, "permission_policy", None)),
+            notification_count=notification_count,
+            recovery_events=recovery_events,
+            empty=False,
+        )
+
+    def _refresh_account_sidebar(self) -> None:
+        """Re-render the panel and apply visibility; never touches a profile."""
+        panel = getattr(self, "account_sidebar", None)
+        if panel is None:
+            return
+        panel.render(self._build_account_sidebar_snapshot())
+        self._apply_sidebar_visibility()
+
+    def _apply_sidebar_visibility(self) -> None:
+        panel = getattr(self, "account_sidebar", None)
+        splitter = getattr(self, "body_splitter", None)
+        if panel is None or splitter is None:
+            return
+        has_account = self._active_account() is not None
+        should_show = bool(self._sidebar_intent) and has_account and not self._sidebar_auto_hidden
+        was_shown = self._sidebar_shown
+
+        width = 0
+        if should_show:
+            saved = int(getattr(self.config.settings, "account_sidebar_width", SIDEBAR_DEFAULT_WIDTH))
+            # Keep the conversation usable: cap the panel so the web view
+            # retains MIN_CONTENT_WIDTH, and clamp to the configured bounds.
+            available = max(SIDEBAR_MIN_WIDTH, int(self.width()) - MIN_CONTENT_WIDTH)
+            cap = min(SIDEBAR_MAX_WIDTH, available)
+            width = max(SIDEBAR_MIN_WIDTH, min(saved, cap))
+            panel.setMinimumWidth(SIDEBAR_MIN_WIDTH)
+            panel.setMaximumWidth(cap)
+
+        panel.setVisible(should_show)
+        self._sidebar_shown = should_show
+        if should_show and not was_shown:
+            content_width = max(MIN_CONTENT_WIDTH, int(self.width()) - width)
+            splitter.setSizes([content_width, width])
+        elif not should_show and was_shown:
+            splitter.setSizes([max(MIN_CONTENT_WIDTH, int(self.width())), 0])
+
+    def _collapse_account_sidebar(self) -> None:
+        """User-initiated collapse; remembered as the preferred state."""
+        self._sidebar_intent = False
+        self._sidebar_auto_hidden = False
+        self.config.settings.account_sidebar_visible = False
+        self._apply_sidebar_visibility()
+        self._persist_sidebar_state()
+        self._set_status("Account panel collapsed")
+
+    def _expand_account_sidebar(self) -> None:
+        self._sidebar_intent = True
+        self._sidebar_auto_hidden = False
+        self.config.settings.account_sidebar_visible = True
+        self._apply_sidebar_visibility()
+        self._persist_sidebar_state()
+        self._set_status("Account panel shown")
+
+    def toggle_account_sidebar(self) -> None:
+        """Toggle the contextual account panel (command palette / shortcut)."""
+        if self._sidebar_intent and not self._sidebar_auto_hidden:
+            self._collapse_account_sidebar()
+        else:
+            self._expand_account_sidebar()
+
+    def _on_sidebar_splitter_moved(self, _pos: int, index: int) -> None:
+        if index != 1:
+            return
+        panel = getattr(self, "account_sidebar", None)
+        if panel is None or not self._sidebar_shown:
+            return
+        width = panel.width()
+        if SIDEBAR_MIN_WIDTH <= width <= SIDEBAR_MAX_WIDTH:
+            self.config.settings.account_sidebar_width = width
+            self._persist_sidebar_state()
+
+    def _persist_sidebar_state(self) -> None:
+        """Persist sidebar preferences without an fsync on every drag event."""
+        if self._sidebar_saving:
+            return
+        self._sidebar_saving = True
+        QTimer.singleShot(400, self._persist_sidebar_state_now)
+
+    def _persist_sidebar_state_now(self) -> None:
+        self._sidebar_saving = False
+        try:
+            self.store.save()
+        except Exception as exc:
+            log.debug("Could not persist account sidebar state: %s", exc)
+
+    def _on_account_sidebar_action(self, action: str) -> None:
+        """Map a panel action id to an existing application operation."""
+        account = self._active_account()
+        if account is None:
+            return
+        try:
+            if action == "load_toggle":
+                sessions_map = getattr(self.sessions, "sessions", None)
+                session = sessions_map.get(account.id) if isinstance(sessions_map, dict) else None
+                if session is None:
+                    self._widget_for(account.id)
+                    self._set_status(f"{account.name}: loading")
+                elif getattr(session, "is_loaded", False) and hasattr(session, "suspend"):
+                    # Non-destructive: freezes the hidden page, never purges
+                    # the profile directory or clears cookies.
+                    session.suspend()
+                    self._set_status(f"{account.name}: unloaded (page frozen)")
+                elif hasattr(session, "ensure_loaded"):
+                    session.ensure_loaded()
+                    self._set_status(f"{account.name}: loading")
+                else:
+                    self._set_status(f"{account.name}: load/unload unavailable")
+            elif action == "reload":
+                reload_fn = getattr(self.sessions, "reload", None)
+                if callable(reload_fn):
+                    reload_fn(account.id)
+                self._set_status(f"Reloading {account.name}")
+            elif action == "open_chat":
+                # Focus the account's existing page; individual chats are
+                # opened inside WhatsApp Web (no chat-selection API exists).
+                self.switch_to_account(account.id)
+                self.show_normal()
+                self.raise_()
+                self.activateWindow()
+            elif action == "open_settings":
+                self.edit_active_account()
+            elif action == "toggle_mute":
+                self.registry.update(
+                    account.id, notifications_enabled=not account.notifications_enabled
+                )
+                self.store.save()
+                self._set_status(
+                    f"{account.name}: desktop notifications "
+                    f"{'on' if not account.notifications_enabled else 'off'}"
+                )
+            elif action == "toggle_startup":
+                self.registry.update(
+                    account.id, load_on_startup=not account.load_on_startup
+                )
+                self.store.save()
+            elif action == "toggle_previews":
+                self.registry.update(account.id, hide_previews=not account.hide_previews)
+                self.store.save()
+            elif action == "diagnostics":
+                self.open_command_center()
+            elif action == "recovery":
+                self.open_command_center("recovery")
+            elif action == "notification_history":
+                self.open_notification_center()
+            elif action == "permission_audit":
+                self.edit_active_account()
+            elif action == "resources":
+                self.open_performance()
+            elif action == "workspace":
+                self.open_automation()
+        except Exception as exc:
+            log.warning("Account panel action %s failed: %s", action, exc)
+            self._set_status(f"Action unavailable: {exc}")
+        self._refresh_account_sidebar()
 
     # -- session hosting ---------------------------------------------------
     def _widget_for(self, account_id: str) -> QWidget | None:
@@ -1710,6 +2024,7 @@ class MainWindow(QMainWindow):
         for i, button in enumerate(self.account_buttons):
             button.setChecked(i == index)
         self._refresh_account_buttons()
+        self._refresh_account_sidebar()
         self._set_status(f"{account.name}: {STATUS_LABELS.get(self.sessions.status_map().get(account.id, 'suspended'), '')}")
 
     @pyqtSlot(str)
@@ -2265,6 +2580,26 @@ class MainWindow(QMainWindow):
         super().resizeEvent(event)
         if self.lock_overlay.isVisible():
             self.lock_overlay.setGeometry(self.central.rect())
+        self._apply_responsive_sidebar(int(event.size().width()))
+
+    def _apply_responsive_sidebar(self, window_width: int) -> None:
+        """Auto-collapse the account panel on narrow windows, restore later."""
+        panel = getattr(self, "account_sidebar", None)
+        if panel is None:
+            return
+        narrow = window_width < RESPONSIVE_BREAKPOINT
+        if narrow and self._sidebar_intent and not self._sidebar_auto_hidden:
+            self._sidebar_auto_hidden = True
+            self._apply_sidebar_visibility()
+            return
+        if not narrow and self._sidebar_auto_hidden:
+            self._sidebar_auto_hidden = False
+            self._apply_sidebar_visibility()
+        if self._sidebar_shown:
+            # Re-cap the maximum so the conversation keeps its minimum width
+            # even when the window shrinks while the panel is open.
+            available = max(SIDEBAR_MIN_WIDTH, window_width - MIN_CONTENT_WIDTH)
+            panel.setMaximumWidth(min(SIDEBAR_MAX_WIDTH, available))
 
     def changeEvent(self, event) -> None:
         super().changeEvent(event)
@@ -2405,5 +2740,8 @@ class MainWindow(QMainWindow):
             return True
         if sequence == shortcuts.get("config_conformance"):
             self.open_config_conformance()
+            return True
+        if sequence == shortcuts.get("account_sidebar"):
+            self.toggle_account_sidebar()
             return True
         return super().eventFilter(obj, event)

@@ -292,6 +292,10 @@ class AppSettings:
     # Phase 10: additive settings. Existing v2 configs receive these defaults.
     config_conformance_enabled: bool = True
     config_conformance_strict: bool = True
+    # Phase 4: additive settings for the contextual account sidebar. Existing
+    # v2 configs receive these defaults; schema_version stays 2.
+    account_sidebar_visible: bool = True
+    account_sidebar_width: int = 320
 
     @classmethod
     def from_dict(cls, data: Any) -> "AppSettings":
@@ -379,6 +383,8 @@ class AppSettings:
             ),
             config_conformance_enabled=_bool(data.get("config_conformance_enabled"), True),
             config_conformance_strict=_bool(data.get("config_conformance_strict"), True),
+            account_sidebar_visible=_bool(data.get("account_sidebar_visible"), True),
+            account_sidebar_width=_int(data.get("account_sidebar_width"), 320, 260, 420),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -432,6 +438,8 @@ class AppSettings:
             "session_integrity_strict_permissions": self.session_integrity_strict_permissions,
             "config_conformance_enabled": self.config_conformance_enabled,
             "config_conformance_strict": self.config_conformance_strict,
+            "account_sidebar_visible": self.account_sidebar_visible,
+            "account_sidebar_width": self.account_sidebar_width,
         }
 
 
@@ -462,6 +470,7 @@ def default_shortcuts() -> dict[str, str]:
         "data_lifecycle": "Ctrl+Shift+Y",
         "session_integrity": "Ctrl+Shift+O",
         "config_conformance": "Ctrl+Shift+G",
+        "account_sidebar": "Alt+Shift+S",
     }
 
 

@@ -52,6 +52,7 @@ SHORTCUT_LABELS = {
     "data_lifecycle": "Local data lifecycle",
     "session_integrity": "Local session integrity",
     "config_conformance": "Local config conformance",
+    "account_sidebar": "Toggle account panel",
 }
 
 
