@@ -1139,13 +1139,14 @@ class DownloadCard(QFrame):
             self.progress.setFormat("Downloading…")
         layout.addWidget(self.progress)
 
-        size = _format_bytes(received)
+        size_text = _format_bytes(received)
         if total:
-            size = f"{size} / {_format_bytes(total)}"
-        self.size = QLabel(size)
-        self.size.setObjectName("DownloadMeta")
-        self.size.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(self.size)
+            size_text = f"{size_text} / {_format_bytes(total)}"
+        # `size` is QWidget.size(); never shadow the inherited geometry API.
+        self.size_label = QLabel(size_text)
+        self.size_label.setObjectName("DownloadMeta")
+        self.size_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.size_label)
 
         location = Path(str(item.directory)).name or str(item.directory)
         self.location = QLabel(location)

@@ -7,6 +7,8 @@ from dataclasses import dataclass
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
+from .signal_lifetime import weak_slot
+
 log = logging.getLogger(__name__)
 
 
@@ -51,7 +53,10 @@ class DownloadManager(QObject):
             signal = getattr(request, signal_name, None)
             if signal is not None:
                 try:
-                    signal.connect(lambda *_args, it=item: self._update(it))
+                    # A QWebEngineDownloadRequest can outlive this manager. Do
+                    # not let its progress signals retain the manager's Python
+                    # wrapper after Qt has deleted the manager.
+                    signal.connect(weak_slot(self, "_update", item))
                 except Exception:
                     pass
         self.changed.emit()

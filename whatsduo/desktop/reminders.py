@@ -30,7 +30,9 @@ class ReminderScheduler(QObject):
         self.reminders = reminders
         self.timer = QTimer(self)
         self.timer.setInterval(max(1000, int(interval_ms)))
-        self.timer.timeout.connect(lambda: self.check())
+        # The timer is a child of this QObject; a bound slot keeps the
+        # connection tied to the scheduler's lifetime.
+        self.timer.timeout.connect(self.check)
 
     def start(self) -> None:
         self.timer.start()

@@ -23,6 +23,7 @@ from ..core.phase6 import (
     PerformanceHistoryStore, RecoveryPolicy, ScheduleDecision, ScheduleStore,
     SessionRecoveryManager, evaluate_schedules, performance_recommendations,
 )
+from .signal_lifetime import weak_slot
 
 log = logging.getLogger(__name__)
 
@@ -30,6 +31,21 @@ log = logging.getLogger(__name__)
 class _DiagnosticSignals(QObject):
     results = pyqtSignal(object)
     failed = pyqtSignal(str)
+
+
+def _connect_diagnostic_signals(service: "NetworkDiagnosticsService", signals: _DiagnosticSignals) -> None:
+    """Connect worker results without retaining a deleted service.
+
+    A queued worker signal can arrive after the service's C++ QObject has been
+    destroyed. Weak context callbacks become no-ops in that case instead of
+    keeping the wrapper alive and calling deleted Qt state.
+    """
+    signals.results.connect(weak_slot(
+        service, "_on_results", signals, forward_signal_args=True,
+    ))
+    signals.failed.connect(weak_slot(
+        service, "_on_error", signals, forward_signal_args=True,
+    ))
 
 
 class _DiagnosticTask(QRunnable):
@@ -102,8 +118,7 @@ class NetworkDiagnosticsService(QObject):
         self.running = True
         signals = _DiagnosticSignals()
         self._pending.append(signals)
-        signals.results.connect(lambda results, source=signals: self._on_results(results, source))
-        signals.failed.connect(lambda message, source=signals: self._on_error(message, source))
+        _connect_diagnostic_signals(self, signals)
         task = _DiagnosticTask(
             signals, self.diagnostics, list(accounts), proxy,
             dict(page_states or {}), dict(recovery_snapshot or {}), force=force,
