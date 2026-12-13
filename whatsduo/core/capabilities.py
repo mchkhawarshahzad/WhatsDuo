@@ -28,6 +28,8 @@ class ProviderCapabilities:
     # Surfaces that need a supported provider API. All default to False.
     official_api: bool = False
     room_list: bool = False
+    phone_number_list: bool = False   # official API: list account phone numbers
+    message_templates: bool = False   # official API: list template metadata only
     message_content_access: bool = False
     quick_reply: bool = False
     global_search: bool = False
@@ -123,9 +125,45 @@ MATRIX = ProviderSpec(
     auth_note="Official Matrix Client-Server API bearer token stored only in Secret Service.",
 )
 
+WHATSAPP_BUSINESS = ProviderSpec(
+    id="whatsapp_business",
+    display_name="WhatsApp Business (official Cloud API)",
+    url="",
+    allowed_hosts=("graph.facebook.com",),
+    capabilities=ProviderCapabilities(
+        official_api=True,
+        phone_number_list=True,
+        message_templates=True,
+        connection_state="native",
+    ),
+    restrictions=(
+        "Verification and inventory only: verifies a permanent access token, "
+        "shows the phone number's verified name, account status and quality "
+        "rating, and optionally lists account phone numbers and approved "
+        "template metadata (name, language, status, category).",
+        "Sends and receives NO messages. This provider issues GET requests "
+        "only — there is no POST, no webhook and no /{id}/messages call — and "
+        "never reads message bodies, chat content, contacts or conversations. "
+        "Template bodies are not requested either.",
+        "Not a messaging client and not rendered through QtWebEngine: real "
+        "conversations still happen in WhatsApp Web. Do not add this provider "
+        "to regular web-wrapper accounts.",
+        "The access token is stored only in the freedesktop Secret Service, "
+        "sent as a Bearer header to the fixed graph.facebook.com origin, and "
+        "never written to the config file or a backup.",
+        "The phone number ID and WhatsApp Business Account ID are non-secret "
+        "resource identifiers and are stored in the config file.",
+        "The Cloud API is Meta's server-side API; message delivery and "
+        "retention are governed by Meta's terms, not by WhatsDuo.",
+    ),
+    auth_note="Official WhatsApp Business Cloud API permanent token, stored "
+              "only in Secret Service and sent only to graph.facebook.com.",
+)
+
 _REGISTRY: dict[str, ProviderSpec] = {
     WHATSAPP_WEB.id: WHATSAPP_WEB,
     MATRIX.id: MATRIX,
+    WHATSAPP_BUSINESS.id: WHATSAPP_BUSINESS,
 }
 
 

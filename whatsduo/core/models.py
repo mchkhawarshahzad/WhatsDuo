@@ -37,6 +37,10 @@ DEFAULT_AI_ENDPOINT = "https://api.openai.com/v1/chat/completions"
 DEFAULT_AI_MODEL = "gpt-4o-mini"
 DEFAULT_AI_TARGET_LANGUAGE = ""
 DEFAULT_MATRIX_HOMESERVER = ""
+# Phase 2: non-secret WhatsApp Business Cloud API resource identifiers.
+# The permanent access token is NEVER stored here — only in Secret Service.
+DEFAULT_BUSINESS_PHONE_NUMBER_ID = ""
+DEFAULT_BUSINESS_WABA_ID = ""
 DEFAULT_UPDATE_MANIFEST_URL = ""
 # Additive Phase 3 setting: which release channel the updater follows.
 # Kept additive so existing v2 configs keep loading unchanged.
@@ -270,6 +274,8 @@ class AppSettings:
     ai_target_language: str = DEFAULT_AI_TARGET_LANGUAGE
     process_isolation_enabled: bool = False
     matrix_homeserver: str = DEFAULT_MATRIX_HOMESERVER
+    business_phone_number_id: str = DEFAULT_BUSINESS_PHONE_NUMBER_ID
+    business_waba_id: str = DEFAULT_BUSINESS_WABA_ID
     update_manifest_url: str = DEFAULT_UPDATE_MANIFEST_URL
     update_channel: str = DEFAULT_UPDATE_CHANNEL
     # Phase 6: additive settings. Existing v2 configs receive these defaults.
@@ -352,6 +358,14 @@ class AppSettings:
             matrix_homeserver=_clean_text(
                 data.get("matrix_homeserver"), DEFAULT_MATRIX_HOMESERVER, 2048
             ) if data.get("matrix_homeserver") else DEFAULT_MATRIX_HOMESERVER,
+            business_phone_number_id=_clean_text(
+                data.get("business_phone_number_id"),
+                DEFAULT_BUSINESS_PHONE_NUMBER_ID, 64,
+            ) if data.get("business_phone_number_id")
+            else DEFAULT_BUSINESS_PHONE_NUMBER_ID,
+            business_waba_id=_clean_text(
+                data.get("business_waba_id"), DEFAULT_BUSINESS_WABA_ID, 64
+            ) if data.get("business_waba_id") else DEFAULT_BUSINESS_WABA_ID,
             update_manifest_url=_clean_text(
                 data.get("update_manifest_url"), DEFAULT_UPDATE_MANIFEST_URL, 2048
             ) if data.get("update_manifest_url") else DEFAULT_UPDATE_MANIFEST_URL,
@@ -426,6 +440,8 @@ class AppSettings:
             "ai_target_language": self.ai_target_language,
             "process_isolation_enabled": self.process_isolation_enabled,
             "matrix_homeserver": self.matrix_homeserver,
+            "business_phone_number_id": self.business_phone_number_id,
+            "business_waba_id": self.business_waba_id,
             "update_manifest_url": self.update_manifest_url,
             "update_channel": self.update_channel,
             "recovery_enabled": self.recovery_enabled,

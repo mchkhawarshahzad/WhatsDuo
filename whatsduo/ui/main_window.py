@@ -92,6 +92,7 @@ from .dialogs import (
 )
 from .ai_dialog import AIDialog
 from .matrix_dialog import MatrixDialog
+from .whatsapp_business_dialog import WhatsAppBusinessDialog
 from .plugin_dialog import PluginDialog
 from .account_sidebar import (
     MIN_CONTENT_WIDTH, RESPONSIVE_BREAKPOINT, SIDEBAR_DEFAULT_WIDTH,
@@ -400,6 +401,7 @@ class MainWindow(QMainWindow):
         self._add_action(tools, "AI text tools", self.open_ai_tools)
         self._add_action(tools, "Isolated processes", self.open_isolated_workspace)
         self._add_action(tools, "Matrix API prototype", self.open_matrix_prototype)
+        self._add_action(tools, "WhatsApp Business API", self.open_whatsapp_business)
         self._add_action(tools, "Verify a health report…", self.verify_health_report)
         self._add_action(tools, "Verify a data lifecycle report…", self.verify_data_lifecycle_report)
         self._add_action(tools, "Verify a session integrity report…", self.verify_session_integrity_report)
@@ -633,6 +635,9 @@ class MainWindow(QMainWindow):
             ("notifications", "history", "centre"), self.open_notification_center, "notification_center")
         add("tools.downloads", "Download manager", "Open downloads with progress and file actions", "Tools",
             ("downloads", "files"), self.open_downloads)
+        add("tools.whatsapp_business", "WhatsApp Business API",
+            "Verify a Business Cloud API token and list account metadata", "Tools",
+            ("whatsapp", "business", "cloud", "api", "verify"), self.open_whatsapp_business)
         add("tools.templates", "Message templates", "Clipboard-only templates", "Tools",
             ("templates", "clipboard"), self.open_templates, "templates")
         add("tools.reminders", "Reminders", "Local account reminders", "Tools",
@@ -2311,6 +2316,15 @@ class MainWindow(QMainWindow):
 
     def open_matrix_prototype(self) -> None:
         MatrixDialog(
+            self.config.settings,
+            secret_store=self.secret_store,
+            on_change=self.store.save,
+            parent=self,
+        ).exec()
+
+    def open_whatsapp_business(self) -> None:
+        """Phase 2: verify a Business Cloud API token; never send a message."""
+        WhatsAppBusinessDialog(
             self.config.settings,
             secret_store=self.secret_store,
             on_change=self.store.save,

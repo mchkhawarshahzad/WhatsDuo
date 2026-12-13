@@ -47,6 +47,35 @@ All notable changes to this project are documented here. Versions follow
   assessment/testing strategy for the gap audit.
 
 ### Added
+- **WhatsApp Business Cloud API — verification and inventory (Phase 2)**:
+  **Tools → WhatsApp Business API** (also `Ctrl+K` and the D-Bus slot
+  `OpenWhatsappBusiness()`) verifies a permanent access token against the
+  fixed `https://graph.facebook.com` origin and reports the phone number's
+  verified name, account status and quality rating. With an optional WhatsApp
+  Business Account ID it additionally lists up to 100 phone numbers and up to
+  200 approved template names (name, language, status, category) as best
+  effort, without discarding a good verification.
+- **No message endpoints, by construction**: `whatsduo/providers/
+  whatsapp_business.py` issues `GET` requests only — there is no `POST`, no
+  webhook and no `/{id}/messages` call, and the URL builder refuses that path
+  even if reached. Message bodies, chat content, contacts, conversations and
+  template bodies are never read. The origin is a module constant rather than
+  a field, so a token cannot be redirected to another host, and a redirect
+  that leaves `graph.facebook.com` is refused. Resource ids are validated
+  against `[A-Za-z0-9_-]{1,64}` before they can reach a URL (no path/query
+  injection); errors are reduced to HTTP status plus the API's numeric
+  `code`/`type` with the free-text message discarded; responses are capped at
+  1 MiB with a 10 s timeout and bounded lists.
+- **Capability matrix**: two additive `ProviderCapabilities` fields
+  (`phone_number_list`, `message_templates`) and a new `WHATSAPP_BUSINESS`
+  `ProviderSpec` declaring `official_api` while excluding
+  `message_content_access`, `compose_injection`, `web_wrapper` and every web
+  surface — `web_providers()` still returns only `whatsapp_web`.
+- **Token handling**: the permanent token is stored only in the freedesktop
+  Secret Service, sent as a Bearer header, and never written to the config
+  file, a backup, a log, a result pane or an error message. Two additive
+  non-secret config fields (`business_phone_number_id`, `business_waba_id`)
+  keep the schema at **v2**.
 - **GitHub Releases update discovery (Phase 3)**: **Settings → Check for
   updates** now discovers releases from this project's own GitHub Releases
   page by default, so no manifest URL is ever required. Stable and optional
@@ -103,6 +132,13 @@ All notable changes to this project are documented here. Versions follow
   and safe-fallback predicates.
 
 ### Tests and docs
+- Added `tests/test_whatsapp_business_provider.py` (15 Qt-free tests) and
+  `tests/test_whatsapp_business_qt.py` (13 offscreen tests) covering input
+  validation and injection rejection, the fixed origin, a source-level
+  GET-only proof, capability honesty, the verification and listing flow,
+  bounds, token non-disclosure, sanitised failures and Secret Service
+  behaviour; and `docs/WHATSAPP_BUSINESS_API.md` with refreshed user guide,
+  testing strategy, README and D-Bus method list.
 - Added `tests/test_phase3_releases_core.py` (19 Qt-free tests) covering
   tag/version normalisation, downgrade/draft/pre-release selection, manifest
   asset preference, package classification, API and asset host allowlists,
