@@ -5,6 +5,10 @@
 # from the SSH Git URL and fast-forwards the *current* remote branch with
 # `git merge --ff-only FETCH_HEAD`; it never resets, cleans or checks out a
 # different branch. It does not change the remote's `origin` URL.
+#
+# NOT the local update command: to update a checkout on THIS machine use
+# scripts/update.sh. This script reaches ANOTHER computer over SSH, and it
+# also has nothing to do with cloning over SSH (`git clone git@github.com:…`).
 set -euo pipefail
 
 DEFAULT_GIT_URL="git@github.com:mchkhawarshahzad/WhatsDuo.git"

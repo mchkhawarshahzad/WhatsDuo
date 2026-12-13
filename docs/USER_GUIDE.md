@@ -2,7 +2,189 @@
 
 ## Install
 
-### From source (any distribution)
+### Quick start (Ubuntu / Linux)
+
+You do not need to know Python, virtual environments or Git internals.
+Copy and paste each block in order.
+
+**One-time prerequisites** (skip if `git --version` already works):
+
+```bash
+sudo apt update && sudo apt install -y git python3 python3-venv
+```
+
+**Install — HTTPS (recommended):**
+
+```bash
+git clone https://github.com/mchkhawarshahzad/WhatsDuo.git ~/WhatsDuo && ~/WhatsDuo/scripts/install.sh
+```
+
+**Install — SSH** (needs a GitHub SSH key):
+
+```bash
+git clone git@github.com:mchkhawarshahzad/WhatsDuo.git ~/WhatsDuo && ~/WhatsDuo/scripts/install.sh --ssh
+```
+
+**Update an existing install:**
+
+```bash
+~/WhatsDuo/scripts/update.sh
+```
+
+**Launch:**
+
+```bash
+~/WhatsDuo/.venv/bin/python -m whatsduo
+```
+
+Or open **WhatsDuo** from the app menu / Activities overview.
+
+**Install the desktop launcher on its own** (only if it is missing):
+
+```bash
+~/WhatsDuo/scripts/install-user-desktop.sh
+```
+
+**Uninstall without deleting your data:**
+
+```bash
+~/WhatsDuo/scripts/uninstall.sh
+```
+
+Preview any of these first with `--dry-run`, and answer non-interactively
+with `--yes`.
+
+### What the installer does
+
+1. Refuses to run as root or under `sudo` — WhatsDuo is installed per-user.
+2. Detects your distribution from `/etc/os-release` (Debian/Ubuntu, Fedora/
+   RHEL, Arch) and reports the package manager it found.
+3. Checks for `git`, `python3` and virtual-environment support, and offers
+   to install anything missing.
+4. Reports QtWebEngine runtime libraries that are missing from your
+   distribution, with the exact command to install them. It prints the
+   command; it does not run it for you.
+5. Clones into the target directory — or, if a checkout is already there,
+   finishes the setup in place or hands off to `scripts/update.sh` instead
+   of cloning over it.
+6. Creates `.venv` and installs `requirements.txt`.
+7. Installs the per-user app-menu launcher (skip with `--no-launcher`).
+
+It never writes into a directory that already exists and is not a WhatsDuo
+checkout, and it never touches your accounts, QR logins, cookies, settings
+or downloads.
+
+### Prerequisites
+
+| Requirement | Debian / Ubuntu | Fedora / RHEL | Arch |
+| --- | --- | --- | --- |
+| Git | `git` | `git` | `git` |
+| Python 3 | `python3` | `python3` | `python` |
+| venv support | `python3-venv` | included | included |
+| Qt WebEngine | `libqt6webengine6` + platform plugins (see below) | `qt6-qtwebengine` | `qt6-webengine` |
+
+QtWebEngine additionally needs, depending on your release: `libasound2`,
+`libnss3`, `libxcomposite1`, `libxdamage1`, `libxrandr2`, `libgbm1`,
+`libxkbcommon0`, `libcups2`, `libpango`, `libatk` and `libdbus-1`. Recent
+Ubuntu releases renamed several of these with a `t64` suffix (for example
+`libasound2t64`), which is why the installer reports rather than installs
+them. The full list is printed by:
+
+```bash
+~/WhatsDuo/scripts/install.sh --dry-run
+```
+
+Optional tools: `libnotify-bin` / `libnotify` (notification fallback),
+`libsecret-tools` / `libsecret` (Secret Service status), and any of
+`canberra-gtk-play`, `paplay`, `pw-play`, `aplay` or `ffplay` for custom
+notification sounds. `python3-cryptography` is required only for encrypted
+backups and is included by `requirements.txt` and the DEB dependencies.
+
+System packages are also fine if you prefer them over the virtual
+environment (Debian/Ubuntu: `python3-pyqt6`, `python3-pyqt6.qtwebengine`,
+`python3-cryptography`; Fedora: `python3-pyqt6`,
+`python3-pyqt6-webengine`, `python3-cryptography`; Arch: `python-pyqt6`,
+`python-pyqt6-webengine`, `python-cryptography`).
+
+### Updating
+
+```bash
+~/WhatsDuo/scripts/update.sh
+```
+
+`scripts/update.sh` works from your existing checkout and, in order:
+
+1. Verifies the directory is a Git checkout of WhatsDuo.
+2. Refuses to continue if there are **uncommitted or untracked changes**,
+   listing them by name. Nothing is stashed, cleaned or overwritten.
+3. Determines the current branch (or the `--ref` you pass; required if HEAD
+   is detached).
+4. Fetches from your configured `origin` — whatever URL it uses, HTTPS or
+   SSH — without changing it.
+5. Fast-forwards with `git merge --ff-only`. If the branches have diverged
+   it stops and explains, rather than forcing anything.
+6. Prints the old and new version.
+7. Refreshes `.venv` from `requirements.txt` (skip with `--skip-deps`).
+
+It never runs `git reset`, `git clean`, `git push --force`, `git checkout`
+or `git stash`, never switches branches, and never deletes account profiles,
+QR sessions, cookies, configuration or downloads — those all live outside
+the checkout. It will not start a second copy of WhatsDuo if one is already
+running (use `--launch` to start it when it is not).
+
+Useful options:
+
+```bash
+~/WhatsDuo/scripts/update.sh --dry-run          # show the plan, change nothing
+~/WhatsDuo/scripts/update.sh --ref main         # fast-forward a specific ref
+~/WhatsDuo/scripts/update.sh --skip-deps        # code only, no pip
+~/WhatsDuo/scripts/update.sh --launch           # start it afterwards if idle
+~/WhatsDuo/scripts/update.sh --git-url <url>    # fetch elsewhere, origin untouched
+```
+
+> **Different tool:** `scripts/update-over-ssh.sh` updates a checkout on
+> *another machine over SSH*. It is not the local update command — see
+> [Updating a source checkout over SSH](#updating-a-source-checkout-over-ssh).
+
+### Uninstalling without deleting your data
+
+```bash
+~/WhatsDuo/scripts/uninstall.sh
+```
+
+Removes the application checkout and the app-menu entry only. It refuses to
+run as root, refuses paths that are not a WhatsDuo installation, refuses
+`/` and your home directory, and asks for confirmation — with no
+interactive terminal it requires an explicit `--yes`.
+
+Your data is **kept**, because it lives outside the install directory:
+
+| What | Where |
+| --- | --- |
+| Accounts, QR logins, cookies, downloads, notification history | `~/.local/share/WhatsDuo` (or `$XDG_DATA_HOME/WhatsDuo`) |
+| Settings and shortcuts | `~/.config` (or `$XDG_CONFIG_HOME`) |
+
+Use `--dry-run` to preview, `--keep-launcher` to leave the icon in place.
+To also remove that data, use the in-app **Security & backup** screen, or
+remove those directories yourself once you are sure.
+
+### Common install and update problems
+
+| Symptom | What to do |
+| --- | --- |
+| `E: Unable to locate package python3-venv` | Run `sudo apt update` first. On very old Ubuntu releases install `virtualenv` instead. |
+| The installer says `do not run this installer as root or with sudo` | Re-run it as your normal user. Everything installs into your home directory. |
+| `install.sh` says a directory already exists and is not a WhatsDuo installation | That folder holds something else. Use `--dir` to choose another location, or move it aside. Nothing was changed. |
+| `update.sh` refuses with "local changes" | Commit, stash or move the listed files, then re-run. The script will not do it for you. |
+| `update.sh` says the branches have diverged | Your local branch and `origin` have both moved. Reconcile manually with `git -C ~/WhatsDuo log --oneline --graph --decorate -10`. The script will never force it. |
+| Qt fails with `error while loading shared libraries` or a WebEngine/platform-plugin error | Install the QtWebEngine runtime libraries listed under [Prerequisites](#prerequisites), then log out and back in. |
+| The app icon is missing from the app menu | Run `~/WhatsDuo/scripts/install-user-desktop.sh`, then log out and back in. |
+| Update finished but the running app looks unchanged | Restart WhatsDuo — the code on disk changed, not the running process. |
+| Something else | See the full [Troubleshooting](#troubleshooting) section below, [`docs/TESTING.md`](TESTING.md) for the manual checklist, and [`docs/NOTIFICATION_TROUBLESHOOTING.md`](NOTIFICATION_TROUBLESHOOTING.md) for notification delivery. |
+
+### From source (manual)
+
+Advanced: do the steps yourself instead of running `scripts/install.sh`.
 
 ```bash
 python3 -m venv .venv
@@ -37,6 +219,12 @@ build script. See `docs/PHASE1_IMPLEMENTATION.md` for their status.
 
 ### Updating a source checkout over SSH
 
+> **This is not the local update command.** To update WhatsDuo on *this*
+> machine, run `scripts/update.sh` — see [Updating](#updating).
+> `scripts/update-over-ssh.sh` is a separate tool that updates a checkout on
+> **another machine** over an SSH connection. It also has nothing to do with
+> cloning over SSH (`git clone git@github.com:…`), even though both use SSH.
+
 `scripts/update-over-ssh.sh` updates a clean remote source checkout over SSH.
 It fetches from `git@github.com:mchkhawarshahzad/WhatsDuo.git` by default and
 fast-forwards the remote checkout's **current branch** with
@@ -60,7 +248,8 @@ scripts/update-over-ssh.sh --dry-run deploy@example.org /srv/whatsduo
 - `--dry-run` prints the exact remote script without connecting.
 - `--git-url` overrides the source Git URL, for example to use a mirror.
 - This is a maintainer/deployment helper, not the in-app **Check for updates**
-  feature (which only verifies a signed release manifest).
+  feature (which only verifies a signed release manifest), and not the local
+  `scripts/update.sh` command.
 
 ### Ubuntu app menu and dock icon
 
