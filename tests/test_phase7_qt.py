@@ -217,7 +217,7 @@ def test_command_center_has_health_report_tab(qapp, tmp_path):
         "export_health_report_markdown": lambda: True,
         "verify_health_report": lambda: [],
     })
-    assert dialog.tabs.count() == 11
+    assert dialog.tabs.count() == 12
     assert dialog.tabs.tabText(dialog.tab_indices["Health Report"]) == "Health Report"
     dialog.open_tab("Health Report")
     assert dialog.tabs.tabText(dialog.tabs.currentIndex()) == "Health Report"

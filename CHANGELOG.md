@@ -5,6 +5,42 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.17.0] — 2026-12-11 — Phase 10: Local configuration & state conformance audit
+
+### Added
+- **Pure bounded domain layer**: `whatsduo/core/config_conformance.py` audits
+  configuration shape, typed settings, shortcut keys, known local JSON state
+  schemas, file modes, quarantine files and encrypted backup metadata. Reports
+  use `whatsduo-config-conformance-v1`, bounded lists, fixed labels and strict
+  privacy invariants; encrypted backups are never decrypted and no config
+  contents, account identifiers, chat content, credentials, cookies or
+  absolute home paths are exported.
+- **Standalone no-Qt CLI**: `scripts/verify-config-conformance.py` generates,
+  verifies and optionally applies a validated file-mode plan. Dry-run is the
+  default; explicit `--apply` normalises known local file modes to `0600` on
+  POSIX with `O_NOFOLLOW`/`fchmod`, never modifies file contents and never
+  deletes quarantine or backup files.
+- **Qt integration**: a twelfth Command Center **Config Conformance** tab,
+  five command-registry entries, an additive `Ctrl+Shift+G` shortcut, an
+  `OpenConfigConformance()` D-Bus slot, a Preferences → Config conformance
+  tab, a Markdown preview and JSON/Markdown export/verify actions.
+- **Additive config schema v2 settings**: `config_conformance_enabled=True`
+  and `config_conformance_strict=True`; older v2 configurations receive both
+  defaults without migration.
+- **Docs, tests and release metadata**: ADR-30, a Phase 10 implementation
+  report, refreshed roadmap/user guide/testing/restrictions/changelog/CI,
+  pure/Qt tests, version `1.17.0` across metadata and a freshly signed
+  `examples/ecosystem/release-1.17.0.json` example release.
+
+### Privacy and validation
+- No new runtime dependency, network request, telemetry or background job is
+  added. No session content, chat content, DOM state, credentials, cookies or
+  encrypted backup plaintext is read by the feature.
+- Pure, offscreen Qt, no-Qt, packaging/version, CLI, capability-boundary and
+  `git diff --check` validation was run. Live GNOME/KDE, QtWebEngine, WhatsApp
+  Web, real-network and packaged-install behaviour remain manual desktop
+  checks, not claims of this automated validation.
+
 ## [1.16.0] — 2026-12-11 — Phase 9: Local session isolation & profile integrity audit
 
 ### Added

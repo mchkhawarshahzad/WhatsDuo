@@ -34,6 +34,8 @@ def test_fresh_config_contains_all_default_shortcuts(tmp_path):
     assert cfg.settings.shortcuts["plugins"] == "Ctrl+Shift+E"
     assert cfg.settings.shortcuts["health_report"] == "Ctrl+Shift+J"
     assert cfg.settings.shortcuts["data_lifecycle"] == "Ctrl+Shift+Y"
+    assert cfg.settings.shortcuts["session_integrity"] == "Ctrl+Shift+O"
+    assert cfg.settings.shortcuts["config_conformance"] == "Ctrl+Shift+G"
 
 
 def test_legacy_migration_preserves_ids_and_directories(tmp_path):

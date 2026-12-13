@@ -143,3 +143,20 @@ technically restricted features.
   runtime dependency is added. The verifier checks structure and privacy
   invariants, not every possible source vulnerability or live desktop
   behaviour.
+* Phase 10 configuration conformance audits are local, user-initiated,
+  point-in-time shape and metadata checks, not a security audit, signed
+  attestation, backup/restore tool, live WhatsApp Web connection check or proof
+  that a QtWebEngine profile is valid. Dry-run is the default; explicit
+  **Normalize file modes** changes only known existing regular non-symlink
+  local file modes to `0600` on POSIX. The audit never reads or modifies file
+  contents, Chromium profile contents, cookies, caches, downloads, chat
+  content, DOM state, credentials, Secret Service values, AI keys, proxy
+  credentials or encrypted backup plaintext. Encrypted backups are never
+  decrypted; quarantine and backup files are reported and preserved, never
+  deleted or repaired. Reports omit account/workspace identifiers,
+  notification bodies, URLs, config contents, encrypted backup filenames and
+  absolute home paths; generation performs no network request and sends no
+  telemetry. No background conformance job, automatic update, cloud sync or
+  new runtime dependency is added. The verifier checks structure and privacy
+  invariants, not every possible source vulnerability or live desktop
+  behaviour.

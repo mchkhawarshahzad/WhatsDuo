@@ -137,7 +137,7 @@ def test_command_center_has_eleventh_session_integrity_tab(qapp, tmp_path):
         "export_session_integrity_report_markdown": lambda: True,
         "verify_session_integrity_report": lambda: [],
     })
-    assert dialog.tabs.count() == 11
+    assert dialog.tabs.count() == 12
     assert dialog.tabs.tabText(dialog.tab_indices["Session Integrity"]) == "Session Integrity"
     dialog.open_tab("Session Integrity")
     assert dialog.tabs.tabText(dialog.tabs.currentIndex()) == "Session Integrity"

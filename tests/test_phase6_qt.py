@@ -245,7 +245,7 @@ def test_command_center_dialog_tabs_and_panels_refresh(phase6_window):
         "open_palette": lambda: None,
     }
     dialog = CommandCenterDialog(services, callbacks, win)
-    assert dialog.tabs.count() == 11
+    assert dialog.tabs.count() == 12
     dialog.open_tab("Network Intelligence")
     assert dialog.tabs.tabText(dialog.tabs.currentIndex()) == "Network Intelligence"
     dialog.refresh_all()

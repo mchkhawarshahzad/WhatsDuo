@@ -114,7 +114,7 @@ def test_command_center_has_tenth_data_lifecycle_tab(qapp, tmp_path):
         "export_data_lifecycle_report_markdown": lambda: True,
         "verify_data_lifecycle_report": lambda: [],
     })
-    assert dialog.tabs.count() == 11
+    assert dialog.tabs.count() == 12
     assert dialog.tabs.tabText(dialog.tab_indices["Data Lifecycle"]) == "Data Lifecycle"
     dialog.open_tab("Data Lifecycle")
     assert dialog.tabs.tabText(dialog.tabs.currentIndex()) == "Data Lifecycle"

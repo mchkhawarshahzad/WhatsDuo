@@ -46,11 +46,15 @@ machines without a usable Qt runtime. CI runs the same command
 | `test_phase6_core.py` | pure-Python versioned state store/quarantine, command registry fuzzy search/usage/availability, workspace CRUD/migration/session preservation, bounded settings, timezone/overnight/conflict scheduling, faked DNS/TLS/HTTPS/proxy diagnostics and no TLS bypass, recovery policy/loop prevention, `/proc` renderer discovery, performance recommendations/history and notification routing/privacy |
 | `test_phase6_qt.py` | offscreen palette keyboard flow, eight-tab Command Center, MainWindow command/workspace/shutdown integration, notification routing, QThreadPool diagnostics export, idle-aware performance sampling, recovery signal disconnection and scheduler activation/restore/manual override |
 | `test_ui_smoke.py` | offscreen `MainWindow` with a fake session provider: construction, switching, add/remove, focus, lock/unlock, privacy mode, preferences save (including AI, Network and Chromium performance controls with restart reporting), detached windows, find bar (including `Esc`), template clipboard, reminders, notification filters, security dialog, backup/restore, secure-wipe callbacks, top-navbar layout/toggle, absence of the bottom status bar, focus-mode notification banner, download card grid with image/text previews, type tiles and filters, and grouped menu actions, AI-tools menu/shortcut and assistant rebuild, Phase 4b workspace/Matrix wiring and per-account proxy values, Phase 5a menu/shortcut/dialog wiring, plain-text signed panels in the top strip and theme-overlay clearing |
+| `test_phase10_core.py` | pure config conformance policy, bounded reports, configuration/shortcut/schema/file-mode findings, quarantine/backup metadata, dry-run/apply safety, symlink refusal, atomic `0600` exports, privacy invariants and validator rejection cases |
+| `test_phase10_qt.py` | offscreen twelfth Command Center tab, conformance panel rendering, Preferences integration, command/shortcut/D-Bus wiring and user-confirmed export/apply/verify flows |
 
 Also: `python -m compileall -q whatsduo whatsduo.py windows` (syntax check),
 `bash -n` on shell recipes, `./scripts/verify-ecosystem.py` for bundled signed
 artifacts and `./scripts/validate-packages.sh` for the full local packaging
-harness. CI mirrors the packaging checks in `.github/workflows/packages.yml`.
+harness. CI also runs the standalone no-Qt
+`scripts/verify-config-conformance.py` dry-run and verifier steps. CI mirrors
+the packaging checks in `.github/workflows/packages.yml`.
 
 ## Manual checklist (requires a real Linux desktop)
 
@@ -380,3 +384,36 @@ Run before tagging a release. Results should be recorded in the release PR.
     and confirm it opens the panel without generating or applying a plan
     automatically. Do not claim live GNOME/KDE, QtWebEngine, WhatsApp Web or
     real-network validation from offscreen tests.
+65. **Config Conformance panel and dry-run:** open Command Center → Config
+    Conformance (or `Ctrl+Shift+G`) and press **Preview conformance**. Confirm
+    the policy, local file rows, findings table, state schema table,
+    backup/quarantine table, planned action table, status pill and Markdown
+    preview render. Export JSON and Markdown locally and verify both files are
+    `0600` on POSIX. Confirm no account name/ID, workspace name/ID,
+    notification body, PIN, token, cookie, URL, chat content, config contents,
+    encrypted backup filename or absolute home path appears in either file. No
+    file or directory mode may change during the preview.
+66. **Explicit file-mode normalisation:** create a known state file with `0644`
+    permissions, a quarantine file, an encrypted `.whatsduobak` file and a
+    symlinked known state path in a temporary data directory. Press
+    **Normalize file modes** and confirm the explicit warning; verify only
+    known regular non-symlink file modes become `0600`, file contents are
+    unchanged, quarantine and backup entries survive, and the symlink is
+    reported but never followed or modified. Disable config conformance
+    controls in Preferences → Config conformance and confirm apply is refused.
+67. **Standalone config conformance CLI:** with PyQt6 unavailable, run
+    `scripts/verify-config-conformance.py --root <data-dir> --generate-json
+    report.json --generate-markdown report.md --verify report.json report.md`.
+    Confirm both exports verify, no Qt module is imported and no state file is
+    written. Repeat with `--apply --generate-json applied.json` and confirm
+    only known file modes are normalised. A tampered report with a forbidden
+    key, URL, account ID, wrong privacy flag or inconsistent summary must be
+    rejected with a non-zero exit code.
+68. **Phase 10 commands, Preferences and limitations:** search the command
+    palette for "conformance" and confirm the panel opener, normalise, JSON
+    export, Markdown export and verifier commands execute. Open Preferences →
+    Config conformance and confirm the two additive settings and **Open Config
+    Conformance** button. Bind a desktop shortcut to
+    `OpenConfigConformance()` and confirm it opens the panel without
+    generating or applying a plan automatically. Do not claim live GNOME/KDE,
+    QtWebEngine, WhatsApp Web or real-network validation from offscreen tests.

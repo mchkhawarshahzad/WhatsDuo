@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (
 
 from .data_lifecycle_panel import DataLifecyclePanel
 from .health_report_panel import HealthReportPanel
+from .config_conformance_panel import ConfigConformancePanel
 from .session_integrity_panel import SessionIntegrityPanel
 from .phase6_panels import (
     AutomationPanel, NetworkPanel, OverviewPanel, PerformancePanel,
@@ -204,6 +205,7 @@ class SettingsPanel(QWidget):
             self._button("Health report", "open_health"),
             self._button("Data lifecycle", "open_data_lifecycle"),
             self._button("Session integrity", "open_session_integrity"),
+            self._button("Config conformance", "open_config_conformance"),
             self._button("Security & backup", "open_security"),
             self._button("Keyboard shortcuts", "open_shortcuts"),
             self._button("User guide", "open_user_guide"),
@@ -257,6 +259,7 @@ class CommandCenterDialog(QDialog):
             "open_health": lambda: self.open_tab("Health Report"),
             "open_data_lifecycle": lambda: self.open_tab("Data Lifecycle"),
             "open_session_integrity": lambda: self.open_tab("Session Integrity"),
+            "open_config_conformance": lambda: self.open_tab("Config Conformance"),
             "open_privacy": lambda: self.open_tab("Privacy"),
             "open_preferences": lambda: call("open_preferences"),
         }
@@ -295,6 +298,13 @@ class CommandCenterDialog(QDialog):
             "export_markdown": raw_callbacks.get("export_session_integrity_report_markdown"),
             "verify": raw_callbacks.get("verify_session_integrity_report"),
         }
+        config_conformance_callbacks = {
+            "build": raw_callbacks.get("build_config_conformance_report"),
+            "apply": raw_callbacks.get("apply_config_conformance_permissions"),
+            "export_json": raw_callbacks.get("export_config_conformance_report_json"),
+            "export_markdown": raw_callbacks.get("export_config_conformance_report_markdown"),
+            "verify": raw_callbacks.get("verify_config_conformance_report"),
+        }
         privacy_callbacks = {
             "open_preferences": lambda: call("open_preferences"),
             "open_security": lambda: call("open_security"),
@@ -307,6 +317,7 @@ class CommandCenterDialog(QDialog):
             "open_health": lambda: self.open_tab("Health Report"),
             "open_data_lifecycle": lambda: self.open_tab("Data Lifecycle"),
             "open_session_integrity": lambda: self.open_tab("Session Integrity"),
+            "open_config_conformance": lambda: self.open_tab("Config Conformance"),
             "open_security": lambda: call("open_security"),
             "open_shortcuts": lambda: call("open_shortcuts"),
             "open_user_guide": lambda: call("open_user_guide"),
@@ -327,6 +338,7 @@ class CommandCenterDialog(QDialog):
             ("Health Report", HealthReportPanel(health_callbacks, self)),
             ("Data Lifecycle", DataLifecyclePanel(data_lifecycle_callbacks, self)),
             ("Session Integrity", SessionIntegrityPanel(session_integrity_callbacks, self)),
+            ("Config Conformance", ConfigConformancePanel(config_conformance_callbacks, self)),
             ("Privacy", PrivacyPanel(privacy_callbacks, self)),
             ("Settings", SettingsPanel(settings, settings_callbacks, self)),
         )

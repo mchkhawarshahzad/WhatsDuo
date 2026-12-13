@@ -17,7 +17,8 @@ ecosystem and verified-update views. Phase 6 adds the command palette,
 Command Center, workspace switch and dedicated insight/automation panels.
 Phase 7 adds ``OpenHealthReport`` for the local-only health report panel.
 Phase 8 adds ``OpenDataLifecycle`` for local retention controls. Phase 9
-adds ``OpenSessionIntegrity`` for local profile integrity audits. All work
+adds ``OpenSessionIntegrity`` for local profile integrity audits and
+``OpenConfigConformance`` for local configuration conformance audits. All work
 without a global key grab.
 """
 
@@ -181,6 +182,10 @@ class AppDBusService(QObject):
     @pyqtSlot()
     def OpenSessionIntegrity(self) -> None:
         self._call("open_session_integrity")
+
+    @pyqtSlot()
+    def OpenConfigConformance(self) -> None:
+        self._call("open_config_conformance")
 
     @pyqtSlot()
     def ResumeWorkspaceSchedule(self) -> None:
