@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (
     QListWidget, QListWidgetItem, QPushButton, QTabWidget, QVBoxLayout, QWidget,
 )
 
+from .data_lifecycle_panel import DataLifecyclePanel
 from .health_report_panel import HealthReportPanel
 from .phase6_panels import (
     AutomationPanel, NetworkPanel, OverviewPanel, PerformancePanel,
@@ -200,6 +201,7 @@ class SettingsPanel(QWidget):
         layout.addLayout(button_row(
             self._button("Preferences", "open_preferences"),
             self._button("Health report", "open_health"),
+            self._button("Data lifecycle", "open_data_lifecycle"),
             self._button("Security & backup", "open_security"),
             self._button("Keyboard shortcuts", "open_shortcuts"),
             self._button("User guide", "open_user_guide"),
@@ -251,6 +253,7 @@ class CommandCenterDialog(QDialog):
             "open_performance": lambda: self.open_tab("Performance"),
             "open_automation": lambda: self.open_tab("Automation"),
             "open_health": lambda: self.open_tab("Health Report"),
+            "open_data_lifecycle": lambda: self.open_tab("Data Lifecycle"),
             "open_privacy": lambda: self.open_tab("Privacy"),
             "open_preferences": lambda: call("open_preferences"),
         }
@@ -275,6 +278,13 @@ class CommandCenterDialog(QDialog):
             "export_markdown": raw_callbacks.get("export_health_report_markdown"),
             "verify": raw_callbacks.get("verify_health_report"),
         }
+        data_lifecycle_callbacks = {
+            "build": raw_callbacks.get("build_data_lifecycle_report"),
+            "apply": raw_callbacks.get("apply_data_lifecycle_retention"),
+            "export_json": raw_callbacks.get("export_data_lifecycle_report_json"),
+            "export_markdown": raw_callbacks.get("export_data_lifecycle_report_markdown"),
+            "verify": raw_callbacks.get("verify_data_lifecycle_report"),
+        }
         privacy_callbacks = {
             "open_preferences": lambda: call("open_preferences"),
             "open_security": lambda: call("open_security"),
@@ -285,6 +295,7 @@ class CommandCenterDialog(QDialog):
             "state_paths": raw_callbacks.get("state_paths"),
             "open_preferences": lambda: call("open_preferences"),
             "open_health": lambda: self.open_tab("Health Report"),
+            "open_data_lifecycle": lambda: self.open_tab("Data Lifecycle"),
             "open_security": lambda: call("open_security"),
             "open_shortcuts": lambda: call("open_shortcuts"),
             "open_user_guide": lambda: call("open_user_guide"),
@@ -303,6 +314,7 @@ class CommandCenterDialog(QDialog):
             ("Performance", PerformancePanel(services, performance_callbacks, self)),
             ("Automation", AutomationPanel(services, automation_callbacks, self)),
             ("Health Report", HealthReportPanel(health_callbacks, self)),
+            ("Data Lifecycle", DataLifecyclePanel(data_lifecycle_callbacks, self)),
             ("Privacy", PrivacyPanel(privacy_callbacks, self)),
             ("Settings", SettingsPanel(settings, settings_callbacks, self)),
         )

@@ -25,5 +25,12 @@ jobs:
             --generate-json "$tmp/report.json" \
             --generate-markdown "$tmp/report.md" \
             --verify "$tmp/report.json" "$tmp/report.md"
+      - name: Verify standalone data lifecycle CLI
+        run: |
+          tmp="$(mktemp -d)"
+          python scripts/verify-data-lifecycle.py --root "$tmp" \
+            --generate-json "$tmp/report.json" \
+            --generate-markdown "$tmp/report.md" \
+            --verify "$tmp/report.json" "$tmp/report.md"
       - name: Validate Python syntax
         run: python -m compileall -q whatsduo whatsduo.py windows

@@ -1,4 +1,4 @@
-# WhatsDuo user guide (v1.14.0)
+# WhatsDuo user guide (v1.15.0)
 
 ## Install
 
@@ -25,7 +25,7 @@ by `requirements.txt` and the DEB dependencies.
 
 ```bash
 ./scripts/build-deb.sh
-sudo dpkg -i ./pkg/whatsduo_1.14.0_all.deb
+sudo dpkg -i ./pkg/whatsduo_1.15.0_all.deb
 sudo apt -f install -y          # resolve PyQt6 dependencies if needed
 whatsduo                        # or launch "WhatsDuo" from the app menu
 sudo dpkg -r whatsduo           # removal
@@ -45,7 +45,7 @@ the remote's `origin` URL.
 
 ```bash
 scripts/update-over-ssh.sh deploy@example.org /opt/WhatsDuo
-scripts/update-over-ssh.sh --ref v1.14.0 --skip-deps deploy@example.org /srv/whatsduo
+scripts/update-over-ssh.sh --ref v1.15.0 --skip-deps deploy@example.org /srv/whatsduo
 scripts/update-over-ssh.sh --dry-run deploy@example.org /srv/whatsduo
 ```
 
@@ -154,7 +154,7 @@ context-aware suggestions appear when the search box is empty. The palette is
 driven by a central command registry: it does not hard-code dialogs or actions,
 and unavailable commands are omitted.
 
-The **Command Center** menu (or `Ctrl+Shift+K`) opens nine tabs:
+The **Command Center** menu (or `Ctrl+Shift+K`) opens ten tabs:
 
 | Tab | What it contains |
 | --- | --- |
@@ -165,8 +165,9 @@ The **Command Center** menu (or `Ctrl+Shift+K`) opens nine tabs:
 | Performance | Low-frequency memory/CPU/renderer/cache/download/startup samples, recommendations and history |
 | Automation | Notification routing rules and timezone-aware workspace schedules |
 | Health Report | Generate, inspect, export and verify bounded local JSON/Markdown health reports |
+| Data Lifecycle | Preview, apply, export and verify bounded local history retention controls |
 | Privacy | Local-state paths, explicit capability boundaries and links to the restriction/user guides |
-| Settings | Current Phase 6/7 policy limits and the Preferences → Intelligence/Health tabs |
+| Settings | Current Phase 6/7/8 policy limits and the Preferences → Intelligence/Health/Data tabs |
 
 Diagnostics, reports and exports are local. No tab reads WhatsApp chat content,
 injects JavaScript, infers login/connection state, disables TLS verification or
@@ -501,6 +502,7 @@ Default in-app shortcuts (editable in Preferences → Shortcuts):
 | Performance | `Ctrl+Shift+I` |
 | Automation | `Ctrl+Shift+U` |
 | Local health report | `Ctrl+Shift+J` |
+| Local data lifecycle | `Ctrl+Shift+Y` |
 
 All of these can be changed in Preferences → Shortcuts. Ctrl/Cmd shortcuts are
 deliberately ignored while the chat page has keyboard focus so WhatsApp Web
@@ -730,6 +732,62 @@ Verify a health report…**, the command palette or the Health Report panel.
 D-Bus `OpenHealthReport()` opens the panel but does not generate or send a
 report. Preferences → Health explains the scope and provides a shortcut to the
 panel. No new runtime dependency is added.
+
+## Local data lifecycle & retention controls (Phase 8)
+
+The **Data Lifecycle** tab (Command Center → Data Lifecycle or `Ctrl+Shift+Y`)
+audits and optionally trims the app's *bounded local JSON histories*. It is
+user-initiated and local-only: dry-run is the default, no background job runs,
+and no network request, telemetry or external sync is added.
+
+Press **Preview retention** to generate a `whatsduo-data-lifecycle-v1` audit.
+The panel shows the active policy, ten bounded targets, counts for each
+proposed trim, the local state-file inventory, quarantine files and a redacted
+Markdown preview. **Export JSON** and **Export Markdown** write a validated
+`0600` report to a location you choose; **Verify an existing report** checks an
+offline JSON or Markdown report for schema, bounds, summary consistency and
+privacy invariants.
+
+Press **Apply retention** only when you want to trim bounded local history
+records. The app asks for confirmation and rewrites only known local state
+documents atomically with `0600` permissions. It never deletes accounts, QR
+logins, Chromium profiles, cookies, caches, downloads, chat content,
+credentials or quarantine files, and it never modifies a state file whose
+schema is newer than the app supports. Reports contain counts and fixed labels
+only — no account/workspace identifiers, notification bodies, secrets, URLs or
+absolute home paths.
+
+Preferences → Data exposes additive **Enable bounded local history retention
+controls** and **Use dry-run by default** settings plus a button that opens the
+panel. Config schema remains v2; existing configs receive safe defaults. The
+`Ctrl+Shift+Y` shortcut, five command-palette entries, Command Center/Tools
+menu actions and D-Bus `OpenDataLifecycle()` open local views without
+generating, applying or sending anything automatically.
+
+### Audit or apply retention without the GUI
+
+`scripts/verify-data-lifecycle.py` imports only the pure-Python layer, so it
+works with PyQt6 unavailable:
+
+```bash
+python3 scripts/verify-data-lifecycle.py \
+  --root ~/.local/share/WhatsDuo \
+  --generate-json report.json --generate-markdown report.md \
+  --verify report.json report.md
+
+# Explicit apply mode; dry-run remains the default without --apply.
+python3 scripts/verify-data-lifecycle.py \
+  --root ~/.local/share/WhatsDuo --apply \
+  --generate-json applied.json
+```
+
+The verifier checks the JSON schema, size/item bounds, required sections,
+policy/action/summary consistency, privacy flags, forbidden keys/strings and
+account or workspace identifier patterns. For Markdown it checks required
+sections and the same privacy invariants. A tampered or privacy-violating
+report produces a non-zero exit code. The report is a local audit, not a
+backup/restore tool, signed attestation, security audit or live WhatsApp
+connection check.
 
 ## Troubleshooting
 

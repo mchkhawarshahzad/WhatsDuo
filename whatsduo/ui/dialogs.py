@@ -48,6 +48,7 @@ SHORTCUT_LABELS = {
     "performance": "Performance",
     "automation": "Automation",
     "health_report": "Local health report",
+    "data_lifecycle": "Local data lifecycle",
 }
 
 
@@ -212,6 +213,7 @@ class PreferencesDialog(QDialog):
         autostart: AutostartManager | None = None,
         on_clear_data: Callable[[], None] | None = None,
         on_open_health_report: Callable[[], None] | None = None,
+        on_open_data_lifecycle: Callable[[], None] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -220,6 +222,7 @@ class PreferencesDialog(QDialog):
         self.autostart = autostart
         self.on_clear_data = on_clear_data
         self.on_open_health_report = on_open_health_report
+        self.on_open_data_lifecycle = on_open_data_lifecycle
         self.settings = config.settings
         self.setWindowTitle("WhatsDuo preferences")
         self.setMinimumSize(560, 520)
@@ -234,6 +237,7 @@ class PreferencesDialog(QDialog):
         tabs.addTab(self._network_tab(), "Network")
         tabs.addTab(self._intelligence_tab(), "Intelligence")
         tabs.addTab(self._health_tab(), "Health")
+        tabs.addTab(self._data_tab(), "Data")
         tabs.addTab(self._about_tab(), "About")
 
         buttons = QDialogButtonBox(
@@ -569,7 +573,8 @@ class PreferencesDialog(QDialog):
             "inspected. Recovery never clears session data. Schedules, usage "
             "history, health reports and exports stay local; telemetry remains "
             "disabled. Use the Health tab or Command Center → Health Report "
-            "for a bounded local report and the standalone CLI verifier."
+            "for a bounded local report, the Data tab for retention controls, "
+            "and the standalone CLI verifiers for offline checks."
         )
         note.setWordWrap(True)
         note.setObjectName("Hint")
@@ -611,6 +616,49 @@ class PreferencesDialog(QDialog):
                 self, "Health report",
                 "Open Command Center → Health Report to generate and export a "
                 "local, privacy-preserving report.",
+            )
+
+    def _data_tab(self) -> QWidget:
+        """Phase 8 retention settings; the action opens the Command Center."""
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+        layout.addWidget(QLabel("<h3>Local data lifecycle</h3>"))
+        self.data_lifecycle_enabled = QCheckBox("Enable bounded local history retention controls")
+        self.data_lifecycle_enabled.setChecked(self.settings.data_lifecycle_enabled)
+        self.data_lifecycle_dry_run = QCheckBox("Use dry-run by default (recommended)")
+        self.data_lifecycle_dry_run.setChecked(self.settings.data_lifecycle_dry_run)
+        form = QFormLayout()
+        form.addRow("", self.data_lifecycle_enabled)
+        form.addRow("", self.data_lifecycle_dry_run)
+        layout.addLayout(form)
+        note = QLabel(
+            "Preview or apply bounded retention for local notification, "
+            "workspace, command-usage, routing, schedule, recovery, diagnostics "
+            "and performance histories from Command Center → Data Lifecycle. "
+            "Applying retention rewrites only known local JSON documents "
+            "atomically with 0600 permissions. Accounts, QR logins, Chromium "
+            "profiles, cookies, caches, downloads, chat content and credentials "
+            "are never touched. Quarantine files are listed but never deleted. "
+            "Use scripts/verify-data-lifecycle.py for a standalone no-Qt audit."
+        )
+        note.setWordWrap(True)
+        note.setObjectName("Hint")
+        layout.addWidget(note)
+        button = QPushButton("Open Data Lifecycle")
+        button.setObjectName("OpenDataLifecycleButton")
+        button.clicked.connect(self._open_data_lifecycle)
+        layout.addWidget(button)
+        layout.addStretch(1)
+        return widget
+
+    def _open_data_lifecycle(self) -> None:
+        if callable(self.on_open_data_lifecycle):
+            self.on_open_data_lifecycle()
+        else:
+            QMessageBox.information(
+                self, "Data lifecycle",
+                "Open Command Center → Data Lifecycle to preview, apply and "
+                "export a local retention audit.",
             )
 
     def _about_tab(self) -> QWidget:
@@ -752,6 +800,8 @@ class PreferencesDialog(QDialog):
         s.workspace_scheduler_enabled = self.scheduler_enabled.isChecked()
         s.workspace_scheduler_interval_seconds = self.scheduler_interval.value()
         s.notification_routing_enabled = self.routing_enabled.isChecked()
+        s.data_lifecycle_enabled = self.data_lifecycle_enabled.isChecked()
+        s.data_lifecycle_dry_run = self.data_lifecycle_dry_run.isChecked()
         if self.autostart:
             self.autostart.set_enabled(s.launch_at_startup)
         self.store.save(self.config)

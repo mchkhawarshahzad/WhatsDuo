@@ -524,6 +524,41 @@ vulnerability. Diagnostics results may be cached, renderer attribution is best
 effort, and missing state files are reported as warnings rather than repaired.
 Phase 5b remains future work.
 
+## ADR-28 — User-initiated, bounded local data lifecycle controls
+
+**Context:** Phase 6/7 introduced several bounded local JSON histories and
+point-in-time health reports. Users need a local, explainable way to preview
+and trim those histories without a background job, cloud sync or destructive
+"clear all data" behaviour. A retention tool that touched accounts, QR logins,
+Chromium profiles, cookies, caches, downloads, chat content, credentials or
+quarantine files would create a new reliability and privacy risk. Automatic
+pruning would also surprise users who expect local histories to persist until
+they act.
+
+**Decision:** `whatsduo.core.data_lifecycle` builds a versioned
+`whatsduo-data-lifecycle-v1` dry-run audit from known local state documents
+only. A bounded `RetentionPolicy` and ten explicit `RETENTION_TARGETS` describe
+exactly which list/dictionary history fields can be trimmed; missing, invalid
+or future-schema files are reported and preserved. `build_data_lifecycle_report()`
+never writes state. `apply_retention_plan()` is explicit, rewrites only those
+known documents atomically with `0600` permissions, and returns a validated
+apply-mode audit. JSON/Markdown exports and validators enforce schema, size,
+action/summary consistency, required sections, privacy flags, forbidden keys
+and identifier redaction. `scripts/verify-data-lifecycle.py` is Qt-free. The
+tenth Command Center tab, command registry, additive `Ctrl+Shift+Y` shortcut,
+`OpenDataLifecycle()` D-Bus slot and Preferences → Data tab delegate to this
+pure layer; additive settings keep config schema v2. No network request,
+telemetry or new runtime dependency is added.
+
+**Consequences:** dry-run is the default and apply requires an explicit user
+action plus confirmation in the GUI. Reports contain counts and fixed labels
+only, not account/workspace identifiers, chat content, credentials, URLs or
+absolute home paths. Quarantine files are listed but never deleted, and
+session/account data remain out of scope. The verifier checks structure and
+privacy invariants, not every possible source vulnerability or live desktop
+behaviour. This is not a backup/restore tool, signed attestation or security
+audit; Phase 5b remains future work.
+
 ## Remaining Phase 5 work (5b)
 
 * OS-level confined executable-plugin SDK and threat model; no plugin code

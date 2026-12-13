@@ -85,7 +85,7 @@ def test_required_docs_exist_and_are_linked_from_readme():
         "PHASE3_IMPLEMENTATION.md", "PHASE4_IMPLEMENTATION.md",
         "PHASE4B_IMPLEMENTATION.md", "PHASE5_IMPLEMENTATION.md",
         "PHASE6_IMPLEMENTATION.md", "PHASE7_IMPLEMENTATION.md",
-        "USER_GUIDE.md", "TESTING.md",
+        "PHASE8_IMPLEMENTATION.md", "USER_GUIDE.md", "TESTING.md",
     ):
         assert (ROOT / "docs" / name).is_file()
         assert f"docs/{name}" in readme
@@ -157,6 +157,7 @@ def test_phase5_validation_scripts_and_workflow_exist():
         "scripts/update-over-ssh.sh",
         "scripts/install-user-desktop.sh",
         "scripts/verify-health-report.py",
+        "scripts/verify-data-lifecycle.py",
         ".github/workflows/packages.yml",
     ):
         assert (ROOT / path).is_file(), path
@@ -208,3 +209,15 @@ def test_phase7_health_report_cli_is_qt_free_and_documented():
     workflow = (ROOT / ".github/workflows/test.yml").read_text(encoding="utf-8")
     assert "verify-health-report.py" in workflow
     assert "docs/PHASE7_IMPLEMENTATION.md" in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def test_phase8_data_lifecycle_cli_is_qt_free_and_documented():
+    cli = (ROOT / "scripts/verify-data-lifecycle.py").read_text(encoding="utf-8")
+    assert "PyQt6" not in cli
+    assert "validate_data_lifecycle_report" in cli
+    assert "validate_data_lifecycle_markdown" in cli
+    assert "--apply" in cli
+    assert (ROOT / "docs/PHASE8_IMPLEMENTATION.md").is_file()
+    workflow = (ROOT / ".github/workflows/test.yml").read_text(encoding="utf-8")
+    assert "verify-data-lifecycle.py" in workflow
+    assert "docs/PHASE8_IMPLEMENTATION.md" in (ROOT / "README.md").read_text(encoding="utf-8")

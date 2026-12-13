@@ -243,7 +243,7 @@ Run before tagging a release. Results should be recorded in the release PR.
     page. Search with a typo, use ↑/↓, Enter and Escape, and verify recent/
     frequent suggestions, unavailable commands and every registered action's
     availability. Confirm no palette action is hard-coded in the dialog source.
-46. **Command Center and workspace CRUD:** open all nine tabs, create, rename,
+46. **Command Center and workspace CRUD:** open all ten tabs, create, rename,
     duplicate, capture, switch and delete example profiles; verify the last
     profile cannot be deleted. Scan two accounts' QR codes, switch between a
     profile with one visible account and `include_all`, and confirm account
@@ -280,11 +280,11 @@ Run before tagging a release. Results should be recorded in the release PR.
     redacted suppressed-history summaries. Create an overnight timezone schedule
     plus a conflicting higher-priority rule; verify deterministic activation,
     restore-previous behaviour, bounded history and manual override/resume.
-52. **Phase 6/7 D-Bus, lifecycle and no-Qt mode:** bind DE shortcuts to
+52. **Phase 6/7/8 D-Bus, lifecycle and no-Qt mode:** bind DE shortcuts to
     `OpenCommandPalette`, `OpenCommandCenter`, `OpenWorkspaces`,
     `SwitchWorkspace`, `OpenNetworkIntelligence`, `OpenSessionRecovery`,
-    `OpenPerformance`, `OpenAutomation`, `OpenHealthReport` and
-    `ResumeWorkspaceSchedule`. Confirm
+    `OpenPerformance`, `OpenAutomation`, `OpenHealthReport`,
+    `OpenDataLifecycle` and `ResumeWorkspaceSchedule`. Confirm
     they open local views without automatic diagnostics/update requests. Quit
     and verify all timers/workers stop and state files are atomically saved.
     Run the domain suite with PyQt6 unavailable and confirm Qt tests skip; no
@@ -316,3 +316,35 @@ Run before tagging a release. Results should be recorded in the release PR.
     attestation, security audit or live WhatsApp connection check. Do not claim
     live GNOME/KDE, QtWebEngine, WhatsApp Web or real-network validation from
     offscreen tests.
+57. **Data Lifecycle panel and dry-run:** open Command Center → Data Lifecycle
+    (or `Ctrl+Shift+Y`) and press **Preview retention**. Confirm the policy,
+    ten bounded actions, state-file table, quarantine table, status pill and
+    Markdown preview render. Export JSON and Markdown locally and verify both
+    files are `0600` on POSIX. Confirm no account name/ID, workspace name/ID,
+    notification body, PIN, token, cookie, URL, chat content or absolute home
+    path appears in either file. No state file may change during the preview.
+58. **Explicit retention apply:** create over-limit notification, workspace,
+    command-usage, routing, schedule, recovery, diagnostics and performance
+    histories in a temporary data directory. Press **Apply retention** and
+    confirm the explicit warning; verify only the known bounded fields shrink,
+    other keys and account metadata survive, quarantine and unknown files are
+    untouched, rewritten files are `0600`, and the resulting audit validates.
+    Disable data lifecycle controls in Preferences → Data and confirm apply is
+    refused. A future-schema state file must be reported and left untouched.
+59. **Standalone data lifecycle CLI:** with PyQt6 unavailable, run
+    `scripts/verify-data-lifecycle.py --root <data-dir> --generate-json
+    report.json --generate-markdown report.md --verify report.json report.md`.
+    Confirm both exports verify, no Qt module is imported and no state file is
+    written. Repeat with `--apply --generate-json applied.json` and confirm only
+    bounded histories are trimmed. A tampered report with a forbidden key, URL,
+    account ID, wrong privacy flag or inconsistent summary must be rejected
+    with a non-zero exit code.
+60. **Phase 8 commands, Preferences and limitations:** search the command
+    palette for "lifecycle" and confirm the panel opener, apply, JSON export,
+    Markdown export and verifier commands execute. Open Preferences → Data and
+    confirm the two additive settings and **Open Data Lifecycle** button.
+    Bind a desktop shortcut to `OpenDataLifecycle()` and confirm it opens the
+    panel without generating or applying a plan automatically. Create a corrupt
+    state file and a quarantine file; confirm the report records the bounded
+    findings and preserves the quarantine file. Do not claim live GNOME/KDE,
+    QtWebEngine, WhatsApp Web or real-network validation from offscreen tests.

@@ -16,7 +16,8 @@ opt-in views; ``OpenPlugins`` and ``CheckForUpdates`` open the Phase 5a
 ecosystem and verified-update views. Phase 6 adds the command palette,
 Command Center, workspace switch and dedicated insight/automation panels.
 Phase 7 adds ``OpenHealthReport`` for the local-only health report panel.
-All work without a global key grab.
+Phase 8 adds ``OpenDataLifecycle`` for local retention controls. All work
+without a global key grab.
 """
 
 from __future__ import annotations
@@ -171,6 +172,10 @@ class AppDBusService(QObject):
     @pyqtSlot()
     def OpenHealthReport(self) -> None:
         self._call("open_health_report")
+
+    @pyqtSlot()
+    def OpenDataLifecycle(self) -> None:
+        self._call("open_data_lifecycle")
 
     @pyqtSlot()
     def ResumeWorkspaceSchedule(self) -> None:

@@ -27,6 +27,17 @@ from ..core.accounts import AccountRegistry
 from ..core.commands import Command, CommandUsageStore
 from ..core.config import ConfigStore
 from ..core.ecosystem import PluginManager
+from ..core.data_lifecycle import (
+    DataLifecycleError,
+    MAX_REPORT_BYTES as MAX_LIFECYCLE_REPORT_BYTES,
+    RetentionPolicy,
+    apply_retention_plan,
+    build_data_lifecycle_report,
+    data_lifecycle_context_from_root,
+    export_data_lifecycle_report,
+    validate_data_lifecycle_markdown,
+    validate_data_lifecycle_report,
+)
 from ..core.health_report import (
     MAX_REPORT_BYTES,
     HealthReportError,
@@ -141,6 +152,7 @@ class MainWindow(QMainWindow):
         self._last_recovery_notification = 0.0
         self.command_palette: CommandPalette | None = None
         self.command_shortcut: QShortcut | None = None
+        self._last_data_lifecycle_report: dict[str, Any] | None = None
 
         self.setWindowTitle(f"{APP_NAME} {__version__}")
         self.setWindowIcon(app_icon())
@@ -286,6 +298,7 @@ class MainWindow(QMainWindow):
         self._add_action(command_center, "Performance…", lambda: self.open_command_center("Performance"))
         self._add_action(command_center, "Automation…", lambda: self.open_command_center("Automation"))
         self._add_action(command_center, "Health report…", lambda: self.open_command_center("Health Report"))
+        self._add_action(command_center, "Data lifecycle…", lambda: self.open_command_center("Data Lifecycle"))
         self._add_action(command_center, "Privacy & restrictions…", lambda: self.open_command_center("Privacy"))
         self._add_action(command_center, "Settings & local state…", lambda: self.open_command_center("Settings"))
 
@@ -298,6 +311,7 @@ class MainWindow(QMainWindow):
         self._add_action(tools, "Isolated processes", self.open_isolated_workspace)
         self._add_action(tools, "Matrix API prototype", self.open_matrix_prototype)
         self._add_action(tools, "Verify a health report…", self.verify_health_report)
+        self._add_action(tools, "Verify a data lifecycle report…", self.verify_data_lifecycle_report)
 
         view = self.menu_bar.addMenu("&View")
         self.nav_menus["view"] = view
@@ -549,6 +563,16 @@ class MainWindow(QMainWindow):
             ("health", "report", "json", "export"), self.export_health_report_json)
         add("actions.export_health_report_markdown", "Export health report as Markdown", "Write a validated local Markdown health report", "Actions",
             ("health", "report", "markdown", "export"), self.export_health_report_markdown)
+        add("tools.data_lifecycle", "Local data lifecycle", "Preview and trim bounded local histories with a validated audit report", "Tools",
+            ("data", "lifecycle", "retention", "privacy", "audit"), self.open_data_lifecycle, "data_lifecycle")
+        add("tools.verify_data_lifecycle_report", "Verify a data lifecycle report", "Check a local JSON or Markdown retention audit for schema and privacy invariants", "Tools",
+            ("data", "lifecycle", "verify", "privacy"), self.verify_data_lifecycle_report)
+        add("actions.apply_data_lifecycle_retention", "Apply local data lifecycle retention", "Explicitly trim bounded local histories after confirmation", "Actions",
+            ("data", "lifecycle", "retention", "apply"), self.apply_data_lifecycle_retention)
+        add("actions.export_data_lifecycle_report_json", "Export data lifecycle report as JSON", "Write a validated local JSON retention audit", "Actions",
+            ("data", "lifecycle", "json", "export"), self.export_data_lifecycle_report_json)
+        add("actions.export_data_lifecycle_report_markdown", "Export data lifecycle report as Markdown", "Write a validated local Markdown retention audit", "Actions",
+            ("data", "lifecycle", "markdown", "export"), self.export_data_lifecycle_report_markdown)
         add("actions.focus_on", "Enable focus mode", "Suppress desktop notifications", "Actions",
             ("focus", "enable", "quiet"), lambda: self._set_focus_mode(True), "focus_mode",
             lambda ctx: not ctx.get("focus", False))
@@ -855,6 +879,11 @@ class MainWindow(QMainWindow):
             "export_health_report_json": self.export_health_report_json,
             "export_health_report_markdown": self.export_health_report_markdown,
             "verify_health_report": self.verify_health_report,
+            "build_data_lifecycle_report": self.generate_data_lifecycle_report,
+            "apply_data_lifecycle_retention": self.apply_data_lifecycle_retention,
+            "export_data_lifecycle_report_json": self.export_data_lifecycle_report_json,
+            "export_data_lifecycle_report_markdown": self.export_data_lifecycle_report_markdown,
+            "verify_data_lifecycle_report": self.verify_data_lifecycle_report,
         }
         dialog = CommandCenterDialog(self.phase6, callbacks, self)
         if tab:
@@ -997,6 +1026,143 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Health report", "Report is invalid:\n" + "\n".join(issues[:5]))
         else:
             QMessageBox.information(self, "Health report", "Report is valid and passed privacy checks.")
+        return issues
+
+    def open_data_lifecycle(self) -> None:
+        """Open the local-only data lifecycle and bounded retention panel."""
+        self.open_command_center("Data Lifecycle")
+
+    def _data_lifecycle_context(self) -> dict[str, Any]:
+        """Build an offline context from local files and live settings only."""
+        context = data_lifecycle_context_from_root(
+            self.store.root,
+            version=__version__,
+            qt_version=PYQT_VERSION_STR,
+            source="live-app",
+            settings=self.config.settings,
+        )
+        context["policy"] = RetentionPolicy.from_settings(self.config.settings)
+        return context
+
+    def generate_data_lifecycle_report(self) -> dict[str, Any]:
+        """Build a bounded dry-run retention audit; never writes local state."""
+        document = build_data_lifecycle_report(self._data_lifecycle_context())
+        self._last_data_lifecycle_report = (
+            document if not validate_data_lifecycle_report(document) else None
+        )
+        return document
+
+    def apply_data_lifecycle_retention(self) -> dict[str, Any] | None:
+        """Explicitly trim bounded local histories after user confirmation."""
+        if not self.config.settings.data_lifecycle_enabled:
+            QMessageBox.information(
+                self, "Data lifecycle",
+                "Data lifecycle controls are disabled in Preferences → Data.",
+            )
+            return None
+        context = self._data_lifecycle_context()
+        preview = build_data_lifecycle_report(context)
+        proposed = int(preview.get("summary", {}).get("proposed_trim_count", 0) or 0)
+        answer = QMessageBox.question(
+            self, "Apply local retention",
+            f"This will trim {proposed} bounded local history record(s) from "
+            "known JSON state files. Accounts, QR logins, Chromium profiles, "
+            "cookies, caches, downloads, chat content and credentials are not "
+            "touched. Quarantine files are preserved. A validated audit can "
+            "be exported afterwards. Continue?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return None
+        try:
+            document = apply_retention_plan(self.store.root, context)
+            issues = validate_data_lifecycle_report(document)
+            if issues:
+                raise DataLifecycleError("; ".join(issues[:3]))
+        except (DataLifecycleError, OSError, ValueError) as exc:
+            QMessageBox.warning(
+                self, "Data lifecycle",
+                f"Could not apply a validated retention plan: {type(exc).__name__}: {exc}",
+            )
+            return None
+        self._last_data_lifecycle_report = document
+        applied = int(document.get("summary", {}).get("applied_trim_count", 0) or 0)
+        self._set_status("Local data lifecycle retention applied")
+        QMessageBox.information(
+            self, "Data lifecycle",
+            f"Applied bounded retention to {applied} local history record(s). "
+            "Export a report to keep a local audit of this action.",
+        )
+        return document
+
+    def _current_data_lifecycle_report(self) -> dict[str, Any]:
+        last = self._last_data_lifecycle_report
+        if isinstance(last, dict) and not validate_data_lifecycle_report(last):
+            return last
+        return self.generate_data_lifecycle_report()
+
+    def _export_data_lifecycle_report(self, fmt: str) -> bool:
+        if fmt not in ("json", "markdown"):
+            return False
+        document = self._current_data_lifecycle_report()
+        issues = validate_data_lifecycle_report(document)
+        if issues:
+            QMessageBox.warning(
+                self, "Data lifecycle",
+                "Could not export an invalid retention report:\n" + "\n".join(issues[:3]),
+            )
+            return False
+        suffix = "json" if fmt == "json" else "md"
+        file_filter = "JSON report (*.json)" if fmt == "json" else "Markdown report (*.md *.markdown)"
+        default_name = f"whatsduo-data-lifecycle-{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}.{suffix}"
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export local data lifecycle report", str(Path.home() / default_name), file_filter,
+        )
+        if not path:
+            return False
+        try:
+            export_data_lifecycle_report(path, document, fmt)
+        except (DataLifecycleError, OSError, ValueError) as exc:
+            QMessageBox.warning(
+                self, "Data lifecycle",
+                f"Could not export a validated report: {type(exc).__name__}: {exc}",
+            )
+            return False
+        self._set_status("Local data lifecycle report exported")
+        QMessageBox.information(self, "Data lifecycle", f"Saved a validated local report to:\n{path}")
+        return True
+
+    def export_data_lifecycle_report_json(self) -> bool:
+        return self._export_data_lifecycle_report("json")
+
+    def export_data_lifecycle_report_markdown(self) -> bool:
+        return self._export_data_lifecycle_report("markdown")
+
+    def verify_data_lifecycle_report(self) -> list[str]:
+        """Verify a user-selected local JSON or Markdown retention audit."""
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Verify a local data lifecycle report", str(Path.home()),
+            "Data lifecycle reports (*.json *.md *.markdown);;JSON (*.json);;Markdown (*.md *.markdown)",
+        )
+        if not path:
+            return ["No report selected."]
+        target = Path(path)
+        try:
+            if target.stat().st_size > MAX_LIFECYCLE_REPORT_BYTES:
+                issues = [f"Report exceeds {MAX_LIFECYCLE_REPORT_BYTES} bytes"]
+            else:
+                text = target.read_text(encoding="utf-8")
+                if target.suffix.lower() in {".md", ".markdown"} or not text.lstrip().startswith("{"):
+                    issues = validate_data_lifecycle_markdown(text)
+                else:
+                    issues = validate_data_lifecycle_report(json.loads(text))
+        except (OSError, ValueError, UnicodeError) as exc:
+            issues = [f"Could not read or parse report: {type(exc).__name__}"]
+        if issues:
+            QMessageBox.warning(self, "Data lifecycle", "Report is invalid:\n" + "\n".join(issues[:5]))
+        else:
+            QMessageBox.information(self, "Data lifecycle", "Report is valid and passed privacy checks.")
         return issues
 
     def open_restrictions_document(self) -> None:
@@ -1346,7 +1512,8 @@ class MainWindow(QMainWindow):
         dialog = PreferencesDialog(
             self.config, self.store, self.autostart,
             on_clear_data=self.clear_session_data,
-            on_open_health_report=self.open_health_report, parent=self,
+            on_open_health_report=self.open_health_report,
+            on_open_data_lifecycle=self.open_data_lifecycle, parent=self,
         )
         if dialog.exec() != PreferencesDialog.DialogCode.Accepted:
             return
@@ -1874,5 +2041,8 @@ class MainWindow(QMainWindow):
             return True
         if sequence == shortcuts.get("health_report"):
             self.open_health_report()
+            return True
+        if sequence == shortcuts.get("data_lifecycle"):
+            self.open_data_lifecycle()
             return True
         return super().eventFilter(obj, event)

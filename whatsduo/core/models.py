@@ -283,6 +283,9 @@ class AppSettings:
     workspace_scheduler_enabled: bool = True
     workspace_scheduler_interval_seconds: int = 60
     notification_routing_enabled: bool = True
+    # Phase 8: additive settings. Existing v2 configs receive these defaults.
+    data_lifecycle_enabled: bool = True
+    data_lifecycle_dry_run: bool = True
 
     @classmethod
     def from_dict(cls, data: Any) -> "AppSettings":
@@ -362,6 +365,8 @@ class AppSettings:
                 data.get("workspace_scheduler_interval_seconds"), 60, 15, 3600
             ),
             notification_routing_enabled=_bool(data.get("notification_routing_enabled"), True),
+            data_lifecycle_enabled=_bool(data.get("data_lifecycle_enabled"), True),
+            data_lifecycle_dry_run=_bool(data.get("data_lifecycle_dry_run"), True),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -409,6 +414,8 @@ class AppSettings:
             "workspace_scheduler_enabled": self.workspace_scheduler_enabled,
             "workspace_scheduler_interval_seconds": self.workspace_scheduler_interval_seconds,
             "notification_routing_enabled": self.notification_routing_enabled,
+            "data_lifecycle_enabled": self.data_lifecycle_enabled,
+            "data_lifecycle_dry_run": self.data_lifecycle_dry_run,
         }
 
 
@@ -436,6 +443,7 @@ def default_shortcuts() -> dict[str, str]:
         "performance": "Ctrl+Shift+I",
         "automation": "Ctrl+Shift+U",
         "health_report": "Ctrl+Shift+J",
+        "data_lifecycle": "Ctrl+Shift+Y",
     }
 
 

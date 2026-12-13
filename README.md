@@ -4,9 +4,10 @@ A lightweight, privacy-focused **Linux messaging workspace** for multiple
 WhatsApp Web accounts — not just a browser wrapper. Built with Python and
 PyQt6/QtWebEngine.
 
-> Version 1.14.0 is the **Phase 7 local health reports** release (Phase 1
-> shipped as 1.7.0, Phase 2 as 1.8.0, Phase 3 as 1.9.0, Phase 4a as 1.10.0,
-> Phase 4b as 1.11.0, Phase 5a as 1.12.0 and Phase 6 as 1.13.0). See
+> Version 1.15.0 is the **Phase 8 local data lifecycle & retention controls**
+> release (Phase 1 shipped as 1.7.0, Phase 2 as 1.8.0, Phase 3 as 1.9.0,
+> Phase 4a as 1.10.0, Phase 4b as 1.11.0, Phase 5a as 1.12.0, Phase 6 as
+> 1.13.0 and Phase 7 as 1.14.0). See
 > [`docs/ASSESSMENT.md`](docs/ASSESSMENT.md) for the full architecture review
 > and roadmap, and
 > [`docs/PHASE1_IMPLEMENTATION.md`](docs/PHASE1_IMPLEMENTATION.md),
@@ -16,7 +17,8 @@ PyQt6/QtWebEngine.
 > [`docs/PHASE4B_IMPLEMENTATION.md`](docs/PHASE4B_IMPLEMENTATION.md), and
 > [`docs/PHASE5_IMPLEMENTATION.md`](docs/PHASE5_IMPLEMENTATION.md), and
 > [`docs/PHASE6_IMPLEMENTATION.md`](docs/PHASE6_IMPLEMENTATION.md), and
-> [`docs/PHASE7_IMPLEMENTATION.md`](docs/PHASE7_IMPLEMENTATION.md) for
+> [`docs/PHASE7_IMPLEMENTATION.md`](docs/PHASE7_IMPLEMENTATION.md), and
+> [`docs/PHASE8_IMPLEMENTATION.md`](docs/PHASE8_IMPLEMENTATION.md) for
 > exactly what was added, tested and deferred in each phase.
 
 ## Features
@@ -74,7 +76,7 @@ PyQt6/QtWebEngine.
   content checks, version single-sourcing, D-Bus activation and Linux recipe
   syntax checks in `./scripts/validate-packages.sh` and CI.
 - **Command Center and workspaces (Phase 6)** — a `Ctrl+K` fuzzy command
-  palette over a central registry, nine-tab Command Center, versioned atomic
+  palette over a central registry, ten-tab Command Center, versioned atomic
   local state files, non-destructive workspace profiles with per-workspace
   account views, theme/focus/notification/shortcut/startup/window settings,
   example profiles and a tray workspace menu. Switching a workspace never
@@ -92,6 +94,14 @@ PyQt6/QtWebEngine.
   integration, and a static capability-boundary scan. Reports make no
   network request and omit account identifiers, chat content, credentials,
   cookies, tokens, notification bodies and absolute home paths.
+- **Local data lifecycle (Phase 8)** — user-initiated, bounded retention
+  controls for known local JSON histories, a dry-run/apply audit plan, a tenth
+  Command Center **Data Lifecycle** tab, JSON/Markdown reports and a standalone
+  no-Qt CLI with `Ctrl+Shift+Y`, command, D-Bus and Preferences integration.
+  Applying retention rewrites only known bounded history fields atomically;
+  accounts, QR logins, Chromium profiles, cookies, caches, downloads, chat
+  content, credentials and quarantine files are never deleted. Dry-run is the
+  default and no network request, telemetry or background job is added.
 - **Local automation (Phase 6)** — priority-based notification routing over
   observable context only, per-workspace notification policy/account mute,
   timezone-aware schedules with deterministic conflict handling and manual
@@ -145,7 +155,7 @@ checkout over SSH* (`scripts/update-over-ssh.sh`).
 
 ```bash
 ./scripts/build-deb.sh
-sudo dpkg -i ./pkg/whatsduo_1.14.0_all.deb && sudo apt -f install -y
+sudo dpkg -i ./pkg/whatsduo_1.15.0_all.deb && sudo apt -f install -y
 ```
 
 Flatpak, Snap, RPM, Arch and AppImage recipes live in `packaging/` and are

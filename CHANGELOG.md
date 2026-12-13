@@ -5,6 +5,48 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.15.0] — 2026-12-11 — Phase 8: Local data lifecycle & retention controls
+
+### Added
+
+- **Bounded local retention layer**: `core/data_lifecycle.py` builds a pure,
+  versioned `whatsduo-data-lifecycle-v1` dry-run audit from known local JSON
+  state documents. It reports a bounded retention policy, ten explicit targets,
+  state-file/quarantine inventory, a static capability-boundary scan and
+  `ok/warn/error/info` checks. An explicit `apply_retention_plan()` trims only
+  known bounded histories after user action; atomic writes remain `0600`.
+- **JSON/Markdown audit reports and verifier**: user-initiated exports, schema,
+  size, bounds, summary-consistency and privacy-invariant validators, plus
+  `scripts/verify-data-lifecycle.py`, a standalone no-Qt CLI with dry-run,
+  explicit `--apply` and offline verification modes. Reports contain counts
+  and fixed labels only; no account/workspace identifiers, chat content,
+  credentials, cookies, session tokens or absolute home paths are included.
+- **Qt integration**: a tenth Command Center **Data Lifecycle** tab with
+  preview/apply/export/verify actions, bounded tables and a redacted Markdown
+  preview; five command-registry entries; the additive `Ctrl+Shift+Y`
+  `data_lifecycle` shortcut; Command Center/Tools menu actions; an
+  `OpenDataLifecycle()` D-Bus slot; a Preferences → Data tab; and additive
+  `data_lifecycle_enabled` / `data_lifecycle_dry_run` settings. Config schema
+  remains v2 and no new runtime dependency is added.
+- **Validation**: nine pure-domain tests, five offscreen Qt tests, updated
+  packaging/version/D-Bus/shortcut/Command-Center tests, a CI step for the new
+  CLI, ADR-28 and a Phase 8 implementation report. The full no-Qt and offscreen
+  Qt suites, packaging validation and `git diff --check` are run before commit.
+
+### Changed
+
+- Version metadata is refreshed to 1.15.0 across the app, recipes, AppStream
+  metadata, README, user guide and scripts. The signed example release manifest
+  is rotated to `examples/ecosystem/release-1.15.0.json` with a fresh ephemeral
+  Ed25519 key; the private half is discarded.
+- Roadmap, user guide, restrictions, testing manual checks, package
+  descriptions and CI now describe local data lifecycle controls and their
+  limitations. Phase 5b remains future work; no live GNOME/KDE/QtWebEngine/
+  WhatsApp Web validation is claimed. No network request, telemetry or
+  background retention job is added.
+
+---
+
 ## [1.14.0] — 2026-12-11 — Phase 7: Local health reports
 
 ### Added

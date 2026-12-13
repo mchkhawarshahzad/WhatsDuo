@@ -118,6 +118,7 @@ class OverviewPanel(QWidget):
             ("Performance", "open_performance"),
             ("Automation", "open_automation"),
             ("Health report", "open_health"),
+            ("Data lifecycle", "open_data_lifecycle"),
             ("Privacy", "open_privacy"),
             ("Preferences", "open_preferences"),
         ]
