@@ -5,6 +5,44 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.14.0] — 2026-12-11 — Phase 7: Local health reports
+
+### Added
+
+- **Bounded local health reports**: `core/health_report.py` builds a pure,
+  versioned `whatsduo-health-report-v1` document from observable local state:
+  app/version/platform, settings flags, workspace/command/automation counts,
+  page-state/diagnostics/recovery/performance aggregates, downloads, local
+  state-file inventory, quarantine files, a static capability-boundary scan and
+  `ok/warn/error/info` checks. Reports have explicit size/item/depth limits and
+  a no-network, no-telemetry, no-chat-data privacy contract.
+- **JSON and Markdown export**: user-initiated `0600` atomic exports from the
+  Command Center Health Report panel, plus `scripts/verify-health-report.py`, a
+  standalone no-Qt CLI that generates and verifies JSON (schema, bounds,
+  required sections, privacy invariants) and Markdown (required sections and
+  the same privacy invariants). Exports omit account names/IDs, workspace
+  names/IDs, notification bodies, PINs, tokens, cookies, chat content, proxy
+  credentials, URLs and absolute home paths.
+- **Qt integration**: a ninth Command Center tab, Generate/Export/Verify
+  buttons, Overview/Settings shortcuts, four command-registry entries, the
+  `Ctrl+Shift+J` `health_report` shortcut, a Command Center menu action, a
+  Tools → Verify a health report action, an `OpenHealthReport()` D-Bus slot,
+  a Preferences → Health tab and an offline-friendly no-Qt CLI fallback.
+- **Validation**: nine pure-domain tests, five offscreen Qt tests, updated
+  packaging/version/D-Bus/shortcut tests, a CI step for the standalone CLI,
+  ADR-27 and a Phase 7 implementation report. No new runtime dependency.
+
+### Changed
+
+- Version metadata is refreshed to 1.14.0 across the app, recipes, AppStream
+  metadata, README, user guide and scripts. The signed example release manifest
+  is rotated to `examples/ecosystem/release-1.14.0.json` with a fresh ephemeral
+  Ed25519 key; the private half is discarded.
+- Roadmap, user guide, restrictions, testing manual checks and package
+  descriptions now describe local health reports and their limitations. Phase 5b
+  remains future work; no live GNOME/KDE/QtWebEngine/WhatsApp Web validation is
+  claimed.
+
 ## [1.13.0] — 2026-12-11 — Phase 6: Command Center, workspaces and local intelligence
 
 ### Added

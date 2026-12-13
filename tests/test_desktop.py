@@ -189,7 +189,7 @@ def test_dbus_service_exposes_phase2_3_and_4a_methods(qapp):
         "OpenCommandPalette()", "OpenCommandCenter()", "OpenWorkspaces()",
         "SwitchWorkspace(QString)", "OpenNetworkIntelligence()",
         "OpenSessionRecovery()", "OpenPerformance()", "OpenAutomation()",
-        "ResumeWorkspaceSchedule()",
+        "OpenHealthReport()", "ResumeWorkspaceSchedule()",
     ):
         assert name in signatures
 

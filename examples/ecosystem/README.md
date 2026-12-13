@@ -6,7 +6,7 @@ data**, not executable plugin code.
 - `hello-panel.wdplugin` — a signed read-only top-navigation-bar panel and a
   notification-count-only lifecycle hook.
 - `accent-theme.wdplugin` — a signed theme overriding three colour tokens.
-- `release-1.13.0.json` — a signed release manifest for an explicit update
+- `release-1.14.0.json` — a signed release manifest for an explicit update
   check. It is metadata only; the app never downloads or installs an update
   automatically.
 

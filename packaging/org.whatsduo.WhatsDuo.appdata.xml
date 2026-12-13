@@ -36,6 +36,11 @@
     <content_attribute id="social-chat">intense</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.14.0" date="2026-12-11">
+      <description>
+        <p>Phase 7: user-initiated, local-only JSON and Markdown health reports from observable app state, with a standalone no-Qt CLI verifier, a Command Center Health Report panel, command/shortcut/D-Bus/Preferences integration and a static capability-boundary scan. Reports are bounded and omit account identifiers, notification bodies, chat content, PINs, tokens, cookies, proxy credentials and absolute home paths. No network request or telemetry is added and no new runtime dependency is required.</p>
+      </description>
+    </release>
     <release version="1.13.0" date="2026-12-11">
       <description>
         <p>Phase 6: a Ctrl+K command palette and eight-tab Command Center, versioned local state, non-destructive workspace profiles with tray switching, observable network diagnostics, bounded session recovery, local performance insights, notification routing and timezone-aware schedules. Diagnostics keep TLS verification on and never read chat content, inject JavaScript, infer WhatsApp login state or send telemetry. No new runtime dependencies.</p>

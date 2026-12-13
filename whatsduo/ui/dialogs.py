@@ -47,6 +47,7 @@ SHORTCUT_LABELS = {
     "session_recovery": "Session Recovery",
     "performance": "Performance",
     "automation": "Automation",
+    "health_report": "Local health report",
 }
 
 
@@ -210,6 +211,7 @@ class PreferencesDialog(QDialog):
         store: ConfigStore,
         autostart: AutostartManager | None = None,
         on_clear_data: Callable[[], None] | None = None,
+        on_open_health_report: Callable[[], None] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -217,6 +219,7 @@ class PreferencesDialog(QDialog):
         self.store = store
         self.autostart = autostart
         self.on_clear_data = on_clear_data
+        self.on_open_health_report = on_open_health_report
         self.settings = config.settings
         self.setWindowTitle("WhatsDuo preferences")
         self.setMinimumSize(560, 520)
@@ -230,6 +233,7 @@ class PreferencesDialog(QDialog):
         tabs.addTab(self._shortcuts_tab(), "Shortcuts")
         tabs.addTab(self._network_tab(), "Network")
         tabs.addTab(self._intelligence_tab(), "Intelligence")
+        tabs.addTab(self._health_tab(), "Health")
         tabs.addTab(self._about_tab(), "About")
 
         buttons = QDialogButtonBox(
@@ -563,12 +567,51 @@ class PreferencesDialog(QDialog):
             "Diagnostics run only when you press a button. TLS verification "
             "is always on; no traffic, cookies, tokens or message content is "
             "inspected. Recovery never clears session data. Schedules, usage "
-            "history and reports stay local; telemetry remains disabled."
+            "history, health reports and exports stay local; telemetry remains "
+            "disabled. Use the Health tab or Command Center → Health Report "
+            "for a bounded local report and the standalone CLI verifier."
         )
         note.setWordWrap(True)
         note.setObjectName("Hint")
         form.addRow("", note)
         return widget
+
+    def _health_tab(self) -> QWidget:
+        """Explain the local-only report; the action opens the Command Center."""
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+        title = QLabel("<h3>Local health reports</h3>")
+        layout.addWidget(title)
+        note = QLabel(
+            "Generate a point-in-time JSON or Markdown report from observable "
+            "local state: configuration/schema, workspace and command counts, "
+            "diagnostics/recovery/performance aggregates, local state-file "
+            "inventory, quarantine files and capability checks. Reports are "
+            "user-initiated, stay on this device and make no network request. "
+            "Account names/IDs, notification bodies, chat content, PINs, "
+            "tokens, cookies, proxy credentials and absolute home paths are "
+            "omitted. The standalone scripts/verify-health-report.py checks "
+            "schema, bounds, required sections and privacy invariants."
+        )
+        note.setWordWrap(True)
+        note.setObjectName("Hint")
+        layout.addWidget(note)
+        button = QPushButton("Open Health Report")
+        button.setObjectName("OpenHealthReportButton")
+        button.clicked.connect(self._open_health_report)
+        layout.addWidget(button)
+        layout.addStretch(1)
+        return widget
+
+    def _open_health_report(self) -> None:
+        if callable(self.on_open_health_report):
+            self.on_open_health_report()
+        else:
+            QMessageBox.information(
+                self, "Health report",
+                "Open Command Center → Health Report to generate and export a "
+                "local, privacy-preserving report.",
+            )
 
     def _about_tab(self) -> QWidget:
         widget = QWidget()

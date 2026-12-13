@@ -84,7 +84,8 @@ def test_required_docs_exist_and_are_linked_from_readme():
         "PHASE1_IMPLEMENTATION.md", "PHASE2_IMPLEMENTATION.md",
         "PHASE3_IMPLEMENTATION.md", "PHASE4_IMPLEMENTATION.md",
         "PHASE4B_IMPLEMENTATION.md", "PHASE5_IMPLEMENTATION.md",
-        "PHASE6_IMPLEMENTATION.md", "USER_GUIDE.md", "TESTING.md",
+        "PHASE6_IMPLEMENTATION.md", "PHASE7_IMPLEMENTATION.md",
+        "USER_GUIDE.md", "TESTING.md",
     ):
         assert (ROOT / "docs" / name).is_file()
         assert f"docs/{name}" in readme
@@ -155,6 +156,7 @@ def test_phase5_validation_scripts_and_workflow_exist():
         "scripts/generate-ed25519-key.py",
         "scripts/update-over-ssh.sh",
         "scripts/install-user-desktop.sh",
+        "scripts/verify-health-report.py",
         ".github/workflows/packages.yml",
     ):
         assert (ROOT / path).is_file(), path
@@ -195,3 +197,14 @@ def test_rpm_spec_installs_and_owns_dbus_service():
     assert "%{_datadir}/dbus-1/services/org.whatsduo.WhatsDuo.service" in files_section
     # A previous bad patch left a bare macro line in %install; guard against it.
     assert "\n%{_datadir}/dbus-1/services/org.whatsduo.WhatsDuo.service\n" not in install_section
+
+
+def test_phase7_health_report_cli_is_qt_free_and_documented():
+    cli = (ROOT / "scripts/verify-health-report.py").read_text(encoding="utf-8")
+    assert "PyQt6" not in cli
+    assert "validate_health_report" in cli
+    assert "validate_health_report_markdown" in cli
+    assert (ROOT / "docs/PHASE7_IMPLEMENTATION.md").is_file()
+    workflow = (ROOT / ".github/workflows/test.yml").read_text(encoding="utf-8")
+    assert "verify-health-report.py" in workflow
+    assert "docs/PHASE7_IMPLEMENTATION.md" in (ROOT / "README.md").read_text(encoding="utf-8")

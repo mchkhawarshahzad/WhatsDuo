@@ -1,4 +1,4 @@
-# Architecture decisions (Phases 1–6)
+# Architecture decisions (Phases 1–7)
 
 ## ADR-1 — Split the monolith into three layers
 
@@ -495,6 +495,35 @@ syncs to a cloud service, sends telemetry, reads chat content or performs a
 network request on its own. A manual override suppresses automatic schedule
 activation until explicitly resumed.
 
+## ADR-27 — Bounded, verifiable local health reports
+
+**Context:** users need a point-in-time explanation of local configuration,
+state-file health, diagnostics/recovery/performance aggregates and capability
+boundaries. A report that silently included account names, notification bodies,
+PIN verifiers, cookies, tokens, chat content, proxy credentials or absolute home
+paths would create a new exfiltration risk. A report that inferred WhatsApp
+login/auth state or ran a network check would also overstate what QtWebEngine
+exposes.
+
+**Decision:** `whatsduo.core.health_report` builds a versioned
+`whatsduo-health-report-v1` document from observable local state only. It
+aggregates counts and bounded numeric summaries, never raw identifiers or
+message content; sanitises display paths and grouping labels; scans the local
+Python source tree for JavaScript-injection and TLS-bypass call patterns; and
+validates schema, size, depth, required sections, check consistency and privacy
+invariants before export. JSON and Markdown exports are user-initiated, atomic
+and `0600`. `scripts/verify-health-report.py` provides a standalone, Qt-free
+generator/verifier; the Command Center Health Report panel, command registry,
+shortcut, D-Bus slot and Preferences Health tab all delegate to the pure layer.
+No report is sent anywhere and generation performs no network request.
+
+**Consequences:** reports are honest but limited: they are not a signed
+attestation, security audit, WhatsApp connection check or live desktop test.
+The verifier checks structure and privacy invariants, not every possible source
+vulnerability. Diagnostics results may be cached, renderer attribution is best
+effort, and missing state files are reported as warnings rather than repaired.
+Phase 5b remains future work.
+
 ## Remaining Phase 5 work (5b)
 
 * OS-level confined executable-plugin SDK and threat model; no plugin code
@@ -509,8 +538,9 @@ activation until explicitly resumed.
 ADR-18 keeps AI capabilities separate from the messenger matrix so the UI never
 implies that WhatsApp Web exposes message content. ADR-19/20 implement the
 Phase 4b process-isolation and official-API-prototype sketches; ADR-21/22
-implement the Phase 5a signed-ecosystem foundation; ADR-23/26 implement the
-Phase 6 state, command, workspace, diagnostics, recovery, performance,
-routing and scheduling boundaries. Their boundaries are documented in
-`docs/PHASE4B_IMPLEMENTATION.md`, `docs/PHASE5_IMPLEMENTATION.md` and
-`docs/PHASE6_IMPLEMENTATION.md`.
+implement the Phase 5a signed-ecosystem foundation; ADR-23/27 implement the
+Phase 6/7 state, command, workspace, diagnostics, recovery, performance,
+routing, scheduling and health-report boundaries. Their boundaries are
+documented in `docs/PHASE4B_IMPLEMENTATION.md`,
+`docs/PHASE5_IMPLEMENTATION.md`, `docs/PHASE6_IMPLEMENTATION.md` and
+`docs/PHASE7_IMPLEMENTATION.md`.

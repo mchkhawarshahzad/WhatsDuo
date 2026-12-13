@@ -1,4 +1,4 @@
-# WhatsDuo user guide (v1.13.0)
+# WhatsDuo user guide (v1.14.0)
 
 ## Install
 
@@ -25,7 +25,7 @@ by `requirements.txt` and the DEB dependencies.
 
 ```bash
 ./scripts/build-deb.sh
-sudo dpkg -i ./pkg/whatsduo_1.13.0_all.deb
+sudo dpkg -i ./pkg/whatsduo_1.14.0_all.deb
 sudo apt -f install -y          # resolve PyQt6 dependencies if needed
 whatsduo                        # or launch "WhatsDuo" from the app menu
 sudo dpkg -r whatsduo           # removal
@@ -45,7 +45,7 @@ the remote's `origin` URL.
 
 ```bash
 scripts/update-over-ssh.sh deploy@example.org /opt/WhatsDuo
-scripts/update-over-ssh.sh --ref v1.13.0 --skip-deps deploy@example.org /srv/whatsduo
+scripts/update-over-ssh.sh --ref v1.14.0 --skip-deps deploy@example.org /srv/whatsduo
 scripts/update-over-ssh.sh --dry-run deploy@example.org /srv/whatsduo
 ```
 
@@ -154,7 +154,7 @@ context-aware suggestions appear when the search box is empty. The palette is
 driven by a central command registry: it does not hard-code dialogs or actions,
 and unavailable commands are omitted.
 
-The **Command Center** menu (or `Ctrl+Shift+K`) opens eight tabs:
+The **Command Center** menu (or `Ctrl+Shift+K`) opens nine tabs:
 
 | Tab | What it contains |
 | --- | --- |
@@ -164,8 +164,9 @@ The **Command Center** menu (or `Ctrl+Shift+K`) opens eight tabs:
 | Session Recovery | Bounded recovery events, retry policy, manual reload and per-account history |
 | Performance | Low-frequency memory/CPU/renderer/cache/download/startup samples, recommendations and history |
 | Automation | Notification routing rules and timezone-aware workspace schedules |
+| Health Report | Generate, inspect, export and verify bounded local JSON/Markdown health reports |
 | Privacy | Local-state paths, explicit capability boundaries and links to the restriction/user guides |
-| Settings | Current Phase 6 policy limits and the Preferences → Intelligence tab |
+| Settings | Current Phase 6/7 policy limits and the Preferences → Intelligence/Health tabs |
 
 Diagnostics, reports and exports are local. No tab reads WhatsApp chat content,
 injects JavaScript, infers login/connection state, disables TLS verification or
@@ -499,6 +500,7 @@ Default in-app shortcuts (editable in Preferences → Shortcuts):
 | Session Recovery | `Ctrl+Shift+H` |
 | Performance | `Ctrl+Shift+I` |
 | Automation | `Ctrl+Shift+U` |
+| Local health report | `Ctrl+Shift+J` |
 
 All of these can be changed in Preferences → Shortcuts. Ctrl/Cmd shortcuts are
 deliberately ignored while the chat page has keyboard focus so WhatsApp Web
@@ -534,7 +536,7 @@ Other methods: `Hide`, `SwitchTo <account-id>`, `OpenNotifications`,
 `CheckForUpdates`, `OpenCommandPalette`, `OpenCommandCenter`, `OpenWorkspaces`,
 `SwitchWorkspace <workspace-id>`, `OpenNetworkIntelligence`,
 `OpenSessionRecovery`, `OpenPerformance`, `OpenAutomation`,
-`ResumeWorkspaceSchedule`, `Quit`. For example:
+`OpenHealthReport`, `ResumeWorkspaceSchedule`, `Quit`. For example:
 
 ```bash
 gdbus call --session --dest org.whatsduo.WhatsDuo \
@@ -679,6 +681,55 @@ Maintainers can create a release manifest with `scripts/sign-release.py` and a
 private key kept outside the repository. See `examples/ecosystem/README.md`.
 Automatic updates, signed binary distribution and key rotation are not
 implemented.
+
+## Local health reports (Phase 7)
+
+A health report is a **point-in-time, local-only** summary of observable
+WhatsDuo state. It is generated only when you ask for it; nothing is uploaded,
+synced, sent as telemetry or attached to an automatic request.
+
+Open **Command Center → Health Report** (or press `Ctrl+Shift+J`) and press
+**Generate report**. The panel shows an overall `ok`/`warn`/`error` status,
+bounded checks, the local state-file inventory and a redacted Markdown preview.
+Use **Export JSON** or **Export Markdown** to write a `0600` file to a location
+you choose. The report includes:
+
+* app/version/platform, config schema and selected settings flags;
+* workspace, command, automation and notification-history **counts**;
+* page-state, diagnostics, recovery, performance and download aggregates;
+* local state-file sizes, modes, schema versions and quarantine files;
+* a static source scan for JavaScript-injection and TLS-bypass call patterns;
+* `ok`/`warn`/`error`/`info` checks and explicit limitations.
+
+It never includes account names or IDs, workspace names or IDs, notification
+titles/bodies, chat content, DOM state, PIN verifiers, Secret Service values,
+AI keys, proxy credentials, cookies, tokens, URLs, or absolute home paths. Data
+directory names are displayed relative to your home directory or as
+`<external:…>`. A successful diagnostics result is not a claim that WhatsApp
+Web is logged in, and the report is not a signed attestation or security audit.
+
+### Verify a report without the GUI
+
+`scripts/verify-health-report.py` imports only the pure-Python layer, so it works
+with PyQt6 unavailable:
+
+```bash
+python3 scripts/verify-health-report.py \
+  --root ~/.local/share/WhatsDuo \
+  --generate-json report.json --generate-markdown report.md \
+  --verify report.json report.md
+```
+
+The verifier checks the JSON schema, size/depth/item bounds, required sections,
+check-status consistency, privacy flags, forbidden keys/strings and account or
+workspace identifier patterns. For Markdown it checks required sections and the
+same privacy invariants. A tampered or privacy-violating report produces a
+non-zero exit code. You can also verify an existing report from **Tools →
+Verify a health report…**, the command palette or the Health Report panel.
+
+D-Bus `OpenHealthReport()` opens the panel but does not generate or send a
+report. Preferences → Health explains the scope and provides a shortcut to the
+panel. No new runtime dependency is added.
 
 ## Troubleshooting
 
