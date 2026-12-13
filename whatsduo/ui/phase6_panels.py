@@ -117,6 +117,7 @@ class OverviewPanel(QWidget):
             ("Session Recovery", "open_recovery"),
             ("Performance", "open_performance"),
             ("Automation", "open_automation"),
+            ("Health report", "open_health"),
             ("Privacy", "open_privacy"),
             ("Preferences", "open_preferences"),
         ]

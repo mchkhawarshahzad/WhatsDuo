@@ -15,6 +15,7 @@ productivity views; ``OpenSecurity`` opens the Phase 3 security centre and
 opt-in views; ``OpenPlugins`` and ``CheckForUpdates`` open the Phase 5a
 ecosystem and verified-update views. Phase 6 adds the command palette,
 Command Center, workspace switch and dedicated insight/automation panels.
+Phase 7 adds ``OpenHealthReport`` for the local-only health report panel.
 All work without a global key grab.
 """
 
@@ -166,6 +167,10 @@ class AppDBusService(QObject):
     @pyqtSlot()
     def OpenAutomation(self) -> None:
         self._call("open_automation")
+
+    @pyqtSlot()
+    def OpenHealthReport(self) -> None:
+        self._call("open_health_report")
 
     @pyqtSlot()
     def ResumeWorkspaceSchedule(self) -> None:

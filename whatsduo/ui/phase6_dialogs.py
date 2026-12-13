@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (
     QListWidget, QListWidgetItem, QPushButton, QTabWidget, QVBoxLayout, QWidget,
 )
 
+from .health_report_panel import HealthReportPanel
 from .phase6_panels import (
     AutomationPanel, NetworkPanel, OverviewPanel, PerformancePanel,
     PrivacyPanel, RecoveryPanel, WorkspacePanel,
@@ -198,6 +199,7 @@ class SettingsPanel(QWidget):
         layout.addWidget(files, 1)
         layout.addLayout(button_row(
             self._button("Preferences", "open_preferences"),
+            self._button("Health report", "open_health"),
             self._button("Security & backup", "open_security"),
             self._button("Keyboard shortcuts", "open_shortcuts"),
             self._button("User guide", "open_user_guide"),
@@ -248,6 +250,7 @@ class CommandCenterDialog(QDialog):
             "open_recovery": lambda: self.open_tab("Session Recovery"),
             "open_performance": lambda: self.open_tab("Performance"),
             "open_automation": lambda: self.open_tab("Automation"),
+            "open_health": lambda: self.open_tab("Health Report"),
             "open_privacy": lambda: self.open_tab("Privacy"),
             "open_preferences": lambda: call("open_preferences"),
         }
@@ -266,6 +269,12 @@ class CommandCenterDialog(QDialog):
             "settings": settings,
             "open_preferences": lambda: call("open_preferences"),
         }
+        health_callbacks = {
+            "build": raw_callbacks.get("build_health_report"),
+            "export_json": raw_callbacks.get("export_health_report_json"),
+            "export_markdown": raw_callbacks.get("export_health_report_markdown"),
+            "verify": raw_callbacks.get("verify_health_report"),
+        }
         privacy_callbacks = {
             "open_preferences": lambda: call("open_preferences"),
             "open_security": lambda: call("open_security"),
@@ -275,6 +284,7 @@ class CommandCenterDialog(QDialog):
         settings_callbacks = {
             "state_paths": raw_callbacks.get("state_paths"),
             "open_preferences": lambda: call("open_preferences"),
+            "open_health": lambda: self.open_tab("Health Report"),
             "open_security": lambda: call("open_security"),
             "open_shortcuts": lambda: call("open_shortcuts"),
             "open_user_guide": lambda: call("open_user_guide"),
@@ -292,6 +302,7 @@ class CommandCenterDialog(QDialog):
             ("Session Recovery", RecoveryPanel(services, accounts_getter, recovery_callbacks, self)),
             ("Performance", PerformancePanel(services, performance_callbacks, self)),
             ("Automation", AutomationPanel(services, automation_callbacks, self)),
+            ("Health Report", HealthReportPanel(health_callbacks, self)),
             ("Privacy", PrivacyPanel(privacy_callbacks, self)),
             ("Settings", SettingsPanel(settings, settings_callbacks, self)),
         )

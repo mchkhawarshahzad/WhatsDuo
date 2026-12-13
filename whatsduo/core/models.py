@@ -435,6 +435,7 @@ def default_shortcuts() -> dict[str, str]:
         "session_recovery": "Ctrl+Shift+H",
         "performance": "Ctrl+Shift+I",
         "automation": "Ctrl+Shift+U",
+        "health_report": "Ctrl+Shift+J",
     }
 
 

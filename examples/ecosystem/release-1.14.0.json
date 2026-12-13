@@ -1,0 +1,12 @@
+{
+  "format": "whatsduo-release-v1",
+  "manifest": {
+    "date": "2026-12-11",
+    "key_id": "whatsduo-example-release",
+    "min_supported_version": "1.7.0",
+    "notes": "Phase 7 adds user-initiated, local-only JSON and Markdown health reports, a standalone no-Qt CLI verifier, a Command Center Health Report panel, command/shortcut/D-Bus/Preferences integration and privacy-invariant checks. No network request, telemetry, chat content, credentials, cookies or account identifiers are included. No new runtime dependency is added.",
+    "url": "https://github.com/mchkhawarshahzad/WhatsDuo/releases/tag/v1.14.0",
+    "version": "1.14.0"
+  },
+  "signature": "tggZBa4dx2FhSPwlSWCvDZct73zgkFTKevAuOFLDqJ3Sq36nJ4r8MR1DAaBpDTL52jp6kHF0GUvOJDlR6JxxAw=="
+}

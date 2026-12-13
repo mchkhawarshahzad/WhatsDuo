@@ -122,7 +122,7 @@ def test_phase2_collections_and_shortcuts():
     assert len(cfg.reminders) == 1 and cfg.reminders[0].note == "n"
     assert cfg.to_dict()["templates"][0]["id"] == "t1"
     assert cfg.to_dict()["reminders"][0]["id"] == "r1"
-    for key in ("find_in_page", "templates", "reminders", "security_center", "ai_tools"):
+    for key in ("find_in_page", "templates", "reminders", "security_center", "ai_tools", "health_report"):
         assert key in default_shortcuts()
         assert key in AppSettings.from_dict({}).shortcuts
 
@@ -216,3 +216,4 @@ def test_phase5a_setting_and_shortcut_are_additive_and_round_trip():
     assert "manifest_signature" not in data
     assert AppSettings.from_dict(data).to_dict() == data
     assert default_shortcuts()["plugins"] == "Ctrl+Shift+E"
+    assert default_shortcuts()["health_report"] == "Ctrl+Shift+J"

@@ -32,6 +32,7 @@ def test_fresh_config_contains_all_default_shortcuts(tmp_path):
     assert cfg.settings.shortcuts["ai_tools"] == "Ctrl+Shift+A"
     assert cfg.settings.shortcuts["process_workspace"] == "Ctrl+Shift+P"
     assert cfg.settings.shortcuts["plugins"] == "Ctrl+Shift+E"
+    assert cfg.settings.shortcuts["health_report"] == "Ctrl+Shift+J"
 
 
 def test_legacy_migration_preserves_ids_and_directories(tmp_path):

@@ -243,7 +243,7 @@ Run before tagging a release. Results should be recorded in the release PR.
     page. Search with a typo, use ↑/↓, Enter and Escape, and verify recent/
     frequent suggestions, unavailable commands and every registered action's
     availability. Confirm no palette action is hard-coded in the dialog source.
-46. **Command Center and workspace CRUD:** open all eight tabs, create, rename,
+46. **Command Center and workspace CRUD:** open all nine tabs, create, rename,
     duplicate, capture, switch and delete example profiles; verify the last
     profile cannot be deleted. Scan two accounts' QR codes, switch between a
     profile with one visible account and `include_all`, and confirm account
@@ -280,11 +280,39 @@ Run before tagging a release. Results should be recorded in the release PR.
     redacted suppressed-history summaries. Create an overnight timezone schedule
     plus a conflicting higher-priority rule; verify deterministic activation,
     restore-previous behaviour, bounded history and manual override/resume.
-52. **Phase 6 D-Bus, lifecycle and no-Qt mode:** bind DE shortcuts to
+52. **Phase 6/7 D-Bus, lifecycle and no-Qt mode:** bind DE shortcuts to
     `OpenCommandPalette`, `OpenCommandCenter`, `OpenWorkspaces`,
     `SwitchWorkspace`, `OpenNetworkIntelligence`, `OpenSessionRecovery`,
-    `OpenPerformance`, `OpenAutomation` and `ResumeWorkspaceSchedule`. Confirm
+    `OpenPerformance`, `OpenAutomation`, `OpenHealthReport` and
+    `ResumeWorkspaceSchedule`. Confirm
     they open local views without automatic diagnostics/update requests. Quit
     and verify all timers/workers stop and state files are atomically saved.
     Run the domain suite with PyQt6 unavailable and confirm Qt tests skip; no
     live GNOME/KDE, WhatsApp Web or real-network validation is claimed.
+53. **Health report panel and exports:** open Command Center → Health Report
+    (or `Ctrl+Shift+J`), press **Generate report** and confirm the status pill,
+    summary, bounded checks table, state-file table and Markdown preview render.
+    Export JSON and Markdown to a local directory and verify both files are
+    `0600` on POSIX. Confirm no account name/ID, workspace name/ID,
+    notification body, PIN, token, cookie, URL, chat content or absolute home
+    path appears in either file. Generation must make no network request.
+54. **Standalone CLI verifier:** with PyQt6 unavailable, run
+    `scripts/verify-health-report.py --root <data-dir> --generate-json
+    report.json --generate-markdown report.md --verify report.json report.md`.
+    Confirm both exports verify, the CLI imports no Qt module, and a tampered
+    report with a forbidden key, URL, account ID or wrong overall status is
+    rejected with a non-zero exit code.
+55. **Health report commands and Preferences:** search the command palette for
+    "health" and confirm the panel opener, JSON export, Markdown export and
+    verifier commands execute. Open Preferences → Health and confirm the
+    explanation and **Open Health Report** button. Bind a desktop shortcut to
+    `OpenHealthReport()` and confirm it opens the panel without generating or
+    sending a report automatically.
+56. **Health report privacy checks and limitations:** create a corrupt state
+    file, a quarantine file and a source file containing a JavaScript-injection
+    or TLS-bypass pattern in an isolated test tree. Confirm the report records
+    the aggregate findings and an `error`/`warn` status without echoing source
+    content or paths. Confirm the report explicitly states it is not a signed
+    attestation, security audit or live WhatsApp connection check. Do not claim
+    live GNOME/KDE, QtWebEngine, WhatsApp Web or real-network validation from
+    offscreen tests.

@@ -1,5 +1,5 @@
 Package: whatsduo
-Version: 1.13.0
+Version: 1.14.0
 Section: net
 Priority: optional
 Architecture: all
@@ -18,6 +18,8 @@ Description: lightweight multi-account WhatsApp Web workspace for Linux
  Matrix official-API prototype verifies tokens without reading messages.
  Phase 6 adds a Ctrl+K Command Center, non-destructive workspace profiles,
  observable network diagnostics, bounded session recovery, local performance
- insights, notification routing and timezone-aware schedules. Optional external
- AI requests are consent-gated and never read chats. See
+ insights, notification routing and timezone-aware schedules. Phase 7 adds
+ user-initiated local JSON/Markdown health reports, a standalone no-Qt verifier
+ and privacy-invariant checks; no network request or telemetry is added.
+ Optional external AI requests are consent-gated and never read chats. See
  /usr/share/doc/whatsduo/ for the feature and restriction docs.

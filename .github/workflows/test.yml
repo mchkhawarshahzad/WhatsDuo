@@ -18,5 +18,12 @@ jobs:
       - name: Run domain, packaging and desktop tests
         # Qt-based tests skip themselves when the Qt runtime is unavailable.
         run: QT_QPA_PLATFORM=minimal python -m pytest tests
+      - name: Verify standalone health report CLI
+        run: |
+          tmp="$(mktemp -d)"
+          python scripts/verify-health-report.py --root "$tmp" \
+            --generate-json "$tmp/report.json" \
+            --generate-markdown "$tmp/report.md" \
+            --verify "$tmp/report.json" "$tmp/report.md"
       - name: Validate Python syntax
         run: python -m compileall -q whatsduo whatsduo.py windows

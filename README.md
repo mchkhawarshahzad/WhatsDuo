@@ -4,10 +4,9 @@ A lightweight, privacy-focused **Linux messaging workspace** for multiple
 WhatsApp Web accounts — not just a browser wrapper. Built with Python and
 PyQt6/QtWebEngine.
 
-> Version 1.13.0 is the **Phase 6 command centre, workspace and local
-> intelligence** release (Phase 1 shipped as 1.7.0, Phase 2 as 1.8.0,
-> Phase 3 as 1.9.0, Phase 4a as 1.10.0, Phase 4b as 1.11.0 and Phase 5a as
-> 1.12.0). See
+> Version 1.14.0 is the **Phase 7 local health reports** release (Phase 1
+> shipped as 1.7.0, Phase 2 as 1.8.0, Phase 3 as 1.9.0, Phase 4a as 1.10.0,
+> Phase 4b as 1.11.0, Phase 5a as 1.12.0 and Phase 6 as 1.13.0). See
 > [`docs/ASSESSMENT.md`](docs/ASSESSMENT.md) for the full architecture review
 > and roadmap, and
 > [`docs/PHASE1_IMPLEMENTATION.md`](docs/PHASE1_IMPLEMENTATION.md),
@@ -16,7 +15,8 @@ PyQt6/QtWebEngine.
 > [`docs/PHASE4_IMPLEMENTATION.md`](docs/PHASE4_IMPLEMENTATION.md),
 > [`docs/PHASE4B_IMPLEMENTATION.md`](docs/PHASE4B_IMPLEMENTATION.md), and
 > [`docs/PHASE5_IMPLEMENTATION.md`](docs/PHASE5_IMPLEMENTATION.md), and
-> [`docs/PHASE6_IMPLEMENTATION.md`](docs/PHASE6_IMPLEMENTATION.md) for
+> [`docs/PHASE6_IMPLEMENTATION.md`](docs/PHASE6_IMPLEMENTATION.md), and
+> [`docs/PHASE7_IMPLEMENTATION.md`](docs/PHASE7_IMPLEMENTATION.md) for
 > exactly what was added, tested and deferred in each phase.
 
 ## Features
@@ -74,7 +74,7 @@ PyQt6/QtWebEngine.
   content checks, version single-sourcing, D-Bus activation and Linux recipe
   syntax checks in `./scripts/validate-packages.sh` and CI.
 - **Command Center and workspaces (Phase 6)** — a `Ctrl+K` fuzzy command
-  palette over a central registry, eight-tab Command Center, versioned atomic
+  palette over a central registry, nine-tab Command Center, versioned atomic
   local state files, non-destructive workspace profiles with per-workspace
   account views, theme/focus/notification/shortcut/startup/window settings,
   example profiles and a tray workspace menu. Switching a workspace never
@@ -85,6 +85,13 @@ PyQt6/QtWebEngine.
   CPU, renderer, cache, download and startup sampling; JSON export and honest
   per-account/unassigned renderer reporting. No DOM access, JavaScript
   injection, chat data or TLS bypass is used.
+- **Local health reports (Phase 7)** — user-initiated, bounded JSON and
+  Markdown reports from observable local state; a standalone no-Qt CLI
+  verifier for schema, bounds, required sections and privacy invariants;
+  a Command Center Health Report tab, command/shortcut/D-Bus/Preferences
+  integration, and a static capability-boundary scan. Reports make no
+  network request and omit account identifiers, chat content, credentials,
+  cookies, tokens, notification bodies and absolute home paths.
 - **Local automation (Phase 6)** — priority-based notification routing over
   observable context only, per-workspace notification policy/account mute,
   timezone-aware schedules with deterministic conflict handling and manual
@@ -138,7 +145,7 @@ checkout over SSH* (`scripts/update-over-ssh.sh`).
 
 ```bash
 ./scripts/build-deb.sh
-sudo dpkg -i ./pkg/whatsduo_1.13.0_all.deb && sudo apt -f install -y
+sudo dpkg -i ./pkg/whatsduo_1.14.0_all.deb && sudo apt -f install -y
 ```
 
 Flatpak, Snap, RPM, Arch and AppImage recipes live in `packaging/` and are
@@ -164,7 +171,7 @@ when the Qt runtime is unavailable. Manual desktop checklist:
 | Document | Contents |
 | --- | --- |
 | `docs/ASSESSMENT.md` | Existing feature inventory, gap analysis, architecture review, priority matrix, roadmap, config changes, security assessment, performance plan, testing strategy |
-| `docs/ARCHITECTURE.md` | Architecture decision records (ADR-1 … ADR-26) and remaining Phase 5b design work |
+| `docs/ARCHITECTURE.md` | Architecture decision records (ADR-1 … ADR-27) and remaining Phase 5b design work |
 | `docs/RESTRICTIONS.md` | Exactly what WhatsApp Web / QtWebEngine do and do not expose |
 | `docs/PHASE1_IMPLEMENTATION.md` | Phase 1 files, implementation details, dependencies, tests, limitations and docs per feature |
 | `docs/PHASE2_IMPLEMENTATION.md` | Phase 2 files, implementation details, dependencies, tests, limitations and docs per feature |
@@ -173,6 +180,7 @@ when the Qt runtime is unavailable. Manual desktop checklist:
 | `docs/PHASE4B_IMPLEMENTATION.md` | Phase 4b process isolation, per-account proxies and official-API Matrix prototype: files, details, dependencies, tests, limitations and docs per feature |
 | `docs/PHASE5_IMPLEMENTATION.md` | Phase 5a signed declarative ecosystem, capability-gated manager/UI, explicit verified update checks, D-Bus activation and packaging validation: files, details, dependencies, tests, limitations and docs per feature |
 | `docs/PHASE6_IMPLEMENTATION.md` | Phase 6 command registry/palette, workspace profiles, diagnostics, recovery, performance, notification routing, schedules, Qt/D-Bus integration, tests and limitations |
+| `docs/PHASE7_IMPLEMENTATION.md` | Phase 7 local health report domain, JSON/Markdown exports, standalone verifier, Qt/D-Bus/Preferences integration, privacy invariants, tests and limitations |
 | `docs/USER_GUIDE.md` | Installation, configuration, shortcuts, D-Bus commands, troubleshooting |
 | `docs/TESTING.md` | Automated + manual test strategy |
 | `CHANGELOG.md` | Version history |

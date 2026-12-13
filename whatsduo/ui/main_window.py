@@ -8,23 +8,34 @@ testable offscreen with a fake session provider.
 from __future__ import annotations
 
 import datetime as dt
+import json
 import logging
 import time
 from pathlib import Path
 from typing import Any
 
-from PyQt6.QtCore import QEvent, Qt, QTimer, QUrl, pyqtSlot
+from PyQt6.QtCore import PYQT_VERSION_STR, QEvent, Qt, QTimer, QUrl, pyqtSlot
 from PyQt6.QtGui import QAction, QDesktopServices, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenuBar,
-    QMessageBox, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
+    QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow,
+    QMenuBar, QMessageBox, QPushButton, QScrollArea, QStackedWidget,
+    QVBoxLayout, QWidget,
 )
 
 from .. import APP_NAME, __version__
 from ..core.accounts import AccountRegistry
-from ..core.commands import Command
+from ..core.commands import Command, CommandUsageStore
 from ..core.config import ConfigStore
 from ..core.ecosystem import PluginManager
+from ..core.health_report import (
+    MAX_REPORT_BYTES,
+    HealthReportError,
+    build_health_report as build_health_report_document,
+    export_health_report as export_health_report_document,
+    health_report_context_from_root,
+    validate_health_report,
+    validate_health_report_markdown,
+)
 from ..core.focus import is_quiet_now
 from ..core.models import AppConfig
 from ..core.notification_routing import NotificationRouter, RoutingContext
@@ -274,6 +285,7 @@ class MainWindow(QMainWindow):
         self._add_action(command_center, "Session Recovery…", lambda: self.open_command_center("Session Recovery"))
         self._add_action(command_center, "Performance…", lambda: self.open_command_center("Performance"))
         self._add_action(command_center, "Automation…", lambda: self.open_command_center("Automation"))
+        self._add_action(command_center, "Health report…", lambda: self.open_command_center("Health Report"))
         self._add_action(command_center, "Privacy & restrictions…", lambda: self.open_command_center("Privacy"))
         self._add_action(command_center, "Settings & local state…", lambda: self.open_command_center("Settings"))
 
@@ -285,6 +297,7 @@ class MainWindow(QMainWindow):
         self._add_action(tools, "AI text tools", self.open_ai_tools)
         self._add_action(tools, "Isolated processes", self.open_isolated_workspace)
         self._add_action(tools, "Matrix API prototype", self.open_matrix_prototype)
+        self._add_action(tools, "Verify a health report…", self.verify_health_report)
 
         view = self.menu_bar.addMenu("&View")
         self.nav_menus["view"] = view
@@ -528,6 +541,14 @@ class MainWindow(QMainWindow):
             "automation")
         add("tools.workspaces", "Workspace manager", "Create, edit and switch local workspace profiles", "Tools",
             ("workspace", "profile"), lambda: self.open_command_center("Workspaces"), "workspaces")
+        add("tools.health_report", "Local health report", "Generate and export a bounded local JSON/Markdown health report", "Tools",
+            ("health", "report", "diagnostics", "privacy", "export"), self.open_health_report, "health_report")
+        add("tools.verify_health_report", "Verify a health report", "Check a local JSON or Markdown report for schema and privacy invariants", "Tools",
+            ("health", "report", "verify", "privacy"), self.verify_health_report)
+        add("actions.export_health_report_json", "Export health report as JSON", "Write a validated local JSON health report", "Actions",
+            ("health", "report", "json", "export"), self.export_health_report_json)
+        add("actions.export_health_report_markdown", "Export health report as Markdown", "Write a validated local Markdown health report", "Actions",
+            ("health", "report", "markdown", "export"), self.export_health_report_markdown)
         add("actions.focus_on", "Enable focus mode", "Suppress desktop notifications", "Actions",
             ("focus", "enable", "quiet"), lambda: self._set_focus_mode(True), "focus_mode",
             lambda ctx: not ctx.get("focus", False))
@@ -830,6 +851,10 @@ class MainWindow(QMainWindow):
             "on_created": lambda profile: self._refresh_workspace_ui(),
             "on_deleted": lambda profile: self._refresh_workspace_ui(),
             "on_capture": lambda workspace_id: self._capture_workspace_state(workspace_id),
+            "build_health_report": self.generate_health_report,
+            "export_health_report_json": self.export_health_report_json,
+            "export_health_report_markdown": self.export_health_report_markdown,
+            "verify_health_report": self.verify_health_report,
         }
         dialog = CommandCenterDialog(self.phase6, callbacks, self)
         if tab:
@@ -859,6 +884,120 @@ class MainWindow(QMainWindow):
 
     def open_privacy_center(self) -> None:
         self.open_command_center("Privacy")
+
+    def open_health_report(self) -> None:
+        self.open_command_center("Health Report")
+
+    def _health_report_context(self) -> dict[str, Any]:
+        """Combine local files and live observable state; no network or chat data."""
+        context = health_report_context_from_root(
+            self.store.root,
+            version=__version__,
+            qt_version=PYQT_VERSION_STR,
+            source="live-app",
+        )
+        usage_store = CommandUsageStore(self.store.root / "command-usage.json")
+        commands = [
+            {
+                "id": command.id,
+                "name": command.name,
+                "category": command.category,
+                "shortcut": command.shortcut,
+            }
+            for command in self.phase6.commands.commands()
+        ]
+        state = self._phase6_state_provider()
+        workspaces_document = self.phase6.workspaces.store.load()
+        workspace_history = workspaces_document.get("history", [])
+        history = getattr(self.notifications, "history", None)
+        context.update({
+            "settings": self.config.settings,
+            "accounts_count": len(self.config.accounts),
+            "notification_history_count": len(getattr(history, "records", []) or []),
+            "workspaces": self.phase6.workspaces.list(self.config.accounts),
+            "active_workspace_id": self.phase6.workspaces.active_id(),
+            "workspace_history_count": len(workspace_history) if isinstance(workspace_history, list) else 0,
+            "workspace_manual_override": self.phase6.workspaces.manual_override(),
+            "commands": commands,
+            "command_usage": {
+                "counts": usage_store.counts(),
+                "recent": usage_store.recent(),
+            },
+            "routing_rules": self.phase6.routing.list(),
+            "routing_enabled": self.phase6.routing.enabled(),
+            "schedules": self.phase6.schedules.list(),
+            "schedule_manual_override": self.phase6.schedules.manual_override(),
+            "schedule_history_count": len(self.phase6.schedules.history(100)),
+            "recovery_events": self.phase6.recovery.recent(limit=100),
+            "diagnostics_results": self.phase6.diagnostics_history.recent(60),
+            "performance_samples": self.phase6.performance_history.samples(60),
+            "page_states": self.sessions.page_states() if hasattr(self.sessions, "page_states") else {},
+            "downloads": state.get("downloads", {}),
+            "startup_ms": self.phase6_state.get("startup_ms", 0),
+            "account_load_ms": self.phase6_state.get("account_load_ms", 0),
+            "unassigned_renderers": state.get("unassigned_renderers", 0),
+        })
+        return context
+
+    def generate_health_report(self) -> dict[str, Any]:
+        """Build a bounded, privacy-checked report from local state only."""
+        return build_health_report_document(self._health_report_context())
+
+    def _export_health_report(self, fmt: str) -> bool:
+        if fmt not in ("json", "markdown"):
+            return False
+        suffix = "json" if fmt == "json" else "md"
+        file_filter = "JSON report (*.json)" if fmt == "json" else "Markdown report (*.md *.markdown)"
+        default_name = f"whatsduo-health-{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}.{suffix}"
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export local health report", str(Path.home() / default_name), file_filter,
+        )
+        if not path:
+            return False
+        try:
+            document = self.generate_health_report()
+            export_health_report_document(path, document, fmt)
+        except (HealthReportError, OSError, ValueError) as exc:
+            QMessageBox.warning(
+                self, "Health report",
+                f"Could not export a validated report: {type(exc).__name__}: {exc}",
+            )
+            return False
+        self._set_status("Local health report exported")
+        QMessageBox.information(self, "Health report", f"Saved a validated local report to:\n{path}")
+        return True
+
+    def export_health_report_json(self) -> bool:
+        return self._export_health_report("json")
+
+    def export_health_report_markdown(self) -> bool:
+        return self._export_health_report("markdown")
+
+    def verify_health_report(self) -> list[str]:
+        """Verify a user-selected local JSON or Markdown report; no network."""
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Verify a local health report", str(Path.home()),
+            "Health reports (*.json *.md *.markdown);;JSON (*.json);;Markdown (*.md *.markdown)",
+        )
+        if not path:
+            return ["No report selected."]
+        target = Path(path)
+        try:
+            if target.stat().st_size > MAX_REPORT_BYTES:
+                issues = [f"Report exceeds {MAX_REPORT_BYTES} bytes"]
+            else:
+                text = target.read_text(encoding="utf-8")
+                if target.suffix.lower() in {".md", ".markdown"} or not text.lstrip().startswith("{"):
+                    issues = validate_health_report_markdown(text)
+                else:
+                    issues = validate_health_report(json.loads(text))
+        except (OSError, ValueError, UnicodeError) as exc:
+            issues = [f"Could not read or parse report: {type(exc).__name__}"]
+        if issues:
+            QMessageBox.warning(self, "Health report", "Report is invalid:\n" + "\n".join(issues[:5]))
+        else:
+            QMessageBox.information(self, "Health report", "Report is valid and passed privacy checks.")
+        return issues
 
     def open_restrictions_document(self) -> None:
         path = Path(__file__).resolve().parents[2] / "docs" / "RESTRICTIONS.md"
@@ -1206,7 +1345,8 @@ class MainWindow(QMainWindow):
     def open_preferences(self) -> None:
         dialog = PreferencesDialog(
             self.config, self.store, self.autostart,
-            on_clear_data=self.clear_session_data, parent=self,
+            on_clear_data=self.clear_session_data,
+            on_open_health_report=self.open_health_report, parent=self,
         )
         if dialog.exec() != PreferencesDialog.DialogCode.Accepted:
             return
@@ -1731,5 +1871,8 @@ class MainWindow(QMainWindow):
             return True
         if sequence == shortcuts.get("automation"):
             self.open_automation()
+            return True
+        if sequence == shortcuts.get("health_report"):
+            self.open_health_report()
             return True
         return super().eventFilter(obj, event)

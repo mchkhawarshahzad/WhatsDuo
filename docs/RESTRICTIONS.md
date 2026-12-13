@@ -103,3 +103,14 @@ technically restricted features.
   binds consent to that exact text, operation, endpoint, model and provider
   disclosure. No AI prompt, result or API key is persisted in config or backups;
   results are clipboard-only and never injected into a chat.
+* Phase 7 health reports are local, point-in-time aggregates of observable app
+  state, not a security audit, signed attestation, live WhatsApp Web
+  connection/login check or diagnostic of chat content. They make no network
+  request and send no telemetry. The JSON/Markdown verifier checks schema,
+  bounds, required sections and privacy invariants; it does not prove the source
+  tree is free of every vulnerability, that cached diagnostics are current, or
+  that renderer/process attribution is complete. Reports omit account names/IDs,
+  workspace names/IDs, notification bodies, PIN verifiers, Secret Service
+  values, AI keys, proxy credentials, cookies, tokens, chat/DOM content and
+  absolute home paths. Generation is user-initiated; no report is uploaded,
+  synced or attached to an automatic request.
