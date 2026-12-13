@@ -18,6 +18,7 @@ is used and the repository under test is never modified.
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -410,3 +411,105 @@ def test_update_does_not_launch_when_already_running(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "already running" in result.stdout
     assert "not starting a second copy" in result.stdout
+
+
+# ---------------------------------------------------------------------------
+# never block on a credential prompt
+# ---------------------------------------------------------------------------
+
+
+def _git_fetch_env_probe(tmp_path: Path, checkout: Path):
+    """Put a `git` shim on PATH that records the env of a `fetch` call.
+
+    Everything else is delegated to the real git, so the script's normal
+    read-only checks still work. The shim exits 1 on fetch so the script
+    reaches its failure path.
+    """
+    real_git = shutil.which("git") or "/usr/bin/git"
+    shim_dir = tmp_path / "bin"
+    shim_dir.mkdir(exist_ok=True)
+    dump = tmp_path / "fetch-env.txt"
+    shim = shim_dir / "git"
+    shim.write_text(
+        "#!/bin/sh\n"
+        'for arg in "$@"; do\n'
+        '  if [ "$arg" = "fetch" ]; then\n'
+        f'    env > "{dump}"\n'
+        "    exit 1\n"
+        "  fi\n"
+        "done\n"
+        f'exec {real_git} "$@"\n',
+        encoding="utf-8",
+    )
+    shim.chmod(0o755)
+    return shim_dir, dump
+
+
+def test_update_fetch_never_prompts_for_credentials(tmp_path):
+    """Even if the caller asks for prompts, the update must not use them.
+
+    The repository is public, so a username/password prompt is always wrong
+    here — and a prompt in an unattended update is a hang, not a recovery.
+    """
+    remote = _make_remote(tmp_path)
+    checkout = _make_checkout(tmp_path, remote)
+    shim_dir, dump = _git_fetch_env_probe(tmp_path, checkout)
+
+    env = {
+        "PATH": f"{shim_dir}{os.pathsep}{os.environ['PATH']}",
+        # The caller explicitly asks for interactive prompts…
+        "GIT_TERMINAL_PROMPT": "1",
+        "GIT_ASKPASS": "/usr/bin/ssh-askpass",
+        "GCM_INTERACTIVE": "always",
+        "GIT_SSH_COMMAND": "ssh -oBatchMode=yes",
+    }
+    result = _run(["--dir", str(checkout), "--skip-deps"], env=env)
+
+    assert dump.exists(), "the fetch must have been reached"
+    assert result.returncode == 1
+    fetched = dict(
+        line.split("=", 1)
+        for line in dump.read_text(encoding="utf-8").splitlines()
+        if "=" in line
+    )
+    assert fetched.get("GIT_TERMINAL_PROMPT") == "0"
+    assert fetched.get("GIT_ASKPASS") == "/bin/false"
+    assert fetched.get("GCM_INTERACTIVE") == "never"
+
+
+def test_update_fetch_failure_says_no_credentials_are_needed(tmp_path):
+    remote = _make_remote(tmp_path)
+    checkout = _make_checkout(tmp_path, remote)
+
+    result = _run(
+        ["--dir", str(checkout), "--git-url", str(tmp_path / "no-such-remote.git"),
+         "--skip-deps"]
+    )
+    assert result.returncode == 1
+    assert "Fetch failed" in result.stderr
+    assert "no username or password is ever needed" in result.stderr
+    assert "never prompts" in result.stderr
+    assert "remote -v" in result.stderr, "must say how to inspect the origin"
+    # Nothing was changed.
+    assert (checkout / "marker.txt").read_text(encoding="utf-8") == "one\n"
+
+
+def test_update_respects_a_custom_ssh_command(tmp_path):
+    """A caller-supplied GIT_SSH_COMMAND (jump host, wrapper) is kept."""
+    remote = _make_remote(tmp_path)
+    checkout = _make_checkout(tmp_path, remote)
+    shim_dir, dump = _git_fetch_env_probe(tmp_path, checkout)
+
+    env = {
+        "PATH": f"{shim_dir}{os.pathsep}{os.environ['PATH']}",
+        "GIT_SSH_COMMAND": "ssh -J bastion.example.org",
+    }
+    _run(["--dir", str(checkout), "--skip-deps"], env=env)
+
+    assert dump.exists()
+    fetched = dict(
+        line.split("=", 1)
+        for line in dump.read_text(encoding="utf-8").splitlines()
+        if "=" in line
+    )
+    assert fetched.get("GIT_SSH_COMMAND") == "ssh -J bastion.example.org"
