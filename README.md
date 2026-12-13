@@ -23,6 +23,95 @@ PyQt6/QtWebEngine.
 > [`docs/PHASE10_IMPLEMENTATION.md`](docs/PHASE10_IMPLEMENTATION.md) for
 > exactly what was added, tested and deferred in each phase.
 
+## Quick Start — Ubuntu / Linux
+
+Copy and paste. You do **not** need to know Python, virtual environments or
+Git internals, and nothing here needs `sudo` except the one-off package
+install below.
+
+**One-time prerequisites** (skip if `git --version` already works):
+
+```bash
+sudo apt update && sudo apt install -y git python3 python3-venv
+```
+
+### Install — HTTPS (recommended)
+
+```bash
+git clone https://github.com/mchkhawarshahzad/WhatsDuo.git ~/WhatsDuo && ~/WhatsDuo/scripts/install.sh
+```
+
+### Install — SSH
+
+For you if you have a GitHub SSH key configured:
+
+```bash
+git clone git@github.com:mchkhawarshahzad/WhatsDuo.git ~/WhatsDuo && ~/WhatsDuo/scripts/install.sh --ssh
+```
+
+Both commands install into `~/WhatsDuo`, create the Python environment,
+install the dependencies and add the app-menu launcher. They never run as
+root and never touch anything already in the directory.
+
+Preview every step first with no changes made:
+
+```bash
+~/WhatsDuo/scripts/install.sh --dry-run
+```
+
+### Update
+
+```bash
+~/WhatsDuo/scripts/update.sh
+```
+
+Fast-forwards your existing checkout and refreshes the dependencies. It
+refuses to run if you have local changes, never resets or rewrites your
+history, never switches branches, and never deletes your accounts, QR
+logins, cookies, settings or downloads.
+
+### Launch
+
+```bash
+~/WhatsDuo/.venv/bin/python -m whatsduo
+```
+
+Or open **WhatsDuo** from your app menu / Activities overview.
+
+### Install the desktop launcher on its own
+
+Only needed if you installed with `--no-launcher`, or the icon is missing:
+
+```bash
+~/WhatsDuo/scripts/install-user-desktop.sh
+```
+
+Log out and back in if the icon does not appear straight away.
+
+### Uninstall (keeps your data)
+
+```bash
+~/WhatsDuo/scripts/uninstall.sh
+```
+
+Removes the application and the app-menu entry. Your accounts, QR logins,
+cookies, settings and downloads are **not** deleted — they live outside the
+install directory. Use `--dry-run` to preview, `--yes` when scripting.
+
+### Where your data lives
+
+| What | Where |
+| --- | --- |
+| Accounts, QR logins, cookies, downloads, history | `~/.local/share/WhatsDuo` |
+| Settings and shortcuts | `~/.config` |
+| The application itself | `~/WhatsDuo` |
+
+Installing, updating and uninstalling only ever change the last row.
+
+> Updating a checkout on **another machine over SSH** is a different tool:
+> [`scripts/update-over-ssh.sh`](scripts/update-over-ssh.sh), not
+> `scripts/update.sh`. See [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
+
 ## Features
 
 - **Isolated multi-account sessions** — one `QWebEngineProfile` per account in
@@ -186,13 +275,36 @@ See [`docs/RESTRICTIONS.md`](docs/RESTRICTIONS.md).
 
 ## Install
 
-### From source
+Most users want the [Quick Start](#quick-start--ubuntu--linux) above — it is
+the shortest path and needs no background. This section covers the scripts,
+the manual steps and the packaging route.
+
+### Scripts
+
+| Script | Purpose |
+| --- | --- |
+| `scripts/install.sh` | One-command install: detects your distro, checks and installs prerequisites, clones, builds the environment and adds the launcher. Refuses to run as root and never overwrites an existing directory. |
+| `scripts/update.sh` | Updates an existing checkout on **this** machine: clean check, fetch, fast-forward, refresh dependencies. Never resets, cleans, force-pulls or switches branches. |
+| `scripts/uninstall.sh` | Removes the application and launcher while **keeping** user data. |
+| `scripts/install-user-desktop.sh` | Installs (or `--uninstall`s) just the app-menu entry and icon. |
+| `scripts/update-over-ssh.sh` | Updates a checkout on **another machine over SSH** — a different job from `scripts/update.sh`. |
+
+Run any of them with `--help` for the full option list, or `--dry-run` to
+see exactly what would happen without changing anything.
+
+### From source (manual)
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m whatsduo      # or: .venv/bin/python whatsduo.py
 ./scripts/install-user-desktop.sh # optional: Ubuntu app-menu/dock launcher
+```
+
+To update this checkout later:
+
+```bash
+./scripts/update.sh
 ```
 
 For remote source checkouts, see `docs/USER_GUIDE.md` → *Updating a source

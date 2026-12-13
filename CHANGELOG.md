@@ -47,6 +47,33 @@ All notable changes to this project are documented here. Versions follow
   assessment/testing strategy for the gap audit.
 
 ### Added
+- **One-command installation, update and uninstall**: `scripts/install.sh`
+  detects Debian/Ubuntu, Fedora/RHEL and Arch from `os-release`, checks `git`,
+  `python3` and venv support and offers to install what is missing, reports
+  (without running) the QtWebEngine runtime packages your release needs,
+  clones over HTTPS or SSH into the chosen directory, builds `.venv`,
+  installs `requirements.txt` and adds the per-user app-menu launcher. It
+  refuses to run as root, never writes into a non-WhatsDuo directory, and —
+  when a checkout is already present — finishes the setup in place or hands
+  off to `scripts/update.sh` instead of cloning over it. `--dry-run` prints
+  every step without changing anything.
+- **`scripts/update.sh`**: fast-forwards an existing checkout on this machine.
+  It refuses to run when the checkout has uncommitted or untracked changes
+  (listing them), fetches from the configured `origin` without ever changing
+  it, applies `git merge --ff-only` only, reports the old and new version and
+  refreshes `.venv`. It never resets, cleans, force-pulls, stashes or switches
+  branches, never touches account profiles, QR logins, cookies, configuration
+  or downloads, and will not start a second instance when `--launch` sees one
+  already running.
+- **`scripts/uninstall.sh`**: removes the installation and the desktop
+  launcher while keeping all user data, with `--dry-run`, `--keep-launcher`
+  and an explicit `--yes` requirement when there is no interactive terminal.
+  It refuses to run as root and refuses `/`, `$HOME`, relative paths and any
+  directory that is not a WhatsDuo installation.
+- **README Quick Start (Ubuntu/Linux)**: copy-and-paste blocks for HTTPS and
+  SSH install, update, launch, launcher installation and data-preserving
+  uninstall, plus a table of where each kind of data lives; and a scripts
+  reference table in the Install section.
 - **WhatsApp Business Cloud API — verification and inventory (Phase 2)**:
   **Tools → WhatsApp Business API** (also `Ctrl+K` and the D-Bus slot
   `OpenWhatsappBusiness()`) verifies a permanent access token against the
@@ -132,6 +159,21 @@ All notable changes to this project are documented here. Versions follow
   and safe-fallback predicates.
 
 ### Tests and docs
+- Added `tests/test_install_script.py` (26 tests) and
+  `tests/test_update_script.py` (21 tests) covering shell syntax, executable
+  bits, help/usage exit codes, root refusal, refusal to write into or delete
+  a non-WhatsDuo directory, dry-runs that change nothing, existing-checkout
+  detection and update hand-off, in-place setup of a fresh clone, dirty /
+  untracked / diverged / detached refusals with `HEAD` unchanged, an
+  unmodified `origin`, preserved branches, untouched XDG data and no second
+  launched instance — plus the safety regression where a non-interactive
+  stdin could previously confirm an uninstall.
+- Documented the install/update/uninstall workflow in `README.md` (new
+  Quick Start section) and `docs/USER_GUIDE.md` (quick start, installer
+  behaviour, prerequisites, update semantics, data-preserving uninstall and
+  install troubleshooting), with an explicit disambiguation between
+  `scripts/update.sh` (this machine), `scripts/update-over-ssh.sh` (another
+  machine over SSH) and cloning over SSH; refreshed `docs/TESTING.md`.
 - Added `tests/test_whatsapp_business_provider.py` (15 Qt-free tests) and
   `tests/test_whatsapp_business_qt.py` (13 offscreen tests) covering input
   validation and injection rejection, the fixed origin, a source-level
