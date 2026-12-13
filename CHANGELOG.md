@@ -47,6 +47,21 @@ All notable changes to this project are documented here. Versions follow
   assessment/testing strategy for the gap audit.
 
 ### Added
+- **Contextual account sidebar (Phase 4)**: selecting an account opens a
+  right-side panel with observable overview data (masked identifier, page
+  state, profile health, loaded flag, bounded cache size, workspace), real
+  controls (non-destructive load/unload, reload, focus, notification/startup/
+  preview toggles, account settings) and shortcuts into the existing
+  diagnostics, recovery, notification-centre, permission-audit, performance and
+  workspace views. It never creates or inspects a Chromium profile, so switching
+  accounts only re-renders labels.
+- **Sidebar persistence and responsiveness**: collapse/expand via the header
+  button, `Accounts → Toggle account panel` or `Alt+Shift+S`; remembered
+  visibility and width (additive v2 settings), a 560 px conversation minimum,
+  and auto-collapse below a 900 px window that restores without overwriting the
+  user's own preference.
+- New `whatsduo/core/account_sidebar.py` (Qt-free masking, health, formatting
+  and snapshot types) and `whatsduo/ui/account_sidebar.py` (the panel widget).
 - **Actionable notification diagnostics**: `NotificationService.diagnostics()`
   / `refresh_diagnostics()` return a privacy-safe report (bus/daemon/interface
   state, advertised capabilities, server info, session type, focus/quiet-hours/
@@ -60,6 +75,13 @@ All notable changes to this project are documented here. Versions follow
   and safe-fallback predicates.
 
 ### Tests and docs
+- Added `tests/test_phase4_sidebar_core.py` (20 pure tests, no Qt required) and
+  `tests/test_phase4_sidebar_qt.py` (29 offscreen tests) covering masking,
+  privacy, action emission, profile-reuse on account switch, persistence and
+  responsive behaviour.
+- Added `docs/ACCOUNT_SIDEBAR.md` and offscreen interface screenshots under
+  `docs/screenshots/`; refreshed the user guide (sidebar section, menu and
+  shortcut tables) and testing strategy.
 - Added `tests/test_phase1_notifications.py` for structured delivery results,
   typed D-Bus hints, replacement IDs, Open chat actions, duplicate suppression,
   fallback safety, focus/mute/privacy policy and privacy-safe diagnostics.

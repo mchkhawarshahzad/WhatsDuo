@@ -120,6 +120,7 @@ shortcut hint have been removed.
 | Accounts → `+ Add account` | Create an isolated account |
 | Accounts → Account settings | Rename, per-account notification mute, sound file, preview hiding, colour, load-on-startup, permission policy. When process isolation is enabled, also the account's unauthenticated proxy |
 | Accounts → Next / Previous account | Cycle through accounts |
+| Accounts → Toggle account panel | Show or hide the contextual account panel on the right (`Alt+Shift+S`) |
 | Accounts → Remove active | Delete the account **and** its session directory after teardown; its local reminders are deleted too |
 | Chat → Find in page | Search text in the currently rendered page (`Alt+F`); forward/backward, match case, `Esc` to close. Not a global chat search |
 | Chat → Notification centre | Bounded local history with text search, account filter, unread-only toggle and copy-selected-text; focus-mode banner, one-click disable, diagnostic desktop-notification test; double-click jumps to the account |
@@ -141,6 +142,32 @@ shortcut hint have been removed.
 | Help → About / Quit | Version info / actually quit |
 | Plugin-panel strip | Enabled signed `ui.panel` packages render below the account strip as bounded, read-only plain text; at most three panels are displayed |
 | `▲` / `▼` toggle | Collapse or show the top navigation rows (also `Alt+S`) |
+
+## Contextual account sidebar
+
+Selecting an account opens a panel on the right of the conversation with that
+account's state and its real actions. The WhatsApp Web view stays the primary
+workspace; the top navigation bar and the account switcher are unchanged.
+
+* **Overview** — masked identifier (never the raw id), page state, profile
+  health, whether the page is loaded, cache size and the active workspace.
+* **Controls** — Load/Unload (unload only freezes a hidden page; it never
+  clears caches, cookies or the profile), Reload, Open chat (focuses the
+  account — individual chats are opened inside WhatsApp Web because no
+  chat-selection API exists), toggles for desktop notifications, load-on-startup
+  and hidden previews, plus **Account settings…** for sound, colour, proxy and
+  permissions.
+* **Tools** — shortcuts into Account diagnostics, Session recovery,
+  Notification history, Permission audit, Resource usage and Workspace
+  visibility.
+
+Collapse it with the header button, `Accounts → Toggle account panel` or
+`Alt+Shift+S`. Visibility and width are remembered, the panel is capped so the
+conversation keeps at least 560 px, and it auto-collapses on windows narrower
+than 900 px (restoring when you widen the window again, without overriding
+your own choice). Switching accounts only re-renders the panel — no Chromium
+profile is recreated. See
+[`docs/ACCOUNT_SIDEBAR.md`](docs/ACCOUNT_SIDEBAR.md).
 
 ## Command Center, workspaces and local intelligence (Phase 6)
 
@@ -504,6 +531,7 @@ Default in-app shortcuts (editable in Preferences → Shortcuts):
 | Switch to account 1–9 | `Alt+1` … `Alt+9` |
 | Next / previous account | `Alt+Right` / `Alt+Left` |
 | Toggle navigation bar | `Alt+S` |
+| Toggle account panel | `Alt+Shift+S` |
 | Reload | `F5` |
 | Lock | `Ctrl+Shift+L` |
 | Focus mode | `Ctrl+Shift+F` |

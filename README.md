@@ -220,6 +220,7 @@ when the Qt runtime is unavailable. Manual desktop checklist:
 | `docs/PHASE1_10_GAP_AUDIT.md` | Phase 1–10 gap audit, context-safe signal lifetime fixes, Qt API shadowing fixes, regression tests and validation |
 | `docs/USER_GUIDE.md` | Installation, configuration, shortcuts, D-Bus commands, troubleshooting |
 | `docs/NOTIFICATION_TROUBLESHOOTING.md` | Desktop notification delivery path, diagnostics reason codes, Ubuntu GNOME checklist and Wayland/X11/KDE/dunst compatibility |
+| `docs/ACCOUNT_SIDEBAR.md` | Contextual account sidebar: sections, non-destructive controls, privacy rules, persistence/responsive behaviour, tests and screenshots |
 | `docs/TESTING.md` | Automated + manual test strategy |
 | `CHANGELOG.md` | Version history |
 

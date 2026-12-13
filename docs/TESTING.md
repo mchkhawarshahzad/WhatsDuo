@@ -52,6 +52,8 @@ machines without a usable Qt runtime. CI runs the same command
 | `test_ui_lifetime_qt.py` | offscreen service-signal emissions after panel and whole-dialog deletion, context-bound slot guards, scrollable Command Center/Automation/Preferences layouts, wrapped-panel refresh/save flows and bounded scroll-wrapper sizes |
 | `test_phase1_10_gap_audit_core.py` | pure weak-slot semantics, source guards against long-lived signal lambdas, QWidget API-shadowing guards and current ADR/documentation references |
 | `test_phase1_10_gap_audit_qt.py` | offscreen deletion of theme/download/notification/diagnostic receivers before late signal emission, weak-slot `sip.isdeleted()` handling, and callable `DownloadCard.size()` / `UpdateDialog.result()` APIs |
+| `test_phase4_sidebar_core.py` | pure account-id masking, bounded byte formatting, observable-state profile health, permission-summary privacy, snapshot kind/count validation, additive v2 sidebar settings with clamping and a source guard forbidding any QtWebEngine/session-manager use in the panel |
+| `test_phase4_sidebar_qt.py` | offscreen sidebar rendering and masked identifier output, action-id emission, checkbox re-render without spurious signals, account switch reusing the same page widget and session object, mute/startup/preview persistence, non-destructive load/unload, reload/focus, collapse and width persistence, responsive collapse/restore and command/shortcut wiring |
 
 Also: `python -m compileall -q whatsduo whatsduo.py windows` (syntax check),
 `bash -n` on shell recipes, `./scripts/verify-ecosystem.py` for bundled signed
