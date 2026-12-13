@@ -6,6 +6,20 @@ All notable changes to this project are documented here. Versions follow
 ## [Unreleased]
 
 ### Fixed
+- **`update.sh` could prompt for a username and password on a public
+  repository**: the updater ran a bare `git fetch`, so any authentication
+  challenge from the server (or a proxy or captive portal in front of it)
+  stopped the update dead waiting for interactive input — and because the
+  checkout is public, no credentials were ever required. `scripts/update.sh`
+  now forces `GIT_TERMINAL_PROMPT=0`, `GIT_ASKPASS=/bin/false` and
+  `GCM_INTERACTIVE=never` for its own run, so it can never block on a prompt;
+  credentials already stored in a credential helper are still used normally,
+  only interactive prompting is disabled. A custom `GIT_SSH_COMMAND` or
+  `core.sshCommand` is respected, and otherwise `GIT_SSH_COMMAND` gets
+  `-oBatchMode=yes` so an SSH key passphrase cannot hang it either. The fetch
+  failure message now states that no username or password is ever needed,
+  shows `git remote -v` for inspecting the origin, and gives the one-off
+  `git fetch` command that stores credentials for a private mirror.
 - **WhatsApp Web page after closing to tray**: the main window had no
   `showEvent`, so nothing resumed a page when the window came back — sessions
   were only resumed on account switch or via the panel's *Load* button, and a

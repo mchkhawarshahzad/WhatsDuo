@@ -115,6 +115,21 @@ fi
 
 DIR="$(cd "$DIR" && pwd)"
 
+# This is an unattended update of a public repository: git must never block on
+# a username/password or SSH passphrase prompt. Only *interactive* prompting
+# is disabled — credentials already stored in a credential helper are still
+# used normally — so a genuine authentication problem surfaces immediately as
+# a clear error instead of hanging the update waiting for input.
+export GIT_TERMINAL_PROMPT=0
+export GIT_ASKPASS="/bin/false"
+export GCM_INTERACTIVE=never
+if [[ -z "${GIT_SSH_COMMAND:-}" ]] \
+    && ! git -C "$DIR" config --get core.sshCommand >/dev/null 2>&1; then
+    # Respect a custom core.sshCommand; otherwise never ask for a key
+    # passphrase either.
+    export GIT_SSH_COMMAND="ssh -oBatchMode=yes"
+fi
+
 step "Checking $DIR"
 
 DIRTY="$(git -C "$DIR" status --porcelain 2>/dev/null || true)"
@@ -173,7 +188,18 @@ fi
 step "Fetching"
 if ! git -C "$DIR" fetch "$FETCH_SRC" "$REF"; then
     die "Fetch failed. Nothing was changed.
-Check your network and that '$REF' exists on '$FETCH_SRC'."
+
+This repository is public, so no username or password is ever needed and
+this script never prompts for one. Check your network, and that '$REF'
+exists on '$FETCH_SRC'.
+
+If git reported a credential or permission problem, your origin probably
+does not point at the public repository. Inspect it with:
+  git -C \"$DIR\" remote -v
+
+To authenticate once against a private mirror, run the fetch yourself so the
+credentials get stored, then re-run this script:
+  git -C \"$DIR\" fetch $FETCH_SRC $REF"
 fi
 
 step "Applying update (fast-forward only)"
