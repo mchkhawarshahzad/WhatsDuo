@@ -1,4 +1,4 @@
-# Architecture decisions (Phase 1, 2 and 3)
+# Architecture decisions (Phases 1–6)
 
 ## ADR-1 — Split the monolith into three layers
 
@@ -403,6 +403,98 @@ remain Phase 5b. The checker uses Python's system proxy environment and does
 not inherit QtWebEngine's Chromium proxy flags. See
 `docs/PHASE5_IMPLEMENTATION.md`.
 
+## ADR-23 — Versioned local state beside schema-v2 config
+
+**Context:** Phase 6 adds workspace profiles, command usage, routing rules,
+schedules and bounded diagnostic/recovery/performance histories. Putting these
+inside `config.json` would make every low-frequency sample rewrite the account
+and settings document; a SQL database would add a dependency and write
+amplification for tiny datasets.
+
+**Decision:** `core/state_store.py` provides `AtomicStateStore`: versioned
+JSON, `mkstemp` → `fsync` → `os.replace`, `0600` files inside a `0700`
+directory, bounded migration hooks, corruption quarantine and fail-closed
+future-version handling. Each Phase 6 domain owns one bounded document.
+`config.json` remains the single source of truth for accounts, settings and
+PIN verifiers; fourteen additive, validated `AppSettings` fields keep schema
+v2. The UI lists state paths and exports JSON, but never exposes credentials
+or live Chromium session data.
+
+**Consequences:** Phase 6 state can be tested without Qt, corrupt files do not
+delete user data, and a newer on-disk schema is not silently overwritten. No
+new dependency or cloud sync is introduced. See
+`docs/PHASE6_IMPLEMENTATION.md`.
+
+## ADR-24 — One command registry and non-destructive workspace views
+
+**Context:** features had accumulated ad hoc menu items, shortcuts and dialog
+openers. A "workspace" that deletes/re-creates account profiles would also
+destroy QR logins, and a palette that hard-codes actions would become stale as
+features evolve.
+
+**Decision:** `CommandRegistry` stores id, name, description, category,
+keywords, shortcut, callback and availability predicate. Fuzzy search, usage
+history and context-aware suggestions live in the pure domain layer. The
+`Ctrl+K` palette and Command Center render registry metadata only; modules
+register commands by ID. `WorkspaceStore` stores profiles with visible
+account IDs/order, `include_all`, theme/focus/notification/shortcut/startup
+and window-layout overrides. Switching changes only the view and policy; it
+never deletes an `Account` object, Chromium profile directory or QR pairing.
+New accounts are added to `include_all` profiles; a workspace with an empty
+explicit list shows none. The tray and D-Bus expose switching.
+
+**Consequences:** every palette action is a real, available action; new modules
+can register commands without editing the palette. Workspace isolation is an
+application-level view, not OS process isolation (ADR-19 remains the only
+real per-account process boundary). Existing session data survives every
+profile switch.
+
+## ADR-25 — Observable diagnostics, bounded recovery and local sampling
+
+**Context:** transient `net_error -101`, stuck loading screens and renderer
+crashes are observable through QtWebEngine signals, but WhatsApp's actual
+connection/auth state is not exposed. A fake "connected" badge or TLS bypass
+would mislead users and weaken security. `/proc` renderer attribution can also
+be ambiguous.
+
+**Decision:** `NetworkDiagnostics` performs user-initiated DNS, optional TCP
+proxy, TLS certificate/host, HTTPS HEAD and page-state checks with system
+certificate verification, bounded timeout/cache and a `QThreadPool` adapter.
+It reports a failure timeline and recovery context, never chat/DOM state.
+`SessionRecoveryManager` applies bounded retries/window/interval, stable-ready
+reset, manual recovery and explicit blank suppression on data clear/removal.
+`PerformanceCollector` reads `/proc` cmdline/statm, matches safe `acc-…`
+tokens and reports unassigned renderers separately; sampling is low-frequency,
+idle-aware and bounded. All histories are local and exportable.
+
+**Consequences:** diagnostics are honest but limited: DNS/TLS success does not
+prove WhatsApp Web login, and renderer mapping is best effort. No
+`runJavaScript`, `QWebEngineScript`, unverified TLS context,
+`--ignore-certificate-errors`, chat content or telemetry is used. Recovery
+reloads the official page; it does not invent connection state.
+
+## ADR-26 — Local-only routing and timezone-aware automation
+
+**Context:** notification rules and schedules need focus, quiet hours, app
+state, account and workspace context, but must never receive message content,
+cookies, tokens or device identifiers. Overnight and conflicting schedules
+need deterministic behaviour and an explicit manual override.
+
+**Decision:** `NotificationRouter` evaluates priority rules over an
+observable `RoutingContext` and returns desktop/sound/centre/suppression/
+priority decisions; `NotificationService` keeps `build_draft()` redaction and
+adds redacted suppressed-history summaries. `ScheduleStore` stores
+IANA-timezone day/time rules, supports overnight windows, sorts by priority
+then id, records bounded audit history and restores the previous workspace.
+`WorkspaceScheduler` runs on a low-frequency Qt timer; D-Bus can resume a
+manual override. App/window state is reported as `active`, `hidden` or
+`locked` only.
+
+**Consequences:** automation is local, explainable and reversible. It never
+syncs to a cloud service, sends telemetry, reads chat content or performs a
+network request on its own. A manual override suppresses automatic schedule
+activation until explicitly resumed.
+
 ## Remaining Phase 5 work (5b)
 
 * OS-level confined executable-plugin SDK and threat model; no plugin code
@@ -417,6 +509,8 @@ not inherit QtWebEngine's Chromium proxy flags. See
 ADR-18 keeps AI capabilities separate from the messenger matrix so the UI never
 implies that WhatsApp Web exposes message content. ADR-19/20 implement the
 Phase 4b process-isolation and official-API-prototype sketches; ADR-21/22
-implement the Phase 5a signed-ecosystem foundation. Their boundaries are
-documented in `docs/PHASE4B_IMPLEMENTATION.md` and
-`docs/PHASE5_IMPLEMENTATION.md`.
+implement the Phase 5a signed-ecosystem foundation; ADR-23/26 implement the
+Phase 6 state, command, workspace, diagnostics, recovery, performance,
+routing and scheduling boundaries. Their boundaries are documented in
+`docs/PHASE4B_IMPLEMENTATION.md`, `docs/PHASE5_IMPLEMENTATION.md` and
+`docs/PHASE6_IMPLEMENTATION.md`.

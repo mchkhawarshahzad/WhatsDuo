@@ -8,8 +8,8 @@ control. No secret material is stored in this module.
 from __future__ import annotations
 
 TRUSTED_PLUGIN_KEYS = {'whatsduo-example-plugins': '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAV8f+j8OM8fzI+2TqKhmxgsuluX0ivfwqYG/orlsr7zM=\n-----END PUBLIC KEY-----\n'}
-TRUSTED_RELEASE_KEYS = {'whatsduo-example-release': '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAHhAZtFkvhuhgHej/HPtm8E4q3++0gQ9jPSEG6UMl3zE=\n-----END PUBLIC KEY-----\n'}
-RELEASE_PUBLIC_KEY = '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAHhAZtFkvhuhgHej/HPtm8E4q3++0gQ9jPSEG6UMl3zE=\n-----END PUBLIC KEY-----\n'
+TRUSTED_RELEASE_KEYS = {"whatsduo-example-release": '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEADIctTTQU4jNkdHrg/eIlaY3vgO2uIbX4YhYzyprqcrM=\n-----END PUBLIC KEY-----\n'}
+RELEASE_PUBLIC_KEY = '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEADIctTTQU4jNkdHrg/eIlaY3vgO2uIbX4YhYzyprqcrM=\n-----END PUBLIC KEY-----\n'
 
 # base64-encoded .wdplugin ZIPs; decode with
 # whatsduo.core.ecosystem.decode_bundled_package().
@@ -17,4 +17,4 @@ EXAMPLE_PANEL_PACKAGE_B64 = 'UEsDBBQAAAAIAFe9i13jZWMSGQEAALsBAAANAAAAbWFuaWZlc3Q
 EXAMPLE_THEME_PACKAGE_B64 = 'UEsDBBQAAAAIAFe9i13+nXRAEwEAAKkBAAANAAAAbWFuaWZlc3QuanNvbmWQQW/DIAyF/wrinEYkTUPJbYfddttxmiIDVsuaAAKytZr23+emqzZpFyT7+X1+5pNDdOM7puyC50NTcVjKMSQ+8GeYEzyBzrziJviCvoz5CO2uJ7EXzbbpwHYoZd/3qJWx2BrYtVbqBq0WplMClN5LabbK7KETW7HTUmlUEoCYFrNJLpZ1MX9g2R08WlaOOCO9UFigXMnRHJUJkZkwhSWxEk7oMwt+utTEoVzpEoPzhTCru37LxKy4s9TBM8xxws2qUPOEl3EVPmhFtkvY3CfitBycv557ct7eYVTOcB4hxt9v4k2tVC2ukvP/pKZdJQ9kHvjjjc7AGErK7syIaXb56sl8ePnJfbuMv1b8L08Q7usbUEsDBBQAAAAIAFe9i13Gozf1MgAAAD8AAAAKAAAAdGhlbWUuanNvbqtWSkxOTs0rUbJSUjZPNk1OS1PSgQrFl6RWgMXTwAAonpRflJJaBBIySTJOMzdSqgUAUEsDBBQAAAAIAFe9i10REc9BWgAAAFgAAAANAAAAc2lnbmF0dXJlLnNpZyuvyistS69yyzAuDzV1CzRMtswKLcyIyjfJDM7Pcs8oz3Z0yyryLsisCDbTDvVxdEkNT3VONHfxycx08/AyNMw30A/IM/IKyPFxMQoLD/MOSXHV93Qut7UFAFBLAQIUAxQAAAAIAFe9i13+nXRAEwEAAKkBAAANAAAAAAAAAAAAAACAAQAAAABtYW5pZmVzdC5qc29uUEsBAhQDFAAAAAgAV72LXcajN/UyAAAAPwAAAAoAAAAAAAAAAAAAAIABPgEAAHRoZW1lLmpzb25QSwECFAMUAAAACABXvYtdERHPQVoAAABYAAAADQAAAAAAAAAAAAAAgAGYAQAAc2lnbmF0dXJlLnNpZ1BLBQYAAAAAAwADAK4AAAAdAgAAAAA='
 EXAMPLE_PLUGIN_PACKAGES = (EXAMPLE_PANEL_PACKAGE_B64, EXAMPLE_THEME_PACKAGE_B64)
 
-EXAMPLE_SIGNED_RELEASE = {'format': 'whatsduo-release-v1', 'manifest': {'version': '1.12.0', 'date': '2026-12-11', 'notes': 'Phase 5a adds signed declarative plugin/theme packages, explicit update checks, D-Bus activation and packaging validation.', 'url': 'https://github.com/mchkhawarshahzad/WhatsDuo/releases/tag/v1.12.0', 'key_id': 'whatsduo-example-release', 'min_supported_version': '1.7.0'}, 'signature': 'rZnYNh/sa+eJYQt/UHZbpdqoh3jpL7SLEiOtSUql8fB6oCYJgTvyyrNIJ4F/Fk/tsJsVejNXBB0LnS7NqH4fDA=='}
+EXAMPLE_SIGNED_RELEASE = {'format': 'whatsduo-release-v1', 'manifest': {'version': '1.13.0', 'date': '2026-12-11', 'notes': 'Phase 6 adds a searchable Command Center, non-destructive workspace profiles, observable network diagnostics, bounded session recovery, local performance insights, notification routing and timezone-aware schedules. No DOM access, telemetry or new runtime dependency is added.', 'url': 'https://github.com/mchkhawarshahzad/WhatsDuo/releases/tag/v1.13.0', 'key_id': 'whatsduo-example-release', 'min_supported_version': '1.7.0'}, 'signature': 'owMctT5R2MJTHjd7PVzjZtQkzQXlqrUCDzxTpYaEw+KenUkC8NDrnTscC7crPKxnXStWnNJlK8KZlcOzErQuDw=='}

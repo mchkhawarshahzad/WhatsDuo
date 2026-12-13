@@ -15,6 +15,7 @@ class TrayController(QObject):
     openRequested = pyqtSignal()
     quitRequested = pyqtSignal()
     accountRequested = pyqtSignal(str)
+    workspaceRequested = pyqtSignal(str)
     focusToggled = pyqtSignal()
     centerRequested = pyqtSignal()
     lockRequested = pyqtSignal()
@@ -25,7 +26,10 @@ class TrayController(QObject):
         self.icon.setToolTip("WhatsDuo")
         self.menu = QMenu()
         self.accounts_menu = QMenu("Switch account")
+        self.workspaces_menu = QMenu("Switch workspace")
         self.menu.addMenu(self.accounts_menu)
+        self.menu.addMenu(self.workspaces_menu)
+        self.active_workspace = ""
         self.open_action = self.menu.addAction("Open WhatsDuo")
         self.center_action = self.menu.addAction("Notification centre")
         self.focus_action = self.menu.addAction("Focus mode")
@@ -70,11 +74,29 @@ class TrayController(QObject):
             placeholder = self.accounts_menu.addAction("No accounts")
             placeholder.setEnabled(False)
 
+    def set_workspaces(self, workspaces: list[object], active_id: str = "") -> None:
+        """Expose the local workspace switcher in the tray context menu."""
+        self.workspaces_menu.clear()
+        self.active_workspace = ""
+        for workspace in workspaces:
+            workspace_id = str(getattr(workspace, "id", ""))
+            name = str(getattr(workspace, "name", "?"))
+            if workspace_id == active_id:
+                self.active_workspace = name
+            action = self.workspaces_menu.addAction(("● " if workspace_id == active_id else "  ") + name)
+            action.triggered.connect(
+                lambda checked=False, wid=workspace_id: self.workspaceRequested.emit(wid)
+            )
+        if not workspaces:
+            placeholder = self.workspaces_menu.addAction("No workspaces")
+            placeholder.setEnabled(False)
+
     def set_focus_checked(self, checked: bool) -> None:
         self.focus_action.setChecked(checked)
 
     def set_unread(self, count: int) -> None:
-        self.icon.setToolTip(f"WhatsDuo — {count} unread" if count else "WhatsDuo")
+        prefix = f"WhatsDuo — {self.active_workspace}" if self.active_workspace else "WhatsDuo"
+        self.icon.setToolTip(f"{prefix} — {count} unread" if count else prefix)
 
     def show_message(self, title: str, body: str, msecs: int = 6000) -> None:
         if self.icon.isVisible():

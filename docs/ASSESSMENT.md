@@ -257,6 +257,7 @@ Design rules: **dependency inversion** (UI never imports QtWebEngine directly), 
 | **3 — Security** | Secret Service (GNOME Keyring/KDE Wallet) adapter, encrypted backup/restore with explicit passphrase, secure cache/session wipe, telemetry policy + permission audit UI | Crypto primitives tested; no plaintext secrets on disk |
 | **4 — Advanced** | Consent-gated AI provider abstraction (user-pasted text only), translation/rewrite, per-account process isolation enabling true per-account proxies, second provider prototype using an official API | Explicit consent UI + disclosure; capability matrix enforced |
 | **5 — Ecosystem** | Plugin framework (registration, lifecycle hooks, permission scopes, version compatibility, signed packages), SDK + example plugin, theme marketplace, full packaging + signed updates | Sandboxed plugin cannot access sessions/credentials |
+| **6 — Command Center & local intelligence** | Central command registry/palette, versioned atomic state files, non-destructive workspace profiles, user-initiated observable diagnostics, bounded recovery, `/proc` performance insights, notification routing and timezone-aware schedules | Pure-domain tests, offscreen Qt integration, no DOM/JS/telemetry/TLS bypass, existing QR logins preserved |
 
 **Implementation status (2026-12-11):** Phase 1 shipped as v1.7.0. Most Phase 2
 items — notification centre, focus scheduling, shortcut editor, download
@@ -277,9 +278,13 @@ official-API prototype (token verification and joined-room-ID listing only);
 see `docs/PHASE4B_IMPLEMENTATION.md`. Phase 5a (v1.12.0) implements a signed
 declarative plugin/theme ecosystem, capability-gated local manager/UI,
 user-initiated signature-verified update checks, D-Bus activation and a
-packaging validation harness; see `docs/PHASE5_IMPLEMENTATION.md`. Phase 5b
-remains future work: OS-confined executable plugins, a network marketplace,
-signed production binaries/releases and automatic updates.
+packaging validation harness; see `docs/PHASE5_IMPLEMENTATION.md`. Phase 6
+(v1.13.0) implements the Command Center and `Ctrl+K` palette, versioned local
+state, non-destructive workspace profiles, observable network diagnostics,
+bounded session recovery, local performance insights, priority notification
+routing and timezone-aware schedules; see `docs/PHASE6_IMPLEMENTATION.md`.
+Phase 5b remains future work: OS-confined executable plugins, a network
+marketplace, signed production binaries/releases and automatic updates.
 
 ---
 
@@ -354,7 +359,7 @@ are added: `templates` (`id`, `title`, `body`, `created_ts`) and `reminders`
 with empty arrays. Both arrays are validated and trimmed in place by
 `ConfigStore.save()`. No database or new dependency is introduced.
 
-**Filesystem layout:** `$XDG_DATA_HOME/WhatsDuo/` (`0700`) → `config.json` (`0600`), `<account-id>/` (`0700`, Chromium profile — deliberately the same layout as v1.6.2 so existing QR logins survive), `<account-id>/cache/` (`0700`), `isolated/<account-id>/` (`0700`, opt-in worker profile with separate QR login), `backups/` (future). `$XDG_CONFIG_HOME/autostart/org.whatsduo.WhatsDuo.desktop` for autostart. Migration: legacy `accounts.json` (bare list of `{id,name}`) → the current schema (v2) with defaults, preserving profile directory names so existing logins survive.
+**Filesystem layout:** `$XDG_DATA_HOME/WhatsDuo/` (`0700`) → `config.json` (`0600`), `<account-id>/` (`0700`, Chromium profile — deliberately the same layout as v1.6.2 so existing QR logins survive), `<account-id>/cache/` (`0700`), `isolated/<account-id>/` (`0700`, opt-in worker profile with separate QR login), `backups/` (future). Phase 6 adds bounded `workspaces.json`, `command-usage.json`, `notification-routing.json`, `workspace-schedules.json`, `session-recovery.json`, `network-diagnostics.json` and `performance-history.json` beside `config.json`, with sibling `*.corrupt-*` quarantine files; each is versioned, atomically replaced and `0600`. `$XDG_CONFIG_HOME/autostart/org.whatsduo.WhatsDuo.desktop` for autostart. Migration: legacy `accounts.json` (bare list of `{id,name}`) → the current schema (v2) with defaults, preserving profile directory names so existing logins survive.
 
 ---
 
@@ -399,7 +404,12 @@ Packages never receive web views, profiles, cookies, session paths, credentials
 or chat content. Update manifests are fetched only after **Check now** and are
 verified before any metadata is shown; no automatic download/install exists.
 Executable-plugin isolation, a marketplace and automatic updates remain Phase
-5b.
+5b. Phase 6 keeps TLS verification on for user-initiated diagnostics, reports
+only observable OS/QtWebEngine/app state, never injects JavaScript or reads
+WhatsApp DOM/chat/auth state, redacts suppressed notification summaries,
+attributes `/proc` renderers only from safe `acc-…` tokens and reports
+unassigned renderers separately. Schedules/routing are local and user-controlled;
+no telemetry, cloud sync, device identifier or credential is added.
 
 **Non-goals:** no bypass of WhatsApp authentication, no decryption of E2EE content, no DOM scraping, no unofficial API clients, no storage of WhatsApp credentials by the application.
 

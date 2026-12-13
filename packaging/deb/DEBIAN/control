@@ -1,5 +1,5 @@
 Package: whatsduo
-Version: 1.12.0
+Version: 1.13.0
 Section: net
 Priority: optional
 Architecture: all
@@ -16,5 +16,8 @@ Description: lightweight multi-account WhatsApp Web workspace for Linux
  release manifests are signature-verified only after an explicit update check.
  An opt-in isolated workspace provides one process and proxy per account, and a
  Matrix official-API prototype verifies tokens without reading messages.
- Optional external AI requests are consent-gated and never read chats. See
+ Phase 6 adds a Ctrl+K Command Center, non-destructive workspace profiles,
+ observable network diagnostics, bounded session recovery, local performance
+ insights, notification routing and timezone-aware schedules. Optional external
+ AI requests are consent-gated and never read chats. See
  /usr/share/doc/whatsduo/ for the feature and restriction docs.

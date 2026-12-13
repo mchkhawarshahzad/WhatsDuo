@@ -8,6 +8,7 @@ recovery, and no dead JS-console notification hook.
 
 from __future__ import annotations
 
+import datetime as dt
 import logging
 import os
 import time
@@ -25,6 +26,7 @@ from ..core.config import ConfigStore
 from ..core.downloads import expand_dir, sanitize_filename, unique_path
 from ..core.models import Account
 from ..core.permissions import feature_name
+from ..core.session_recovery import RecoveryPolicy
 from ..providers.whatsapp_web import chrome_user_agent
 
 log = logging.getLogger(__name__)
@@ -32,6 +34,10 @@ log = logging.getLogger(__name__)
 LOAD_RETRY_DELAYS_S = (5, 10, 20, 40, 60)
 CRASH_RETRY_DELAYS_S = (1, 3, 9, 27, 81)
 RECOVERY_STABLE_S = 300.0
+
+
+def _utc_iso() -> str:
+    return dt.datetime.now(dt.timezone.utc).isoformat()
 
 
 class ExternalLinkPage(QWebEnginePage):
@@ -75,6 +81,9 @@ class ChatSession(QWebEngineView):
     webNotification = pyqtSignal(object)
     downloadStarted = pyqtSignal(object)
     permissionNeeded = pyqtSignal(str, str)
+    # account_id, kind, detail, automatic. Detail contains observable
+    # QtWebEngine state only — never page content, cookies or tokens.
+    recoveryEvent = pyqtSignal(str, str, str, bool)
 
     def __init__(
         self,
@@ -97,8 +106,15 @@ class ChatSession(QWebEngineView):
         self._recovery_timer = QTimer(self)
         self._recovery_timer.setSingleShot(True)
         self._recovery_timer.timeout.connect(self._retry_load)
+        self._loading_timer = QTimer(self)
+        self._loading_timer.setSingleShot(True)
+        self._loading_timer.timeout.connect(self._on_loading_timeout)
         self._recovery_attempts = 0
         self._last_ready_at = 0.0
+        self._last_successful_load = ""
+        self._failed_navigation_history: list[dict[str, object]] = []
+        self._renderer_crashes: list[dict[str, object]] = []
+        self._suppress_blank_recovery = False
 
         storage = Path(store.session_dir(account.id))
         storage.mkdir(parents=True, exist_ok=True)
@@ -137,6 +153,17 @@ class ChatSession(QWebEngineView):
             terminated.connect(self._on_render_terminated)
         except (AttributeError, RuntimeError, TypeError):
             pass
+
+    def _emit_recovery_event(self, kind: str, detail: str = "", automatic: bool = False) -> None:
+        if not self._removing:
+            self.recoveryEvent.emit(self.account.id, kind, detail[:256], bool(automatic))
+
+    def _policy(self) -> RecoveryPolicy:
+        return RecoveryPolicy.from_settings(self.store.config.settings)
+
+    def suppress_recovery_once(self) -> None:
+        """Called before an explicit user-initiated navigation to about:blank."""
+        self._suppress_blank_recovery = True
 
     # -- permissions -------------------------------------------------------
     def _connect_permission_signals(self) -> None:
@@ -230,10 +257,26 @@ class ChatSession(QWebEngineView):
     def _schedule_recovery(self, delays: tuple[int, ...] = LOAD_RETRY_DELAYS_S) -> None:
         if self._removing or not self.is_loaded or self._recovery_timer.isActive():
             return
-        delay_s = delays[min(self._recovery_attempts, len(delays) - 1)]
+        policy = self._policy()
+        if not policy.enabled or self._recovery_attempts >= policy.max_retries:
+            self._emit_recovery_event(
+                "limit_reached",
+                f"automatic recovery stopped at {self._recovery_attempts}/{policy.max_retries} attempts",
+                automatic=True,
+            )
+            return
+        if delays == LOAD_RETRY_DELAYS_S:
+            delay_s = min(300, policy.interval_seconds * (2 ** min(self._recovery_attempts, 5)))
+        else:
+            delay_s = min(300, delays[min(self._recovery_attempts, len(delays) - 1)] * max(1, policy.interval_seconds // 5))
         self._recovery_attempts += 1
         log.warning(
-            "Scheduling page recovery for %s in %ss", self.account.id, delay_s
+            "Scheduling bounded page recovery for %s in %ss", self.account.id, delay_s
+        )
+        self._emit_recovery_event(
+            "recovery_scheduled",
+            f"attempt {self._recovery_attempts}/{policy.max_retries} in {delay_s}s",
+            automatic=True,
         )
         self._recovery_timer.start(int(delay_s * 1000))
 
@@ -241,13 +284,24 @@ class ChatSession(QWebEngineView):
         self._recovery_timer.stop()
         if self._removing or not self.is_loaded:
             return
+        self._emit_recovery_event("recovery_attempt", "reload without clearing session data", automatic=True)
         self._set_lifecycle_state(frozen=False)
         self.load(QUrl(self.provider.url))
+
+    def _on_loading_timeout(self) -> None:
+        if self._removing or self.status != "loading" or not self.is_loaded:
+            return
+        self._emit_recovery_event("prolonged_loading", "load has not finished", automatic=False)
+        self._schedule_recovery()
 
     def _on_render_terminated(self, status, exit_code) -> None:
         if self._removing or is_normal_render_termination(QWebEnginePage, status):
             return
+        kind = getattr(status, "name", str(status))
         log.warning("Renderer for %s terminated; scheduling recovery", self.account.id)
+        self._renderer_crashes.append({"ts": _utc_iso(), "kind": str(kind), "exit_code": int(exit_code or 0)})
+        del self._renderer_crashes[:-20]
+        self._emit_recovery_event("renderer_crash", f"termination status {kind}", automatic=False)
         self._set_status("failed")
         if self.is_loaded:
             self._schedule_recovery(CRASH_RETRY_DELAYS_S)
@@ -255,11 +309,13 @@ class ChatSession(QWebEngineView):
     def _on_load_started(self) -> None:
         self._recovery_timer.stop()
         if not self._removing:
+            self._loading_timer.start(int(self._policy().prolonged_loading_seconds * 1000))
             self._set_status("loading")
 
     def _on_load_finished(self, ok: bool) -> None:
         if self._removing:
             return
+        self._loading_timer.stop()
         now = time.monotonic()
         if (
             self._recovery_attempts
@@ -268,11 +324,19 @@ class ChatSession(QWebEngineView):
         ):
             # A new failure after a long stable period is a fresh incident.
             self._recovery_attempts = 0
+        recovering = bool(self._recovery_attempts) or self.status in ("failed", "loading", "blank")
         if ok:
             self._last_ready_at = now
+            self._last_successful_load = _utc_iso()
             self._recovery_timer.stop()
             self._set_status("ready" if self.is_loaded else "suspended")
+            if recovering:
+                self._emit_recovery_event("ready", "QtWebEngine loadFinished(True)", automatic=False)
         else:
+            detail = "QtWebEngine loadFinished(False)"
+            self._failed_navigation_history.append({"ts": _utc_iso(), "detail": detail})
+            del self._failed_navigation_history[:-20]
+            self._emit_recovery_event("load_failed", detail, automatic=False)
             self._set_status("failed")
             if self.is_loaded:
                 self._schedule_recovery()
@@ -281,9 +345,28 @@ class ChatSession(QWebEngineView):
         if self._removing:
             return
         if url.isEmpty() or url.toString() == "about:blank":
-            self._set_status("suspended")
+            suppressed = self._suppress_blank_recovery
+            self._suppress_blank_recovery = False
+            if not self.is_loaded or suppressed:
+                self._set_status("suspended")
+                return
+            self._set_status("blank")
+            self._emit_recovery_event("blank_page", "main frame is about:blank", automatic=False)
+            self._schedule_recovery()
         elif not self.provider.allows_host(url.host()):
             self._set_status("external")
+
+    def recovery_state(self) -> dict[str, object]:
+        """Observable WebEngine/recovery state for diagnostics and monitoring."""
+        return {
+            "account_id": self.account.id,
+            "status": self.status,
+            "is_loaded": self.is_loaded,
+            "last_successful_load": self._last_successful_load,
+            "failed_navigation_history": list(self._failed_navigation_history),
+            "renderer_crashes": list(self._renderer_crashes),
+            "recovery_attempts": self._recovery_attempts,
+        }
 
     def ensure_loaded(self) -> None:
         self.last_active = time.time()
@@ -307,15 +390,19 @@ class ChatSession(QWebEngineView):
             self._set_lifecycle_state(frozen=True)
         self.is_loaded = False
         self._recovery_timer.stop()
+        self._loading_timer.stop()
         self._set_status("suspended")
 
     def reload_page(self) -> None:
         self._recovery_timer.stop()
+        self._loading_timer.stop()
         self._recovery_attempts = 0
         self._last_ready_at = 0.0
+        self._suppress_blank_recovery = False
         self.last_active = time.time()
         self.is_loaded = True
         self._page_loaded = True
+        self._emit_recovery_event("manual_recovery", "user-requested reload", automatic=False)
         self._set_lifecycle_state(frozen=False)
         self.load(QUrl(self.provider.url))
 
@@ -324,6 +411,7 @@ class ChatSession(QWebEngineView):
         self._page_loaded = False
         self.is_loaded = False
         self._recovery_timer.stop()
+        self._loading_timer.stop()
 
     # -- web notifications -------------------------------------------------
     def _on_web_notification(self, notification: QWebEngineNotification) -> None:
@@ -378,6 +466,7 @@ class ChatSession(QWebEngineView):
                 terminated.disconnect(self._on_render_terminated)
         except (RuntimeError, TypeError):
             pass
+        self.suppress_recovery_once()
         self.setUrl(QUrl("about:blank"))
         self.profile.clearHttpCache()
         self.invalidate_loaded_page()

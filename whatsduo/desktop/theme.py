@@ -173,4 +173,31 @@ class ThemeManager(QObject):
         QTabBar::tab:selected {{ background: {t['surface_alt']}; }}
         QCheckBox, QRadioButton {{ color: {t['text']}; }}
         QToolTip {{ background-color: {t['surface']}; color: {t['text']}; border: 1px solid {t['border']}; }}
+        QDialog#Phase6Dialog, QDialog#Phase6Palette {{ background-color: {t['bg']}; }}
+        QDialog#Phase6Dialog QPushButton, QDialog#Phase6Palette QPushButton {{
+            color: {t['text']}; background-color: {t['surface']}; border: 1px solid {t['border']};
+            border-radius: 6px; padding: 6px 10px; font-weight: 600;
+        }}
+        QDialog#Phase6Dialog QPushButton:hover, QDialog#Phase6Palette QPushButton:hover {{ border-color: {t['accent']}; }}
+        QFrame#Phase6Card {{ background-color: {t['surface']}; border: 1px solid {t['border']}; border-radius: 10px; }}
+        QFrame#Phase6Empty {{ background-color: {t['surface_alt']}; border: 1px dashed {t['border']}; border-radius: 10px; }}
+        QLabel#Phase6Heading {{ color: {t['text']}; font-size: 15px; font-weight: 700; }}
+        QLabel#Phase6Muted, QLabel#Hint {{ color: {t['muted']}; font-size: 11px; }}
+        QLabel#Phase6Metric {{ color: {t['text']}; font-weight: 600; }}
+        QLabel#Phase6Status {{ color: {t['muted']}; background-color: {t['surface_alt']}; border: 1px solid {t['border']}; border-radius: 10px; padding: 3px 9px; }}
+        QLabel#Phase6Status[phase6State="ok"] {{ color: {t['accent']}; border-color: {t['accent']}; }}
+        QLabel#Phase6Status[phase6State="warn"] {{ color: #e9b949; border-color: #e9b949; }}
+        QLabel#Phase6Status[phase6State="error"] {{ color: {t['danger']}; border-color: {t['danger']}; }}
+        QLabel#Phase6Status[phase6State="info"] {{ color: {t['info']}; border-color: {t['info']}; }}
+        QLineEdit#Phase6Search {{ font-size: 14px; padding: 9px; border-radius: 7px; }}
+        QListWidget#Phase6List {{ background-color: {t['surface_alt']}; border: 1px solid {t['border']}; border-radius: 7px; padding: 5px; }}
+        QListWidget#Phase6List::item {{ padding: 6px; border-radius: 5px; }}
+        QListWidget#Phase6List::item:selected {{ background-color: {t['accent']}; color: {t['accent_text']}; }}
+        QListWidget#Phase6List::item:disabled {{ color: {t['muted']}; font-size: 10px; font-weight: 700; letter-spacing: 1px; }}
+        QTableWidget#Phase6Table, QPlainTextEdit {{ background-color: {t['surface_alt']}; color: {t['text']}; border: 1px solid {t['border']}; border-radius: 7px; gridline-color: {t['border']}; }}
+        QTableWidget#Phase6Table::item {{ padding: 5px; }}
+        QTableWidget#Phase6Table::item:selected {{ background-color: {t['accent']}; color: {t['accent_text']}; }}
+        QHeaderView::section {{ background-color: {t['surface']}; color: {t['muted']}; border: 0; border-bottom: 1px solid {t['border']}; padding: 6px; font-weight: 600; }}
+        QGroupBox {{ color: {t['muted']}; border: 1px solid {t['border']}; border-radius: 7px; margin-top: 9px; padding-top: 8px; }}
+        QGroupBox::title {{ subcontrol-origin: margin; left: 8px; padding: 0 4px; }}
         """
