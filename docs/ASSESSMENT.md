@@ -261,6 +261,7 @@ Design rules: **dependency inversion** (UI never imports QtWebEngine directly), 
 | **7 — Local health reports** | Bounded, user-initiated JSON/Markdown reports from observable local state; standalone no-Qt CLI verifier; Command Center Health Report panel, command/shortcut/D-Bus/Preferences integration; privacy invariants and capability scan | Pure/offscreen/packaging/version tests, full suites, no network/chat/credential/telemetry, refreshed signed example release metadata |
 | **8 — Local data lifecycle** | User-initiated, bounded retention policy; dry-run/apply plan; JSON/Markdown audit reports; standalone no-Qt CLI verifier; tenth Command Center tab, command/shortcut/D-Bus/Preferences integration; additive settings and config schema v2 | Pure/offscreen/packaging/version tests, full suites, no network/telemetry/session-data deletion, refreshed signed example release metadata |
 | **9 — Local session isolation & profile integrity** | User-initiated, bounded read-only profile-directory/permission/symlink/shared-path/state-file/quarantine audit; JSON/Markdown reports; standalone no-Qt CLI; explicit directory-permission normalisation only; eleventh Command Center tab, command/shortcut/D-Bus/Preferences integration; additive settings and config schema v2 | Pure/offscreen/packaging/version tests, full suites, no network/telemetry/session-content access, quarantine/orphan preservation, refreshed signed example release metadata |
+| **10 — Local configuration & state conformance** | User-initiated, bounded configuration-shape/settings/shortcut/state-schema/file-mode/quarantine/backup-metadata audit; JSON/Markdown reports; standalone no-Qt CLI; explicit known-file permission normalisation only; twelfth Command Center tab, command/shortcut/D-Bus/Preferences integration; additive settings and config schema v2 | Pure/offscreen/packaging/version tests, full suites, no network/telemetry/session-content/backup-plaintext access, quarantine/backup preservation, refreshed signed example release metadata |
 
 **Implementation status (2026-12-11):** Phase 1 shipped as v1.7.0. Most Phase 2
 items — notification centre, focus scheduling, shortcut editor, download
@@ -299,7 +300,13 @@ user-initiated session isolation and profile integrity audits, bounded
 read-only directory metadata inspection, explicit directory-permission
 normalisation, an eleventh Command Center Session Integrity tab, a standalone
 no-Qt CLI, JSON/Markdown reports, additive settings and strict privacy
-invariants; see `docs/PHASE9_IMPLEMENTATION.md`. Phase 5b remains future
+invariants; see `docs/PHASE9_IMPLEMENTATION.md`. Phase 10 (v1.17.0)
+implements local, user-initiated configuration and state conformance audits,
+bounded configuration-shape/settings/shortcut/state-schema/file-mode/
+quarantine/backup-metadata inspection, explicit known-file permission
+normalisation, a twelfth Command Center Config Conformance tab, a standalone
+no-Qt CLI, JSON/Markdown reports, additive settings and strict privacy
+invariants; see `docs/PHASE10_IMPLEMENTATION.md`. Phase 5b remains future
 work: OS-confined executable plugins, a network marketplace, signed
 production binaries/releases and automatic updates.
 

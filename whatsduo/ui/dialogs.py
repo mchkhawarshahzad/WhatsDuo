@@ -50,6 +50,7 @@ SHORTCUT_LABELS = {
     "health_report": "Local health report",
     "data_lifecycle": "Local data lifecycle",
     "session_integrity": "Local session integrity",
+    "config_conformance": "Local config conformance",
 }
 
 
@@ -216,6 +217,7 @@ class PreferencesDialog(QDialog):
         on_open_health_report: Callable[[], None] | None = None,
         on_open_data_lifecycle: Callable[[], None] | None = None,
         on_open_session_integrity: Callable[[], None] | None = None,
+        on_open_config_conformance: Callable[[], None] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -226,6 +228,7 @@ class PreferencesDialog(QDialog):
         self.on_open_health_report = on_open_health_report
         self.on_open_data_lifecycle = on_open_data_lifecycle
         self.on_open_session_integrity = on_open_session_integrity
+        self.on_open_config_conformance = on_open_config_conformance
         self.settings = config.settings
         self.setWindowTitle("WhatsDuo preferences")
         self.setMinimumSize(560, 520)
@@ -242,6 +245,7 @@ class PreferencesDialog(QDialog):
         tabs.addTab(self._health_tab(), "Health")
         tabs.addTab(self._data_tab(), "Data")
         tabs.addTab(self._sessions_tab(), "Sessions")
+        tabs.addTab(self._config_conformance_tab(), "Config conformance")
         tabs.addTab(self._about_tab(), "About")
 
         buttons = QDialogButtonBox(
@@ -712,6 +716,53 @@ class PreferencesDialog(QDialog):
                 "normalise and export a local profile integrity audit.",
             )
 
+    def _config_conformance_tab(self) -> QWidget:
+        """Phase 10 local configuration conformance settings."""
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+        layout.addWidget(QLabel("<h3>Local configuration conformance</h3>"))
+        self.config_conformance_enabled = QCheckBox("Enable local configuration conformance audits")
+        self.config_conformance_enabled.setChecked(self.settings.config_conformance_enabled)
+        self.config_conformance_strict = QCheckBox(
+            "Report group/world-accessible known local files"
+        )
+        self.config_conformance_strict.setChecked(self.settings.config_conformance_strict)
+        form = QFormLayout()
+        form.addRow("", self.config_conformance_enabled)
+        form.addRow("", self.config_conformance_strict)
+        layout.addLayout(form)
+        note = QLabel(
+            "Preview or explicitly normalise known local file modes from "
+            "Command Center → Config Conformance. The audit inspects "
+            "configuration shape, typed settings, shortcut keys, bounded local "
+            "JSON state metadata, file modes, quarantine filenames and "
+            "encrypted backup metadata only. It never decrypts backups or "
+            "reads backup plaintext, Chromium profile contents, cookies, "
+            "caches, chat content or credentials. Explicit apply changes "
+            "known local file modes to 0600 on POSIX, never file contents. "
+            "Quarantine and backup files are preserved. Use "
+            "scripts/verify-config-conformance.py for a standalone no-Qt audit."
+        )
+        note.setWordWrap(True)
+        note.setObjectName("Hint")
+        layout.addWidget(note)
+        button = QPushButton("Open Config Conformance")
+        button.setObjectName("OpenConfigConformanceButton")
+        button.clicked.connect(self._open_config_conformance)
+        layout.addWidget(button)
+        layout.addStretch(1)
+        return widget
+
+    def _open_config_conformance(self) -> None:
+        if callable(self.on_open_config_conformance):
+            self.on_open_config_conformance()
+        else:
+            QMessageBox.information(
+                self, "Config conformance",
+                "Open Command Center → Config Conformance to preview, "
+                "normalise and export a local configuration audit.",
+            )
+
     def _about_tab(self) -> QWidget:
         widget = QWidget()
         layout = QVBoxLayout(widget)
@@ -855,6 +906,8 @@ class PreferencesDialog(QDialog):
         s.data_lifecycle_dry_run = self.data_lifecycle_dry_run.isChecked()
         s.session_integrity_enabled = self.session_integrity_enabled.isChecked()
         s.session_integrity_strict_permissions = self.session_integrity_strict_permissions.isChecked()
+        s.config_conformance_enabled = self.config_conformance_enabled.isChecked()
+        s.config_conformance_strict = self.config_conformance_strict.isChecked()
         if self.autostart:
             self.autostart.set_enabled(s.launch_at_startup)
         self.store.save(self.config)

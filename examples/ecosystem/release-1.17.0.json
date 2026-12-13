@@ -1,0 +1,12 @@
+{
+  "format": "whatsduo-release-v1",
+  "manifest": {
+    "date": "2026-12-11",
+    "key_id": "whatsduo-example-release",
+    "min_supported_version": "1.7.0",
+    "notes": "Phase 10 adds user-initiated, local-only configuration and state conformance audits, a standalone no-Qt CLI, a twelfth Command Center tab, JSON/Markdown audit reports, D-Bus/shortcut/Preferences integration and strict privacy invariants. Reports inspect configuration shape, typed settings, shortcut keys, bounded local JSON state metadata, file modes, quarantine filenames and encrypted backup metadata only. Dry-run is the default; explicit apply normalises known local file modes to 0600 on POSIX and never reads or modifies file contents, Chromium profiles, cookies, caches, chat content or credentials. Encrypted backups are never decrypted; quarantine and backup files are preserved. No network request, telemetry or new runtime dependency is added.",
+    "url": "https://github.com/mchkhawarshahzad/WhatsDuo/releases/tag/v1.17.0",
+    "version": "1.17.0"
+  },
+  "signature": "kd5iZy+dMGskDBJ7XgYtHUVG2Gf9bIRkgrB/AXsnUTT4i5QKhQR9dYI4+DKYdd0gThlBG1nOOMZQQo40EZwuCw=="
+}

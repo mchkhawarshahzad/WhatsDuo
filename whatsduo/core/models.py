@@ -289,6 +289,9 @@ class AppSettings:
     # Phase 9: additive settings. Existing v2 configs receive these defaults.
     session_integrity_enabled: bool = True
     session_integrity_strict_permissions: bool = True
+    # Phase 10: additive settings. Existing v2 configs receive these defaults.
+    config_conformance_enabled: bool = True
+    config_conformance_strict: bool = True
 
     @classmethod
     def from_dict(cls, data: Any) -> "AppSettings":
@@ -374,6 +377,8 @@ class AppSettings:
             session_integrity_strict_permissions=_bool(
                 data.get("session_integrity_strict_permissions"), True
             ),
+            config_conformance_enabled=_bool(data.get("config_conformance_enabled"), True),
+            config_conformance_strict=_bool(data.get("config_conformance_strict"), True),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -425,6 +430,8 @@ class AppSettings:
             "data_lifecycle_dry_run": self.data_lifecycle_dry_run,
             "session_integrity_enabled": self.session_integrity_enabled,
             "session_integrity_strict_permissions": self.session_integrity_strict_permissions,
+            "config_conformance_enabled": self.config_conformance_enabled,
+            "config_conformance_strict": self.config_conformance_strict,
         }
 
 
@@ -454,6 +461,7 @@ def default_shortcuts() -> dict[str, str]:
         "health_report": "Ctrl+Shift+J",
         "data_lifecycle": "Ctrl+Shift+Y",
         "session_integrity": "Ctrl+Shift+O",
+        "config_conformance": "Ctrl+Shift+G",
     }
 
 

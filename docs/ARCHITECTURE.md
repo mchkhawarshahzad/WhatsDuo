@@ -1,4 +1,4 @@
-# Architecture decisions (Phases 1–9)
+# Architecture decisions (Phases 1–10)
 
 ## ADR-1 — Split the monolith into three layers
 
@@ -596,6 +596,36 @@ profile validity. This is not a backup/restore tool, signed attestation,
 security audit or live WhatsApp Web connection check; Phase 5b remains future
 work.
 
+## ADR-30 — User-initiated, bounded local configuration conformance audits
+
+**Context:** Phases 7–9 added local health, retention and profile-integrity
+audits, but a maintainer still had no single bounded view of config shape,
+shortcut collisions, known state schemas, local file modes, quarantine files
+and encrypted backup metadata. A useful view must not export config contents,
+decrypt backups, inspect Chromium profiles, touch chat content or become an
+automatic background job.
+
+**Decision:** add a pure, bounded `whatsduo/core/config_conformance.py` layer
+with format `whatsduo-config-conformance-v1`, a standalone no-Qt verifier CLI,
+a twelfth Command Center tab, five command-registry entries, an additive
+`Ctrl+Shift+G` shortcut, `OpenConfigConformance()` D-Bus slot and a
+Preferences → Config conformance tab. Config schema remains v2 with two
+additive settings. Dry-run is the default. Explicit apply normalises only
+known regular non-symlink local file modes to `0600` on POSIX with
+`O_NOFOLLOW` and `fchmod`; it never changes file contents, decrypts encrypted
+backups or deletes quarantine/backup files. Exports and validators enforce
+schema, size, bounds, policy/action/summary consistency, privacy flags,
+forbidden keys and account/workspace identifier redaction.
+
+**Consequences:** reports contain counts and fixed labels only, not
+account/workspace identifiers, config contents, chat content, credentials,
+URLs, encrypted backup filenames or absolute home paths. The verifier checks
+structure and privacy invariants, not every possible source vulnerability,
+live desktop behaviour or QtWebEngine profile validity. This is not a
+backup/restore tool, signed attestation, security audit or live WhatsApp Web
+connection check. No network request, telemetry, background job or new runtime
+dependency is added; Phase 5b remains future work.
+
 ## Remaining Phase 5 work (5b)
 
 * OS-level confined executable-plugin SDK and threat model; no plugin code
@@ -613,8 +643,9 @@ Phase 4b process-isolation and official-API-prototype sketches; ADR-21/22
 implement the Phase 5a signed-ecosystem foundation; ADR-23/27 implement the
 Phase 6/7 state, command, workspace, diagnostics, recovery, performance,
 routing, scheduling and health-report boundaries; ADR-28/29 implement the
-Phase 8/9 local retention and session-integrity boundaries. Their boundaries
-are documented in `docs/PHASE4B_IMPLEMENTATION.md`,
+Phase 8/9/10 local retention, session-integrity and config-conformance
+boundaries. Their boundaries are documented in `docs/PHASE4B_IMPLEMENTATION.md`,
 `docs/PHASE5_IMPLEMENTATION.md`, `docs/PHASE6_IMPLEMENTATION.md`,
 `docs/PHASE7_IMPLEMENTATION.md`, `docs/PHASE8_IMPLEMENTATION.md` and
-`docs/PHASE9_IMPLEMENTATION.md`.
+`docs/PHASE9_IMPLEMENTATION.md` and
+`docs/PHASE10_IMPLEMENTATION.md`.

@@ -1,5 +1,5 @@
 Package: whatsduo
-Version: 1.16.0
+Version: 1.17.0
 Section: net
 Priority: optional
 Architecture: all
@@ -29,5 +29,9 @@ Description: lightweight multi-account WhatsApp Web workspace for Linux
  normalisation only. Session data, cookies, caches, downloads, chat content,
  credentials, quarantine files and orphan directories are never deleted by
  retention or integrity tooling; Chromium profile contents are never read.
- Optional external AI requests are consent-gated and never read chats. See
+ Phase 10 adds local configuration and state conformance audits, a twelfth
+ Command Center tab, a standalone no-Qt CLI and explicit 0600 file-mode
+ normalisation only; encrypted backups are never decrypted and quarantine or
+ backup files are preserved. Optional external AI requests are consent-gated
+ and never read chats. See
  /usr/share/doc/whatsduo/ for the feature and restriction docs.

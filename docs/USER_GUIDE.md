@@ -1,4 +1,4 @@
-# WhatsDuo user guide (v1.16.0)
+# WhatsDuo user guide (v1.17.0)
 
 ## Install
 
@@ -25,7 +25,7 @@ by `requirements.txt` and the DEB dependencies.
 
 ```bash
 ./scripts/build-deb.sh
-sudo dpkg -i ./pkg/whatsduo_1.16.0_all.deb
+sudo dpkg -i ./pkg/whatsduo_1.17.0_all.deb
 sudo apt -f install -y          # resolve PyQt6 dependencies if needed
 whatsduo                        # or launch "WhatsDuo" from the app menu
 sudo dpkg -r whatsduo           # removal
@@ -45,7 +45,7 @@ the remote's `origin` URL.
 
 ```bash
 scripts/update-over-ssh.sh deploy@example.org /opt/WhatsDuo
-scripts/update-over-ssh.sh --ref v1.16.0 --skip-deps deploy@example.org /srv/whatsduo
+scripts/update-over-ssh.sh --ref v1.17.0 --skip-deps deploy@example.org /srv/whatsduo
 scripts/update-over-ssh.sh --dry-run deploy@example.org /srv/whatsduo
 ```
 
@@ -503,6 +503,8 @@ Default in-app shortcuts (editable in Preferences → Shortcuts):
 | Automation | `Ctrl+Shift+U` |
 | Local health report | `Ctrl+Shift+J` |
 | Local data lifecycle | `Ctrl+Shift+Y` |
+| Local session integrity | `Ctrl+Shift+O` |
+| Local config conformance | `Ctrl+Shift+G` |
 
 All of these can be changed in Preferences → Shortcuts. Ctrl/Cmd shortcuts are
 deliberately ignored while the chat page has keyboard focus so WhatsApp Web
@@ -538,7 +540,8 @@ Other methods: `Hide`, `SwitchTo <account-id>`, `OpenNotifications`,
 `CheckForUpdates`, `OpenCommandPalette`, `OpenCommandCenter`, `OpenWorkspaces`,
 `SwitchWorkspace <workspace-id>`, `OpenNetworkIntelligence`,
 `OpenSessionRecovery`, `OpenPerformance`, `OpenAutomation`,
-`OpenHealthReport`, `ResumeWorkspaceSchedule`, `Quit`. For example:
+`OpenHealthReport`, `OpenDataLifecycle`, `OpenSessionIntegrity`,
+`OpenConfigConformance`, `ResumeWorkspaceSchedule`, `Quit`. For example:
 
 ```bash
 gdbus call --session --dest org.whatsduo.WhatsDuo \
@@ -837,6 +840,70 @@ python3 scripts/verify-session-integrity.py \
 
 # Explicit apply mode; dry-run remains the default without --apply.
 python3 scripts/verify-session-integrity.py \
+  --root ~/.local/share/WhatsDuo --apply \
+  --generate-json applied.json
+```
+
+The verifier checks the JSON schema, size/item bounds, required sections,
+policy/action/summary consistency, privacy flags, forbidden keys/strings and
+account or workspace identifier patterns. For Markdown it checks required
+sections and the same privacy invariants. A tampered or privacy-violating
+report produces a non-zero exit code. The report is a local audit, not a
+backup/restore tool, signed attestation, security audit, live WhatsApp
+connection check or proof that a QtWebEngine profile is valid.
+
+## Local configuration & state conformance (Phase 10)
+
+The **Config Conformance** tab (Command Center → Config Conformance or
+`Ctrl+Shift+G`) audits the shape of WhatsDuo's own configuration and local
+state files. It is user-initiated, point-in-time and local-only: dry-run is the
+default, no background job runs, and no network request, telemetry or external
+sync is added. The audit inspects configuration shape, typed settings,
+shortcut keys, known local JSON state schemas and file modes, plus quarantine
+filenames and encrypted backup file metadata only — never Chromium profile
+contents, cookies, caches, chat content, DOM state, credentials or encrypted
+backup plaintext.
+
+Press **Preview conformance** to generate a
+`whatsduo-config-conformance-v1` report. The panel shows the active policy,
+bounded local file rows, configuration findings, state schemas, preserved
+backup/quarantine entries, planned file-mode actions and a redacted Markdown
+preview. **Export JSON** and **Export Markdown** write a validated `0600`
+report to a location you choose; **Verify an existing report** checks an
+offline JSON or Markdown report for schema, bounds, summary consistency and
+privacy invariants.
+
+Press **Normalize file modes** only when you want to normalise known local
+file permissions. The app asks for confirmation and changes known regular
+file modes to `0600` on POSIX only. It never reads or modifies file contents,
+Chromium profile data, cookies, caches, downloads, chat content or
+credentials; it never decrypts encrypted backups and never deletes quarantine
+or backup files. Symlinked or non-regular paths are reported and left
+untouched. Reports contain counts and fixed labels only — no account/workspace
+identifiers, notification bodies, secrets, URLs, absolute home paths, backup
+filenames or config contents.
+
+Preferences → Config conformance exposes additive **Enable local
+configuration conformance audits** and **Report group/world-accessible known
+local files** settings plus a button that opens the panel. Config schema
+remains v2; existing configs receive safe defaults. The `Ctrl+Shift+G`
+shortcut, five command-palette entries, Command Center/Tools menu actions and
+D-Bus `OpenConfigConformance()` open local views without generating, applying
+or sending anything automatically.
+
+### Audit or normalize file modes without the GUI
+
+`scripts/verify-config-conformance.py` imports only the pure-Python layer, so
+it works with PyQt6 unavailable:
+
+```bash
+python3 scripts/verify-config-conformance.py \
+  --root ~/.local/share/WhatsDuo \
+  --generate-json report.json --generate-markdown report.md \
+  --verify report.json report.md
+
+# Explicit apply mode; dry-run remains the default without --apply.
+python3 scripts/verify-config-conformance.py \
   --root ~/.local/share/WhatsDuo --apply \
   --generate-json applied.json
 ```

@@ -4,10 +4,10 @@ A lightweight, privacy-focused **Linux messaging workspace** for multiple
 WhatsApp Web accounts — not just a browser wrapper. Built with Python and
 PyQt6/QtWebEngine.
 
-> Version 1.16.0 is the **Phase 9 local session isolation & profile integrity audit**
+> Version 1.17.0 is the **Phase 10 local configuration & state conformance audit**
 > release (Phase 1 shipped as 1.7.0, Phase 2 as 1.8.0, Phase 3 as 1.9.0,
 > Phase 4a as 1.10.0, Phase 4b as 1.11.0, Phase 5a as 1.12.0, Phase 6 as
-> 1.13.0, Phase 7 as 1.14.0 and Phase 8 as 1.15.0). See
+> 1.13.0, Phase 7 as 1.14.0, Phase 8 as 1.15.0 and Phase 9 as 1.16.0). See
 > [`docs/ASSESSMENT.md`](docs/ASSESSMENT.md) for the full architecture review
 > and roadmap, and
 > [`docs/PHASE1_IMPLEMENTATION.md`](docs/PHASE1_IMPLEMENTATION.md),
@@ -19,7 +19,8 @@ PyQt6/QtWebEngine.
 > [`docs/PHASE6_IMPLEMENTATION.md`](docs/PHASE6_IMPLEMENTATION.md), and
 > [`docs/PHASE7_IMPLEMENTATION.md`](docs/PHASE7_IMPLEMENTATION.md), and
 > [`docs/PHASE8_IMPLEMENTATION.md`](docs/PHASE8_IMPLEMENTATION.md), and
-> [`docs/PHASE9_IMPLEMENTATION.md`](docs/PHASE9_IMPLEMENTATION.md) for
+> [`docs/PHASE9_IMPLEMENTATION.md`](docs/PHASE9_IMPLEMENTATION.md), and
+> [`docs/PHASE10_IMPLEMENTATION.md`](docs/PHASE10_IMPLEMENTATION.md) for
 > exactly what was added, tested and deferred in each phase.
 
 ## Features
@@ -113,6 +114,16 @@ PyQt6/QtWebEngine.
   cookies, caches, chat content and credentials are never read or modified;
   quarantine files and orphan directories are preserved. No network request,
   telemetry or background job is added.
+- **Local configuration conformance (Phase 10)** — user-initiated, bounded
+  audits of configuration shape, typed settings, shortcut keys, known local
+  JSON state schemas, file modes, quarantine files and encrypted backup
+  metadata; dry-run by default with explicit `0600` known-file permission
+  normalisation, a twelfth Command Center **Config Conformance** tab,
+  JSON/Markdown reports and a standalone no-Qt CLI with `Ctrl+Shift+G`,
+  command, D-Bus and Preferences integration. Encrypted backups are never
+  decrypted; file contents, Chromium profile contents, cookies, caches, chat
+  content and credentials are never read or modified; quarantine and backup
+  files are preserved. No network request, telemetry or background job is added.
 - **Local automation (Phase 6)** — priority-based notification routing over
   observable context only, per-workspace notification policy/account mute,
   timezone-aware schedules with deterministic conflict handling and manual
@@ -166,7 +177,7 @@ checkout over SSH* (`scripts/update-over-ssh.sh`).
 
 ```bash
 ./scripts/build-deb.sh
-sudo dpkg -i ./pkg/whatsduo_1.16.0_all.deb && sudo apt -f install -y
+sudo dpkg -i ./pkg/whatsduo_1.17.0_all.deb && sudo apt -f install -y
 ```
 
 Flatpak, Snap, RPM, Arch and AppImage recipes live in `packaging/` and are

@@ -35,7 +35,7 @@ Options:
 
 Examples:
   scripts/update-over-ssh.sh deploy@example.org /opt/WhatsDuo
-  scripts/update-over-ssh.sh --ref v1.16.0 --skip-deps deploy@example.org /srv/whatsduo
+  scripts/update-over-ssh.sh --ref v1.17.0 --skip-deps deploy@example.org /srv/whatsduo
   scripts/update-over-ssh.sh --dry-run deploy@example.org /srv/whatsduo
 
 The remote checkout must have no uncommitted or untracked changes. SSH key

@@ -120,6 +120,7 @@ class OverviewPanel(QWidget):
             ("Health report", "open_health"),
             ("Data lifecycle", "open_data_lifecycle"),
             ("Session integrity", "open_session_integrity"),
+            ("Config conformance", "open_config_conformance"),
             ("Privacy", "open_privacy"),
             ("Preferences", "open_preferences"),
         ]
@@ -1416,7 +1417,15 @@ class PrivacyPanel(QWidget):
             "chat content or credentials. Explicit permission normalisation "
             "changes expected directory modes to 0700 on POSIX only, never "
             "file contents; quarantine files and orphan profile directories "
-            "are preserved."
+            "are preserved.\n\n"
+            "Phase 10 configuration conformance audits inspect configuration "
+            "shape, typed settings, shortcut keys, bounded local JSON state "
+            "metadata, file modes, quarantine filenames and encrypted backup "
+            "metadata only. They never decrypt backups, read backup plaintext, "
+            "read Chromium profile contents, cookies, caches, chat content or "
+            "credentials. Explicit apply normalises known local file modes to "
+            "0600 on POSIX and never modifies file contents or deletes "
+            "quarantine or backup files."
         )
         layout.addWidget(text, 1)
         layout.addLayout(button_row(

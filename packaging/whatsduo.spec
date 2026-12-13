@@ -1,6 +1,6 @@
 # Fedora/RPM spec — STARTING POINT, not yet CI-tested.
 Name:           whatsduo
-Version:        1.16.0
+Version:        1.17.0
 Release:        1%{?dist}
 Summary:        Lightweight multi-account WhatsApp Web workspace
 License:        MIT
@@ -30,9 +30,11 @@ and bounded history retention controls, a tenth Command Center tab, a standalone
 no-Qt CLI, JSON/Markdown audit reports and explicit dry-run/apply modes. Phase 9
 adds user-initiated local session integrity audits, an eleventh Command Center
 tab, a standalone no-Qt CLI and explicit directory-permission normalisation
-only. Chromium profile contents are never read; quarantine files and orphan
-directories are preserved. No chat content, DOM access, JavaScript injection,
-TLS bypass, network request or telemetry is added.
+only. Phase 10 adds user-initiated local configuration and state conformance
+audits, a twelfth Command Center tab, a standalone no-Qt CLI and explicit
+file-mode normalisation only. Encrypted backups are never decrypted; quarantine
+and backup files are preserved. No chat content, DOM access, JavaScript
+injection, TLS bypass, network request or telemetry is added.
 
 %prep
 %autosetup
@@ -61,6 +63,12 @@ install -Dm644 README.md %{buildroot}%{_docdir}/whatsduo/README.md
 %{_docdir}/whatsduo/README.md
 
 %changelog
+* Fri Dec 11 2026 SamraLabs - 1.17.0-1
+- Phase 10: local configuration and state conformance audits, a twelfth
+  Command Center tab, standalone no-Qt CLI, JSON/Markdown audit reports,
+  explicit file-mode normalisation, D-Bus/shortcut/Preferences integration,
+  refreshed signed example release metadata and docs.
+
 * Fri Dec 11 2026 SamraLabs - 1.16.0-1
 - Phase 9: local session isolation and profile integrity audits, an eleventh
   Command Center tab, standalone no-Qt CLI, JSON/Markdown audit reports,
