@@ -34,6 +34,7 @@ from ..core.releases import validate_manifest_url
 from ..core.security import SecretStore, hash_pin
 from ..providers.ai import AI_PROVIDER_IDS, AI_PROVIDER_LABELS
 from ..desktop.autostart import AutostartManager
+from .phase6_widgets import add_scrollable_tab
 
 DAY_LABELS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 # ``toggle_sidebar`` is kept as the config key for compatibility; the UI is a
@@ -231,22 +232,36 @@ class PreferencesDialog(QDialog):
         self.on_open_config_conformance = on_open_config_conformance
         self.settings = config.settings
         self.setWindowTitle("WhatsDuo preferences")
-        self.setMinimumSize(560, 520)
+        # Tabs are independently scrollable so dense pages (especially the
+        # shortcut editor) remain usable on smaller displays.
+        self.setMinimumSize(640, 520)
+        self.resize(760, 620)
 
         tabs = QTabWidget()
-        tabs.addTab(self._general_tab(), "General")
-        tabs.addTab(self._notifications_tab(), "Notifications")
-        tabs.addTab(self._downloads_tab(), "Downloads")
-        tabs.addTab(self._security_tab(), "Security")
-        tabs.addTab(self._ai_tab(), "AI")
-        tabs.addTab(self._shortcuts_tab(), "Shortcuts")
-        tabs.addTab(self._network_tab(), "Network")
-        tabs.addTab(self._intelligence_tab(), "Intelligence")
-        tabs.addTab(self._health_tab(), "Health")
-        tabs.addTab(self._data_tab(), "Data")
-        tabs.addTab(self._sessions_tab(), "Sessions")
-        tabs.addTab(self._config_conformance_tab(), "Config conformance")
-        tabs.addTab(self._about_tab(), "About")
+        tabs.setObjectName("PreferencesTabs")
+        tabs.setUsesScrollButtons(True)
+        tabs.setElideMode(Qt.TextElideMode.ElideNone)
+        for label, page in (
+            ("General", self._general_tab()),
+            ("Notifications", self._notifications_tab()),
+            ("Downloads", self._downloads_tab()),
+            ("Security", self._security_tab()),
+            ("AI", self._ai_tab()),
+            ("Shortcuts", self._shortcuts_tab()),
+            ("Network", self._network_tab()),
+            ("Intelligence", self._intelligence_tab()),
+            ("Health", self._health_tab()),
+            ("Data", self._data_tab()),
+            ("Sessions", self._sessions_tab()),
+            ("Config conformance", self._config_conformance_tab()),
+            ("About", self._about_tab()),
+        ):
+            add_scrollable_tab(
+                tabs, page, label,
+                minimum_width=520, maximum_width=1100,
+                minimum_height=260, maximum_height=1200,
+            )
+        self.tabs = tabs
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel

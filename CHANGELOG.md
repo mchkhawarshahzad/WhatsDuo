@@ -5,6 +5,27 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+### Fixed
+- **Command Center signal lifetime**: Performance and Recovery panels now use
+  QObject-bound service slots instead of `self`-capturing lambdas, preventing
+  `RuntimeError: wrapped C/C++ object of type QLabel has been deleted` and an
+  abort after the dialog is closed. Main-window tray/theme signals are also
+  context-bound; Network panel slots are covered by regression tests.
+- **Dense dialog layout**: every Command Center tab, Preferences page and
+  nested Automation subtab is now a bounded, resizable scroll area. Tab strips
+  use scroll buttons without elision, dialogs have smaller usable minimums, and
+  Save/Close buttons stay visible outside the scrolled content.
+- **Workspace geometry**: the window Width/Height spin boxes no longer shadow
+  `QWidget.width()` / `QWidget.height()`.
+
+### Tests and docs
+- Added `tests/test_ui_lifetime_qt.py` for service emissions after individual
+  panel and whole-dialog deletion, scroll-safe layouts, wrapped-panel
+  refresh/save flows and bounded scroll-wrapper sizes; updated Phase 7–10 Qt
+  tests for wrapped tabs.
+- Added `docs/UI_LIFETIME_AND_LAYOUT_FIX.md` and refreshed the user guide and
+  testing strategy. No version bump or signed-release change is included.
+
 ## [1.17.0] — 2026-12-11 — Phase 10: Local configuration & state conformance audit
 
 ### Added

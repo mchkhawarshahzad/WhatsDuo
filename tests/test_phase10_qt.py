@@ -101,7 +101,7 @@ def test_command_center_has_twelfth_conformance_tab(qapp, tmp_path):
     assert dialog.tabs.tabText(dialog.tab_indices["Config Conformance"]) == "Config Conformance"
     dialog.open_tab("Config Conformance")
     assert dialog.tabs.tabText(dialog.tabs.currentIndex()) == "Config Conformance"
-    panel = dialog.tabs.currentWidget()
+    panel = dialog.panel("Config Conformance")
     assert isinstance(panel, ConfigConformancePanel)
     assert panel.generate() == report
     assert panel.files_table.rowCount() > 0

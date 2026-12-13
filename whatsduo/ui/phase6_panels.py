@@ -30,8 +30,8 @@ from ..core.phase6 import (
     NotificationRule, RecoveryPolicy, ScheduleRule, WorkspaceProfile,
 )
 from .phase6_widgets import (
-    Card, EmptyState, Heading, MutedLabel, StatusPill, button_row, fill_table,
-    format_bytes, format_timestamp,
+    Card, EmptyState, Heading, MutedLabel, StatusPill, add_scrollable_tab,
+    button_row, fill_table, format_bytes, format_timestamp,
 )
 
 DAY_LABELS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -253,10 +253,10 @@ class WorkspacePanel(QWidget):
         layout_form.addRow("", self.always_on_top)
         layout_form.addRow("", self.navbar_expanded)
         layout_form.addRow("", self.maximized)
-        self.width = QSpinBox(); self.width.setRange(640, 3840)
-        self.height = QSpinBox(); self.height.setRange(480, 2160)
-        layout_form.addRow("Width", self.width)
-        layout_form.addRow("Height", self.height)
+        self.width_spin = QSpinBox(); self.width_spin.setRange(640, 3840)
+        self.height_spin = QSpinBox(); self.height_spin.setRange(480, 2160)
+        layout_form.addRow("Width", self.width_spin)
+        layout_form.addRow("Height", self.height_spin)
         form.addRow(layout_group)
         self.shortcuts = QPlainTextEdit()
         self.shortcuts.setPlaceholderText("One override per line, e.g.\nnext_account = Alt+Down")
@@ -360,8 +360,8 @@ class WorkspacePanel(QWidget):
             self.always_on_top.setChecked(bool(window_layout.get("always_on_top", False)))
             self.navbar_expanded.setChecked(bool(window_layout.get("navbar_expanded", True)))
             self.maximized.setChecked(bool(window_layout.get("maximized", False)))
-            self.width.setValue(int(window_layout.get("width", 1240) or 1240))
-            self.height.setValue(int(window_layout.get("height", 780) or 780))
+            self.width_spin.setValue(int(window_layout.get("width", 1240) or 1240))
+            self.height_spin.setValue(int(window_layout.get("height", 780) or 780))
             self.shortcuts.setPlainText("\n".join(f"{k} = {v}" for k, v in profile.shortcuts.items()))
         else:
             self.shortcuts.setPlainText("")
@@ -398,8 +398,8 @@ class WorkspacePanel(QWidget):
             "always_on_top": self.always_on_top.isChecked(),
             "navbar_expanded": self.navbar_expanded.isChecked(),
             "maximized": self.maximized.isChecked(),
-            "width": self.width.value(),
-            "height": self.height.value(),
+            "width": self.width_spin.value(),
+            "height": self.height_spin.value(),
         }
         profile.shortcuts = _shortcut_overrides(self.shortcuts.toPlainText())
         profile.updated_at = dt.datetime.now(dt.timezone.utc).timestamp()
@@ -732,13 +732,23 @@ class RecoveryPanel(QWidget):
             "and successful recovery. A stable ready page resets the incident."
         ))
         if self.service is not None:
+            # Connect to QObject-bound slots. Qt automatically drops these
+            # connections when this panel is destroyed; a lambda that captures
+            # ``self`` would keep the Python wrapper alive after its C++ labels
+            # are gone and crash on the next service emission.
             for signal in (getattr(self.service, "historyChanged", None), getattr(self.service, "eventRecorded", None)):
                 if signal is not None and hasattr(signal, "connect"):
-                    signal.connect(lambda *_: self.refresh())
+                    signal.connect(self._on_history_changed)
             failure = getattr(self.service, "failure", None)
             if failure is not None and hasattr(failure, "connect"):
-                failure.connect(lambda account_id, reason: self.status.set_state("error", f"Recovery limit for {account_id}: {reason}"))
+                failure.connect(self._on_failure)
         self.refresh()
+
+    def _on_history_changed(self, *_args: Any) -> None:
+        self.refresh()
+
+    def _on_failure(self, account_id: Any, reason: Any) -> None:
+        self.status.set_state("error", f"Recovery limit for {account_id}: {reason}")
 
     def _button(self, label: str, callback: Callable) -> QPushButton:
         button = QPushButton(label)
@@ -856,7 +866,13 @@ class PerformancePanel(QWidget):
         if self.service is not None:
             signal = getattr(self.service, "sampleReady", None)
             if signal is not None and hasattr(signal, "connect"):
-                signal.connect(lambda *_: self.refresh())
+                # A bound QObject slot is disconnected with the widget. The old
+                # lambda kept this panel alive after its C++ QLabels were
+                # deleted, producing a RuntimeError on the next sample.
+                signal.connect(self._on_sample_ready)
+        self.refresh()
+
+    def _on_sample_ready(self, *_args: Any) -> None:
         self.refresh()
 
     def _button(self, label: str, callback: Callable) -> QPushButton:
@@ -1362,6 +1378,8 @@ class AutomationPanel(QWidget):
             "content, tokens or WhatsApp internal connection state."
         ))
         tabs = QTabWidget()
+        tabs.setUsesScrollButtons(True)
+        tabs.setElideMode(Qt.TextElideMode.ElideNone)
         accounts_getter = callbacks.get("accounts", list) if callbacks else list
         workspaces_getter = callbacks.get("workspaces", list) if callbacks else list
         self.routing = RoutingPanel(
@@ -1371,8 +1389,16 @@ class AutomationPanel(QWidget):
             getattr(services, "schedules", None), getattr(services, "scheduler", None),
             workspaces_getter, callbacks, self,
         )
-        tabs.addTab(self.routing, "Notification routing")
-        tabs.addTab(self.scheduler, "Workspace scheduler")
+        add_scrollable_tab(
+            tabs, self.routing, "Notification routing",
+            minimum_width=820, maximum_width=1200, minimum_height=420,
+            maximum_height=1200,
+        )
+        add_scrollable_tab(
+            tabs, self.scheduler, "Workspace scheduler",
+            minimum_width=820, maximum_width=1200, minimum_height=420,
+            maximum_height=1200,
+        )
         layout.addWidget(tabs, 1)
 
     def refresh(self) -> None:

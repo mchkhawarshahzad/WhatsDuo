@@ -154,7 +154,7 @@ context-aware suggestions appear when the search box is empty. The palette is
 driven by a central command registry: it does not hard-code dialogs or actions,
 and unavailable commands are omitted.
 
-The **Command Center** menu (or `Ctrl+Shift+K`) opens ten tabs:
+The **Command Center** menu (or `Ctrl+Shift+K`) opens twelve tabs:
 
 | Tab | What it contains |
 | --- | --- |
@@ -166,8 +166,15 @@ The **Command Center** menu (or `Ctrl+Shift+K`) opens ten tabs:
 | Automation | Notification routing rules and timezone-aware workspace schedules |
 | Health Report | Generate, inspect, export and verify bounded local JSON/Markdown health reports |
 | Data Lifecycle | Preview, apply, export and verify bounded local history retention controls |
+| Session Integrity | Dry-run local profile/directory integrity audit and explicit permission normalisation |
+| Config Conformance | Bounded configuration, shortcut, local state and file-mode conformance audit |
 | Privacy | Local-state paths, explicit capability boundaries and links to the restriction/user guides |
-| Settings | Current Phase 6/7/8 policy limits and the Preferences → Intelligence/Health/Data tabs |
+| Settings | Current Phase 6–10 policy limits and the related Preferences tabs |
+
+Every tab scrolls independently on small displays; use the tab-strip arrow
+buttons when there are more tabs than fit. Preferences pages use the same
+scroll-safe layout, so dense forms such as Shortcuts remain fully reachable
+while Save/Cancel stay visible.
 
 Diagnostics, reports and exports are local. No tab reads WhatsApp chat content,
 injects JavaScript, infers login/connection state, disables TLS verification or
@@ -933,5 +940,7 @@ connection check or proof that a QtWebEngine profile is valid.
 | Session keeps asking for QR | Check the `0700` profile directory still exists and was not cleared by "Clear caches and session data" |
 | Corrupt config | The app quarantines it as `config.json.corrupt-<timestamp>` and starts with defaults; your old file is kept |
 | Plugin will not enable | Install a signed `.wdplugin` with a compatible app-version range; tick every declared permission checkbox; check the package has not been modified after installation |
+| Command Center/Preferences controls overlap or are clipped | Resize the dialog; each tab now scrolls independently and the tab strip shows arrow buttons when needed. The Save/Close buttons remain outside the scrolled page |
+| App aborts after closing the Command Center | This build connects long-lived service signals to QObject-bound panel slots, so closed panels no longer receive samples. No configuration change is needed |
 | Signed theme looks wrong | Use **Restore built-in theme** in Plugins & themes, or change the built-in theme in Preferences; only bounded hex tokens from verified packages are applied |
 | Update check does nothing | Configure a non-empty HTTPS manifest URL, then press **Check now**. An invalid signature or HTTP error shows a sanitised warning; nothing is downloaded |

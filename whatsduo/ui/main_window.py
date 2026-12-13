@@ -454,13 +454,17 @@ class MainWindow(QMainWindow):
             if hasattr(self.tray, "lockRequested"):
                 self.tray.lockRequested.connect(self.lock)
             if hasattr(self.tray, "workspaceRequested"):
-                self.tray.workspaceRequested.connect(
-                    lambda workspace_id: self.apply_workspace(workspace_id, manual=True)
-                )
+                self.tray.workspaceRequested.connect(self._on_tray_workspace_requested)
         if self.theme is not None:
-            self.theme.changed.connect(lambda _tokens: self._refresh_account_buttons())
+            self.theme.changed.connect(self._on_theme_changed)
         if self.reminder_scheduler is not None and hasattr(self.reminder_scheduler, "reminderDue"):
             self.reminder_scheduler.reminderDue.connect(self._on_reminder_due)
+
+    def _on_tray_workspace_requested(self, workspace_id: Any) -> None:
+        self.apply_workspace(workspace_id, manual=True)
+
+    def _on_theme_changed(self, *_tokens: Any) -> None:
+        self._refresh_account_buttons()
 
     # -- Phase 6: command centre, workspaces and local intelligence --------
     def _setup_phase6(self) -> None:
