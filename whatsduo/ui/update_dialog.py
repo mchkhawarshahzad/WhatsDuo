@@ -63,9 +63,10 @@ class UpdateDialog(QDialog):
         self.open_button = QPushButton("Open verified release page")
         self.open_button.setEnabled(False)
         self.open_button.clicked.connect(self._open_release)
-        self.result = QPlainTextEdit()
-        self.result.setReadOnly(True)
-        self.result.setPlaceholderText(
+        # `result` is QDialog.result(); keep the text view under a distinct name.
+        self.result_view = QPlainTextEdit()
+        self.result_view.setReadOnly(True)
+        self.result_view.setPlaceholderText(
             f"Current version: {__version__}. No update check has been performed."
         )
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
@@ -81,7 +82,7 @@ class UpdateDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(intro)
         layout.addLayout(row)
-        layout.addWidget(self.result, 1)
+        layout.addWidget(self.result_view, 1)
         layout.addLayout(actions)
         layout.addWidget(buttons)
 
@@ -95,12 +96,12 @@ class UpdateDialog(QDialog):
             result = verify_signed_release(payload, self.trusted_keys, __version__)
         except (ValueError, SignatureError, ReleaseError) as exc:
             QMessageBox.warning(self, "Update check", str(exc))
-            self.result.setPlainText(f"Update check failed: {exc}")
+            self.result_view.setPlainText(f"Update check failed: {exc}")
             return
         self.settings.update_manifest_url = clean_url
         if self.on_change:
             self.on_change()
-        self.result.setPlainText(json.dumps(result.to_dict(), indent=2, sort_keys=True))
+        self.result_view.setPlainText(json.dumps(result.to_dict(), indent=2, sort_keys=True))
         self.verified_url = result.release_url
         self.open_button.setEnabled(True)
 

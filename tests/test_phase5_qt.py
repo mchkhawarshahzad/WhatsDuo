@@ -156,7 +156,7 @@ def test_update_dialog_verifies_before_showing_metadata(qapp, monkeypatch):
     dialog.check()
     assert changes == [True]
     assert settings.update_manifest_url == "http://127.0.0.1/current.json"
-    assert '"signature_verified": true' in dialog.result.toPlainText()
+    assert '"signature_verified": true' in dialog.result_view.toPlainText()
     assert dialog.open_button.isEnabled() is True
     assert dialog.verified_url.startswith("https://")
 

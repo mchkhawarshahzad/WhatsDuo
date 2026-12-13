@@ -17,6 +17,18 @@ All notable changes to this project are documented here. Versions follow
   Save/Close buttons stay visible outside the scrolled content.
 - **Workspace geometry**: the window Width/Height spin boxes no longer shadow
   `QWidget.width()` / `QWidget.height()`.
+- **Phase 1–10 signal-lifetime gaps**: application-wide style hints, download
+  requests, web-notification close events, diagnostic worker signals and the
+  isolated-worker retry timer now use bound QObject slots or weak context
+  callbacks. The shared `weak_slot()` helper checks `sip.isdeleted()` so a
+  surviving Python wrapper cannot call a deleted C++ object; the reminder timer
+  also uses a bound slot.
+- **Qt API shadowing**: `DownloadCard`'s size label and `UpdateDialog`'s result
+  view are now `size_label` and `result_view`, preserving `QWidget.size()` and
+  `QDialog.result()`.
+- **Documentation drift**: refreshed README ADR range and implementation-doc
+  table, corrected ADR-28/29/30 references, added ADR-31 and updated the
+  assessment/testing strategy for the gap audit.
 
 ### Tests and docs
 - Added `tests/test_ui_lifetime_qt.py` for service emissions after individual
@@ -25,6 +37,11 @@ All notable changes to this project are documented here. Versions follow
   tests for wrapped tabs.
 - Added `docs/UI_LIFETIME_AND_LAYOUT_FIX.md` and refreshed the user guide and
   testing strategy. No version bump or signed-release change is included.
+- Added `whatsduo/desktop/signal_lifetime.py`,
+  `tests/test_phase1_10_gap_audit_core.py`,
+  `tests/test_phase1_10_gap_audit_qt.py`, `docs/PHASE1_10_GAP_AUDIT.md` and
+  ADR-31 for the Phase 1–10 gap audit. Phase 5b remains deferred; this is not a
+  new phase, version release or signed-release regeneration.
 
 ## [1.17.0] — 2026-12-11 — Phase 10: Local configuration & state conformance audit
 

@@ -34,6 +34,7 @@ from ..core.notification_history import NotificationDraft, NotificationHistory, 
 from ..core.notification_routing import (
     NotificationRouter, RoutingContext, RoutingDecision,
 )
+from .signal_lifetime import weak_slot
 from .sounds import SoundPlayer
 
 log = logging.getLogger(__name__)
@@ -321,7 +322,10 @@ class NotificationService(QObject):
             closed = getattr(web_notification, "closed", None)
             if closed is not None:
                 try:
-                    closed.connect(lambda _nid=notification_id: self._forget(_nid))
+                    # The web notification can outlive this service. A weak
+                    # context callback prevents a late close from calling into
+                    # a deleted QObject.
+                    closed.connect(weak_slot(self, "_forget", notification_id))
                 except Exception:
                     pass
             # Bound the map in case a daemon never emits NotificationClosed.

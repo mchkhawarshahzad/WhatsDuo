@@ -49,6 +49,8 @@ machines without a usable Qt runtime. CI runs the same command
 | `test_phase10_core.py` | pure config conformance policy, bounded reports, configuration/shortcut/schema/file-mode findings, quarantine/backup metadata, dry-run/apply safety, symlink refusal, atomic `0600` exports, privacy invariants and validator rejection cases |
 | `test_phase10_qt.py` | offscreen twelfth Command Center tab, conformance panel rendering, Preferences integration, command/shortcut/D-Bus wiring and user-confirmed export/apply/verify flows |
 | `test_ui_lifetime_qt.py` | offscreen service-signal emissions after panel and whole-dialog deletion, context-bound slot guards, scrollable Command Center/Automation/Preferences layouts, wrapped-panel refresh/save flows and bounded scroll-wrapper sizes |
+| `test_phase1_10_gap_audit_core.py` | pure weak-slot semantics, source guards against long-lived signal lambdas, QWidget API-shadowing guards and current ADR/documentation references |
+| `test_phase1_10_gap_audit_qt.py` | offscreen deletion of theme/download/notification/diagnostic receivers before late signal emission, weak-slot `sip.isdeleted()` handling, and callable `DownloadCard.size()` / `UpdateDialog.result()` APIs |
 
 Also: `python -m compileall -q whatsduo whatsduo.py windows` (syntax check),
 `bash -n` on shell recipes, `./scripts/verify-ecosystem.py` for bundled signed

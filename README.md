@@ -203,7 +203,7 @@ when the Qt runtime is unavailable. Manual desktop checklist:
 | Document | Contents |
 | --- | --- |
 | `docs/ASSESSMENT.md` | Existing feature inventory, gap analysis, architecture review, priority matrix, roadmap, config changes, security assessment, performance plan, testing strategy |
-| `docs/ARCHITECTURE.md` | Architecture decision records (ADR-1 … ADR-27) and remaining Phase 5b design work |
+| `docs/ARCHITECTURE.md` | Architecture decision records (ADR-1 … ADR-31) and remaining Phase 5b design work |
 | `docs/RESTRICTIONS.md` | Exactly what WhatsApp Web / QtWebEngine do and do not expose |
 | `docs/PHASE1_IMPLEMENTATION.md` | Phase 1 files, implementation details, dependencies, tests, limitations and docs per feature |
 | `docs/PHASE2_IMPLEMENTATION.md` | Phase 2 files, implementation details, dependencies, tests, limitations and docs per feature |
@@ -213,6 +213,11 @@ when the Qt runtime is unavailable. Manual desktop checklist:
 | `docs/PHASE5_IMPLEMENTATION.md` | Phase 5a signed declarative ecosystem, capability-gated manager/UI, explicit verified update checks, D-Bus activation and packaging validation: files, details, dependencies, tests, limitations and docs per feature |
 | `docs/PHASE6_IMPLEMENTATION.md` | Phase 6 command registry/palette, workspace profiles, diagnostics, recovery, performance, notification routing, schedules, Qt/D-Bus integration, tests and limitations |
 | `docs/PHASE7_IMPLEMENTATION.md` | Phase 7 local health report domain, JSON/Markdown exports, standalone verifier, Qt/D-Bus/Preferences integration, privacy invariants, tests and limitations |
+| `docs/PHASE8_IMPLEMENTATION.md` | Phase 8 bounded local history retention, dry-run/apply audit plan, standalone verifier, Qt/D-Bus/Preferences integration, tests and limitations |
+| `docs/PHASE9_IMPLEMENTATION.md` | Phase 9 local session/profile integrity audit, explicit directory-permission normalisation, standalone verifier, tests and limitations |
+| `docs/PHASE10_IMPLEMENTATION.md` | Phase 10 local configuration/state conformance audit, explicit known-file permission normalisation, standalone verifier, tests and limitations |
+| `docs/UI_LIFETIME_AND_LAYOUT_FIX.md` | Command Center signal-lifetime crash fix and bounded scroll-safe Command Center/Preferences layouts |
+| `docs/PHASE1_10_GAP_AUDIT.md` | Phase 1–10 gap audit, context-safe signal lifetime fixes, Qt API shadowing fixes, regression tests and validation |
 | `docs/USER_GUIDE.md` | Installation, configuration, shortcuts, D-Bus commands, troubleshooting |
 | `docs/TESTING.md` | Automated + manual test strategy |
 | `CHANGELOG.md` | Version history |

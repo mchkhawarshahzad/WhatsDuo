@@ -56,7 +56,13 @@ class ThemeManager(QObject):
         self.tokens = dict(DARK)
         hints = QApplication.styleHints() if QApplication.instance() else None
         if hints is not None and hasattr(hints, "colorSchemeChanged"):
-            hints.colorSchemeChanged.connect(lambda *_: self.apply())
+            # QStyleHints is application-wide and can outlive this QObject. A
+            # bound slot is disconnected automatically when the manager dies;
+            # a lambda would keep calling apply() on deleted C++ state.
+            hints.colorSchemeChanged.connect(self._on_color_scheme_changed)
+
+    def _on_color_scheme_changed(self, *_args: Any) -> None:
+        self.apply()
 
     def system_is_dark(self) -> bool:
         app = QApplication.instance()

@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import sys
+import weakref
 from pathlib import Path
 from typing import Any
 
@@ -159,7 +160,15 @@ def main(argv: list[str] | None = None) -> int:
         retry_attempts[0] += 1
         retry_timer.start(delay_ms)
 
-    retry_timer.timeout.connect(lambda: view.load(QUrl(plan.url)))
+    view_ref = weakref.ref(view)
+    retry_url = QUrl(plan.url)
+
+    def reload_after_retry() -> None:
+        widget = view_ref()
+        if widget is not None:
+            widget.load(retry_url)
+
+    retry_timer.timeout.connect(reload_after_retry)
 
     def on_load_finished(ok: bool) -> None:
         _emit({

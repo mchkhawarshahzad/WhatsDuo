@@ -306,9 +306,12 @@ bounded configuration-shape/settings/shortcut/state-schema/file-mode/
 quarantine/backup-metadata inspection, explicit known-file permission
 normalisation, a twelfth Command Center Config Conformance tab, a standalone
 no-Qt CLI, JSON/Markdown reports, additive settings and strict privacy
-invariants; see `docs/PHASE10_IMPLEMENTATION.md`. Phase 5b remains future
-work: OS-confined executable plugins, a network marketplace, signed
-production binaries/releases and automatic updates.
+invariants; see `docs/PHASE10_IMPLEMENTATION.md`. A subsequent Phase 1–10 gap
+audit closed remaining stale signal-lifetime and Qt API-shadowing gaps and
+refreshed ADR/documentation references; see
+`docs/UI_LIFETIME_AND_LAYOUT_FIX.md` and `docs/PHASE1_10_GAP_AUDIT.md`.
+Phase 5b remains future work: OS-confined executable plugins, a network
+marketplace, signed production binaries/releases and automatic updates.
 
 ---
 

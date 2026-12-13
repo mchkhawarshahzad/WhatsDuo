@@ -626,6 +626,34 @@ backup/restore tool, signed attestation, security audit or live WhatsApp Web
 connection check. No network request, telemetry, background job or new runtime
 dependency is added; Phase 5b remains future work.
 
+## ADR-31 — Context-safe Qt signal lifetimes and Phase 1–10 gap closure
+
+**Context:** the Command Center crash fix replaced service-to-panel lambdas
+with bound QObject slots, but a Phase 1–10 audit found the same lifetime issue
+in other senders that can outlive a receiver: application-wide `QStyleHints`,
+`QWebEngineDownloadRequest`, web-notification `closed`, worker diagnostic
+signals and the isolated-worker retry timer. Two controls also shadowed
+inherited Qt APIs (`DownloadCard.size`, `UpdateDialog.result`), and several
+architecture/README references stopped at ADR-27 despite ADR-30 existing.
+
+**Decision:** add a dependency-free `whatsduo/desktop/signal_lifetime.py` with
+`weak_slot()`. It holds weak references to the receiver and weak-referenceable
+bound arguments, checks `sip.isdeleted()` for Qt wrappers whose C++ object was
+deleted, and becomes a no-op after deletion. Use bound QObject slots where the
+signal signature permits, weak context slots where a per-item argument is
+needed, and a weak view reference for the isolated-worker retry timer. Rename
+shadowing control attributes to `size_label` and `result_view`. Refresh ADR
+references, the implementation-status paragraph and documentation tables. This
+is a gap-closure change, not a new phase or version release.
+
+**Consequences:** late emissions from long-lived senders no longer call deleted
+C++ widgets or QObjects. Pure tests cover weak callback semantics and source
+guards; offscreen Qt tests delete receivers and emit the remaining signals.
+No runtime dependency, network request, telemetry, background job, session/
+chat/DOM/credential access, encrypted-backup plaintext, quarantine/backup
+deletion or version/signed-release change is added. Phase 5b remains deferred;
+offscreen tests are not live desktop validation.
+
 ## Remaining Phase 5 work (5b)
 
 * OS-level confined executable-plugin SDK and threat model; no plugin code
@@ -642,10 +670,12 @@ implies that WhatsApp Web exposes message content. ADR-19/20 implement the
 Phase 4b process-isolation and official-API-prototype sketches; ADR-21/22
 implement the Phase 5a signed-ecosystem foundation; ADR-23/27 implement the
 Phase 6/7 state, command, workspace, diagnostics, recovery, performance,
-routing, scheduling and health-report boundaries; ADR-28/29 implement the
+routing, scheduling and health-report boundaries; ADR-28/29/30 implement the
 Phase 8/9/10 local retention, session-integrity and config-conformance
-boundaries. Their boundaries are documented in `docs/PHASE4B_IMPLEMENTATION.md`,
-`docs/PHASE5_IMPLEMENTATION.md`, `docs/PHASE6_IMPLEMENTATION.md`,
-`docs/PHASE7_IMPLEMENTATION.md`, `docs/PHASE8_IMPLEMENTATION.md` and
-`docs/PHASE9_IMPLEMENTATION.md` and
-`docs/PHASE10_IMPLEMENTATION.md`.
+boundaries; ADR-31 records context-safe signal lifetimes and the Phase 1–10
+gap audit. Their boundaries are documented in
+`docs/PHASE4B_IMPLEMENTATION.md`, `docs/PHASE5_IMPLEMENTATION.md`,
+`docs/PHASE6_IMPLEMENTATION.md`, `docs/PHASE7_IMPLEMENTATION.md`,
+`docs/PHASE8_IMPLEMENTATION.md`, `docs/PHASE9_IMPLEMENTATION.md`,
+`docs/PHASE10_IMPLEMENTATION.md`, `docs/UI_LIFETIME_AND_LAYOUT_FIX.md` and
+`docs/PHASE1_10_GAP_AUDIT.md`.
