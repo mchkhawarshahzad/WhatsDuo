@@ -37,6 +37,7 @@ machines without a usable Qt runtime. CI runs the same command
 | `test_accounts.py` | CRUD, duplicate names, path traversal, session dir purge (standard + secure), notification history and reminder cleanup |
 | `test_focus.py` | overnight quiet hours, weekday gating, manual focus |
 | `test_notifications.py` | per-account mute, preview redaction, focus suppression, bounded history |
+| `test_phase1_notifications.py` | structured D-Bus delivery results and fixed reason codes, typed `urgency` hints (uchar, no account-id leak), replacement-ID propagation, Open chat action/click mapping, closed-signal cleanup, short-window duplicate suppression, fallback safety (no fallback on uncertain D-Bus outcomes), focus/mute/privacy policy, `notify_test` success only on real delivery, privacy-safe actionable diagnostics and shutdown cleanup |
 | `test_security.py` | PBKDF2 verifier, tampering, Secret Service unavailability |
 | `test_downloads.py` | filename sanitising, deduplication, directory escape |
 | `test_capabilities.py` | exact host allowlist (`evilwhatsapp.com` rejected), capability matrix |

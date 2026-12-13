@@ -267,11 +267,25 @@ previews. Globally: hide previews, focus mode, quiet-hours schedule, and
 notification history size.
 
 Fallback chain when no notification daemon is present: `notify-send` → tray
-bubble; the CLI fallback carries the same desktop-entry hint. Suppressed and
-muted notifications are still recorded in the notification centre (with the
-reason). The centre shows a prominent banner when Focus mode is ON, with a
-**Turn off focus mode** button and a **Test desktop notification** button that
-bypasses focus mode once for diagnostics.
+bubble; the CLI fallback carries the same desktop-entry hint. WhatsDuo only
+uses a fallback when it is certain the D-Bus attempt created no popup, so a
+message can never be shown twice. Suppressed and muted notifications are still
+recorded in the notification centre (with the reason). The centre shows a
+prominent banner when Focus mode is ON, with a **Turn off focus mode** button
+and a **Test desktop notification** button that bypasses focus mode once for
+diagnostics.
+
+**Preferences → Notifications** shows a live *Desktop delivery* snapshot with
+**Refresh diagnostics** and **Send test notification**. It reports whether the
+session bus and `org.freedesktop.Notifications` daemon are available, the
+daemon's advertised capabilities, the session type (Wayland/X11), current
+focus/quiet-hours/preview policy and the last delivery channel with a fixed
+reason code. The report never contains message content, account identifiers or
+credentials. A notification-centre entry alone does not prove a desktop popup
+was shown — use this report for the real delivery channel. See
+[`docs/NOTIFICATION_TROUBLESHOOTING.md`](docs/NOTIFICATION_TROUBLESHOOTING.md)
+for the full event path, reason codes, GNOME checklist and compatibility notes
+for GNOME (Wayland/X11), KDE Plasma and dunst/mako.
 
 ## Productivity
 
