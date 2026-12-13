@@ -786,8 +786,8 @@ def test_phase5a_top_navbar_actions_shortcut_and_dialog_wiring(window, monkeypat
             return 0
 
     class FakeUpdateDialog:
-        def __init__(self, settings, trusted, on_change=None, parent=None):
-            calls.append(("updates", settings, trusted, on_change, parent))
+        def __init__(self, settings, trusted, on_change=None, parent=None, **kwargs):
+            calls.append(("updates", settings, trusted, on_change, parent, kwargs))
 
         def exec(self):
             return 0
@@ -803,6 +803,8 @@ def test_phase5a_top_navbar_actions_shortcut_and_dialog_wiring(window, monkeypat
     assert calls[-1][1] is config.settings
     assert calls[-1][3] == store.save
     assert calls[-1][4] is win
+    # Phase 3: the official source needs no URL, but a metadata cache is wired.
+    assert calls[-1][5]["cache_path"] == store.root / "update-cache.json"
 
     from PyQt6.QtCore import QEvent
     from PyQt6.QtGui import QKeyEvent

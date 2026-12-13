@@ -47,6 +47,34 @@ All notable changes to this project are documented here. Versions follow
   assessment/testing strategy for the gap audit.
 
 ### Added
+- **GitHub Releases update discovery (Phase 3)**: **Settings → Check for
+  updates** now discovers releases from this project's own GitHub Releases
+  page by default, so no manifest URL is ever required. Stable and optional
+  beta channels (additive `AppSettings.update_channel`, schema still v2),
+  correct semantic-version comparison with strict `>` upgrade checks, and
+  rejection of drafts, downgrades and non-numeric tags such as `nightly-latest`.
+  The result reports the installed and latest version, release date, notes,
+  running architecture, published Linux packages with architectures, and each
+  asset's published SHA-256 checksum. **Open release page** stays disabled
+  until a result has been verified; **Check now** remains the only trigger and
+  nothing runs at startup or in the background.
+- **Discovery is not trust**: `whatsduo/core/github_releases.py` only *locates*
+  a candidate release, downloads that release's small signed manifest (never a
+  package, restricted to GitHub-owned hosts and size-capped), validates the
+  published checksum, verifies the Ed25519 signature against the pinned
+  `TRUSTED_RELEASE_KEYS`, and cross-checks the manifest version against the
+  release tag. A release with no signed manifest, a bad checksum, an untrusted
+  key or a malformed payload raises `ManifestVerificationError` and is never
+  offered. GitHub API rate limits get a dedicated message with the reset time
+  and no partial result.
+- **Update metadata cache**: `<config root>/update-cache.json` (atomic `0600`
+  write, bounded, foreign/corrupt/symlink entries refused) lets a repeat check
+  avoid the network. Cached results are revalidated against the installed
+  version and channel and are always labelled `metadata_freshness: cached` —
+  never presented as a fresh verification.
+- **Advanced custom manifest source**: the URL field is retained for a custom
+  trusted manifest and is verified with the same pinned keys as the official
+  source, so it cannot weaken the official trust model.
 - **Contextual account sidebar (Phase 4)**: selecting an account opens a
   right-side panel with observable overview data (masked identifier, page
   state, profile health, loaded flag, bounded cache size, workspace), real
@@ -75,6 +103,16 @@ All notable changes to this project are documented here. Versions follow
   and safe-fallback predicates.
 
 ### Tests and docs
+- Added `tests/test_phase3_releases_core.py` (19 Qt-free tests) covering
+  tag/version normalisation, downgrade/draft/pre-release selection, manifest
+  asset preference, package classification, API and asset host allowlists,
+  rate-limit detection, checksum validation, the full verification chain with
+  five rejection paths and cache replay/invalidation; and
+  `tests/test_phase3_releases_qt.py` (16 offscreen tests) for the official
+  source default, result fields, cached labelling, channel persistence,
+  custom-source parity and the guarantee that no package is ever requested.
+- Added `docs/GITHUB_UPDATES.md` and refreshed the user guide, testing
+  strategy and README for the official GitHub source.
 - Added `tests/test_phase4_sidebar_core.py` (20 pure tests, no Qt required) and
   `tests/test_phase4_sidebar_qt.py` (29 offscreen tests) covering masking,
   privacy, action emission, profile-reuse on account switch, persistence and

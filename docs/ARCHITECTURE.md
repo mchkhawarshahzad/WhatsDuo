@@ -396,6 +396,19 @@ verification report and opens only the verified release page. D-Bus
 `AppSettings.update_manifest_url` defaults to empty and is non-secret. Nothing
 is downloaded, installed, scheduled or reported automatically.
 
+**Amendment (Phase 3):** `core/github_releases.py` adds discovery from this
+project's GitHub Releases page as the *default* source, so an empty
+`update_manifest_url` means "official repository" rather than "no source".
+Discovery is deliberately not trust: it only locates a candidate, after which
+the candidate's signed manifest is downloaded (never a package), its published
+SHA-256 is checked and the same signature verification runs. A release with no
+verifiable manifest is rejected with `ManifestVerificationError` rather than
+offered or silently ignored. Metadata is cached in `update-cache.json` with
+owner-only permissions and is always labelled as a replay of an earlier
+verification. The custom-URL path is unchanged and uses the same pinned keys,
+so the advanced option cannot weaken the official source. See
+`docs/GITHUB_UPDATES.md`.
+
 **Consequences:** update checks are an honest, verifiable notification path,
 not an automatic-update system. Signed production releases, key rotation,
 release hosting, binary-signature verification, rollback and automatic updates
