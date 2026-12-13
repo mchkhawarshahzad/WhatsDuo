@@ -83,6 +83,7 @@ None of these open a new system or duplicate an existing settings surface.
 | --- | --- |
 | Opens when an account is selected | `_apply_sidebar_visibility()` shows it only when an account is active and the preference is on. |
 | Collapse / expand | Header `›` button, the `accounts.sidebar` command, or `Alt+Shift+S`. |
+| Getting it back | The `›` button lives *inside* the panel, so collapsing it also removes the only in-panel control. While the panel is hidden a thin `‹` edge button (`AccountSidebarRestore`) appears at the right edge of the conversation, **View → Account panel** is a checkable menu action, and `Alt+Shift+S` toggles it — a collapsed panel is always reachable with the mouse. |
 | Remembered visibility | `settings.account_sidebar_visible` (additive, schema stays v2). |
 | Remembered width | `settings.account_sidebar_width`, clamped to 260–420 px, saved on splitter release (debounced). |
 | Conversation protection | The panel is capped so the web view keeps at least 560 px. |
@@ -101,7 +102,7 @@ are identical across switches.
 | --- | --- |
 | `whatsduo/core/account_sidebar.py` | **new** — Qt-free masking, health, formatting, snapshot types and action ids |
 | `whatsduo/ui/account_sidebar.py` | **new** — `AccountSidebarPanel` widget |
-| `whatsduo/ui/main_window.py` | splitter layout, snapshot assembly, action dispatch, persistence, responsive collapse, `Alt+Shift+S` |
+| `whatsduo/ui/main_window.py` | splitter layout, restore edge button, View-menu toggle, snapshot assembly, action dispatch, persistence, responsive collapse, `Alt+Shift+S` |
 | `whatsduo/desktop/theme.py` | `#AccountSidebar*` styles |
 | `whatsduo/core/models.py` | additive `account_sidebar_visible` / `account_sidebar_width` |
 | `whatsduo/ui/dialogs.py` | shortcut label for the new key |

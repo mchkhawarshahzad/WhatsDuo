@@ -6,6 +6,27 @@ All notable changes to this project are documented here. Versions follow
 ## [Unreleased]
 
 ### Fixed
+- **WhatsApp Web page after closing to tray**: the main window had no
+  `showEvent`, so nothing resumed a page when the window came back — sessions
+  were only resumed on account switch or via the panel's *Load* button, and a
+  recovery timer dropped by an idle suspend was never re-armed. Hiding the
+  window now pauses the visible page through the QtWebEngine lifecycle (freeze
+  only: `is_loaded`, status, timers, browsing context, cookies and the profile
+  are all untouched), and showing it again thaws the page, resumes one that was
+  suspended, re-arms bounded recovery for one that had failed, and reloads only
+  a genuinely blank frame. A healthy page is never reloaded on restore, and a
+  page still visible in a detached window is never frozen.
+- **Account panel could not be brought back with the mouse**: the panel's only
+  control — the header `›` button — lives inside the panel it hides, so once
+  collapsed there was no click target to restore it. A thin `‹` edge button
+  (`AccountSidebarRestore`) now appears at the right edge of the conversation
+  while the panel is hidden, and **View → Account panel** is a new checkable
+  menu action. Both mirror the navbar's existing persistent-toggle convention.
+- **Account panel tooltip named the wrong shortcut**: it advertised `Alt+S`,
+  which is `toggle_sidebar` and collapses the *top navigation bar* — following
+  it made the navigation disappear instead of restoring the panel. The panel is
+  `Alt+Shift+S`; the hint is now read from the effective configuration
+  (so it survives rebinding) and no longer mentions navigation.
 - **Desktop notification delivery**: every D-Bus `Notify` attempt now returns a
   structured result instead of a bare ID/`0`. The backend distinguishes a real
   desktop popup from an in-app history record, validates the daemon's reply,
@@ -159,6 +180,17 @@ All notable changes to this project are documented here. Versions follow
   and safe-fallback predicates.
 
 ### Tests and docs
+- Added 15 tests covering the two regressions above:
+  `tests/test_phase4_sidebar_qt.py` (12) for the restore edge button, the
+  responsive auto-hide path, the View-menu toggle, the corrected shortcut
+  hint, and hide/show page freeze–resume including the blank-page reload, the
+  healthy-page no-reload guarantee, the hidden-again guard and the
+  active-page-only scope; `tests/test_session_adapter.py` (3) for
+  `freeze_for_hidden_window`/`thaw_for_shown_window` proving the freeze is
+  lifecycle-only, refuses a visible page and ignores a page that never
+  loaded. Updated `docs/ACCOUNT_SIDEBAR.md` and `docs/USER_GUIDE.md`
+  (restore affordances, the `Alt+S` vs `Alt+Shift+S` distinction, and page
+  resume when returning from the tray).
 - Added `tests/test_install_script.py` (26 tests) and
   `tests/test_update_script.py` (21 tests) covering shell syntax, executable
   bits, help/usage exit codes, root refusal, refusal to write into or delete

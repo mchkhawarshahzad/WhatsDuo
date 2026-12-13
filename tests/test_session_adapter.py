@@ -246,6 +246,64 @@ def test_visible_page_is_never_frozen(session):
     assert view.web_page.lifecycle_states[-1].name == "Active"
 
 
+def test_hidden_window_freeze_changes_only_the_lifecycle(session, session_module):
+    """Hiding the window must pause the page without unloading anything."""
+    view, gate, store = session
+    view.ensure_loaded()
+    view._on_load_started()
+    view._on_load_finished(True)
+    assert view.status == "ready"
+
+    view.freeze_for_hidden_window()
+
+    assert view.web_page.lifecycle_states[-1] == (
+        session_module.QWebEnginePage.LifecycleState.Frozen
+    )
+    # Everything else is untouched: no unload, no status change, no
+    # navigation and no cache clear — the browsing context survives.
+    assert view.is_loaded is True
+    assert view.status == "ready"
+    assert view.urls[-1] == "https://web.whatsapp.com/"
+    assert view.profile.cache_cleared == 0
+    assert view._recovery_timer.isActive() is False
+
+    view.thaw_for_shown_window()
+    assert view.web_page.lifecycle_states[-1] == (
+        session_module.QWebEnginePage.LifecycleState.Active
+    )
+    assert view.is_loaded is True
+    assert view.status == "ready"
+
+
+def test_hidden_window_freeze_never_freezes_a_visible_page(session):
+    view, gate, store = session
+    view.ensure_loaded()
+    view._on_load_started()
+    view._on_load_finished(True)
+    view.show()
+    assert view.isVisible() is True
+    before = len(view.web_page.lifecycle_states)
+
+    view.freeze_for_hidden_window()
+
+    assert len(view.web_page.lifecycle_states) == before, "must refuse"
+    assert view.web_page.lifecycle_states[-1].name == "Active"
+
+
+def test_hidden_window_freeze_ignores_a_page_that_never_loaded(session):
+    view, gate, store = session
+    assert view.is_loaded is False
+    assert view._page_loaded is False
+
+    view.freeze_for_hidden_window()
+
+    # Never load a page just to freeze it.
+    assert view.web_page.lifecycle_states == []
+    assert view.urls == []
+    assert view.is_loaded is False
+    assert view.status == "suspended"
+
+
 def test_failed_load_schedules_bounded_recovery(session):
     view, gate, store = session
     view.ensure_loaded()

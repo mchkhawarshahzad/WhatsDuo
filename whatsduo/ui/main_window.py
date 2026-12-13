@@ -18,8 +18,8 @@ from PyQt6.QtCore import PYQT_VERSION_STR, QEvent, Qt, QTimer, QUrl, pyqtSlot
 from PyQt6.QtGui import QAction, QDesktopServices, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow,
-    QMenuBar, QMessageBox, QPushButton, QScrollArea, QSplitter,
-    QStackedWidget, QVBoxLayout, QWidget,
+    QMenuBar, QMessageBox, QPushButton, QScrollArea, QSizePolicy,
+    QSplitter, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from .. import APP_NAME, __version__
@@ -287,7 +287,28 @@ class MainWindow(QMainWindow):
         self.body_splitter.setStretchFactor(0, 1)
         self.body_splitter.setStretchFactor(1, 0)
         self.body_splitter.setHandleWidth(1)
-        main_layout.addWidget(self.body_splitter, 1)
+
+        # A collapsed panel must still be reachable with the mouse. This thin
+        # edge button mirrors the navbar's persistent toggle: it is shown only
+        # while the panel is hidden, so the user always has a click target to
+        # bring it back (View → Account panel and Alt+Shift+S work too).
+        self.sidebar_restore_button = QPushButton("‹")
+        self.sidebar_restore_button.setObjectName("AccountSidebarRestore")
+        self.sidebar_restore_button.setAccessibleName("Show account panel")
+        self.sidebar_restore_button.setToolTip("Show the account panel")
+        self.sidebar_restore_button.setFixedWidth(20)
+        self.sidebar_restore_button.setSizePolicy(
+            QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding
+        )
+        self.sidebar_restore_button.setVisible(False)
+        self.sidebar_restore_button.clicked.connect(self._expand_account_sidebar)
+
+        body_row = QHBoxLayout()
+        body_row.setContentsMargins(0, 0, 0, 0)
+        body_row.setSpacing(0)
+        body_row.addWidget(self.body_splitter, 1)
+        body_row.addWidget(self.sidebar_restore_button, 0)
+        main_layout.addLayout(body_row, 1)
 
         self.account_sidebar.collapseRequested.connect(self._collapse_account_sidebar)
         self.account_sidebar.actionRequested.connect(self._on_account_sidebar_action)
@@ -409,6 +430,10 @@ class MainWindow(QMainWindow):
 
         view = self.menu_bar.addMenu("&View")
         self.nav_menus["view"] = view
+        self._add_action(view, "Account panel", self.toggle_account_sidebar)
+        self.account_panel_action = self.nav_actions["Account panel"]
+        self.account_panel_action.setCheckable(True)
+        self.account_panel_action.setChecked(self._sidebar_shown)
         self._add_action(view, "Detach to window", self.detach_active)
         self._add_action(view, "Mini chat window", self.detach_mini)
         self._add_action(view, "Lock now", self.lock)
@@ -1863,11 +1888,40 @@ class MainWindow(QMainWindow):
 
         panel.setVisible(should_show)
         self._sidebar_shown = should_show
+        self._update_sidebar_affordances(has_account=has_account, shown=should_show)
         if should_show and not was_shown:
             content_width = max(MIN_CONTENT_WIDTH, int(self.width()) - width)
             splitter.setSizes([content_width, width])
         elif not should_show and was_shown:
             splitter.setSizes([max(MIN_CONTENT_WIDTH, int(self.width())), 0])
+
+    def _update_sidebar_affordances(self, *, has_account: bool, shown: bool) -> None:
+        """Keep the collapse/restore controls and the View menu honest.
+
+        The panel's own collapse button disappears along with the panel, so a
+        thin edge button takes over while it is hidden — without it a mouse
+        user who collapses the panel has no way to bring it back. The shortcut
+        text is read from the effective configuration rather than hard-coded:
+        the default for this panel is ``Alt+Shift+S`` while ``Alt+S`` collapses
+        the *top navigation bar*, and naming the wrong one is exactly how a
+        user ends up unable to find the panel again.
+        """
+        sequence = str(self._effective_shortcuts().get("account_sidebar", "") or "")
+        hint = f" ({sequence})" if sequence else ""
+
+        restore = getattr(self, "sidebar_restore_button", None)
+        if restore is not None:
+            restore.setVisible(has_account and not shown)
+            restore.setToolTip(f"Show the account panel{hint}")
+
+        panel = getattr(self, "account_sidebar", None)
+        collapse = getattr(panel, "collapse_button", None)
+        if collapse is not None:
+            collapse.setToolTip(f"Hide the account panel{hint}")
+
+        action = getattr(self, "account_panel_action", None)
+        if action is not None:
+            action.setChecked(shown)
 
     def _collapse_account_sidebar(self) -> None:
         """User-initiated collapse; remembered as the preferred state."""
@@ -2618,6 +2672,79 @@ class MainWindow(QMainWindow):
             # even when the window shrinks while the panel is open.
             available = max(SIDEBAR_MIN_WIDTH, window_width - MIN_CONTENT_WIDTH)
             panel.setMaximumWidth(min(SIDEBAR_MAX_WIDTH, available))
+
+    def _page_sessions(self) -> list[Any]:
+        """Sessions the user is actually looking at right now.
+
+        The active account always counts; anything else only if its widget is
+        genuinely visible (a detached window). Visibility is never used to
+        *decide* which account is active — that is ``active_id`` — because a
+        hidden parent window makes every child report ``isVisible() is False``.
+        """
+        manager = self.sessions
+        if manager is None:
+            return []
+        sessions_map = getattr(manager, "sessions", None)
+        if not isinstance(sessions_map, dict):
+            return []
+        active_id = getattr(manager, "active_id", None)
+        found: list[Any] = []
+        active = sessions_map.get(active_id) if active_id else None
+        if active is not None:
+            found.append(active)
+        for account_id, session in sessions_map.items():
+            if account_id == active_id:
+                continue
+            visible = getattr(session, "isVisible", None)
+            try:
+                if callable(visible) and visible():
+                    found.append(session)
+            except (RuntimeError, TypeError):
+                continue
+        return found
+
+    def hideEvent(self, event) -> None:
+        """Pause page rendering while the window goes to the tray."""
+        super().hideEvent(event)
+        for session in self._page_sessions():
+            freeze = getattr(session, "freeze_for_hidden_window", None)
+            if callable(freeze):
+                freeze()
+
+    def showEvent(self, event) -> None:
+        """Bring pages back when the window returns from the tray.
+
+        Nothing else in the application resumes a page on restore: sessions
+        are only resumed on account switch or via the panel's Load button, so
+        a page frozen or left suspended while the window was hidden used to
+        stay on screen as a dead frame (typically WhatsApp Web stuck on its
+        loading screen) until the user switched accounts by hand.
+        """
+        super().showEvent(event)
+        # Deferred until Qt has finished mapping the window: the WebEngine
+        # visibility checks below need a mapped widget to be meaningful.
+        QTimer.singleShot(0, self._resume_pages_after_show)
+
+    def _resume_pages_after_show(self) -> None:
+        if not self.isVisible():
+            return  # hidden again before the deferred call ran
+        for session in self._page_sessions():
+            status = str(getattr(session, "status", "") or "")
+            if status == "blank":
+                # A blank main frame never comes back on its own and the
+                # bounded recovery may already have spent its attempts. One
+                # reload is the existing, non-destructive manual recovery
+                # path: it never clears cookies or the profile.
+                reload_fn = getattr(session, "reload_page", None)
+                if callable(reload_fn):
+                    reload_fn()
+                    continue
+            ensure = getattr(session, "ensure_loaded", None)
+            if callable(ensure):
+                # Thaws a page frozen while hidden, resumes one that was
+                # suspended, and re-arms bounded recovery when it had failed.
+                # A healthy page is left exactly as it is — no reload.
+                ensure()
 
     def changeEvent(self, event) -> None:
         super().changeEvent(event)

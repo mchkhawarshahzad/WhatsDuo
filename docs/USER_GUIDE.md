@@ -351,13 +351,19 @@ workspace; the top navigation bar and the account switcher are unchanged.
   Notification history, Permission audit, Resource usage and Workspace
   visibility.
 
-Collapse it with the header button, `Accounts → Toggle account panel` or
-`Alt+Shift+S`. Visibility and width are remembered, the panel is capped so the
-conversation keeps at least 560 px, and it auto-collapses on windows narrower
-than 900 px (restoring when you widen the window again, without overriding
-your own choice). Switching accounts only re-renders the panel — no Chromium
-profile is recreated. See
-[`docs/ACCOUNT_SIDEBAR.md`](docs/ACCOUNT_SIDEBAR.md).
+Collapse it with the header `›` button, **View → Account panel**,
+`Accounts → Toggle account panel` in the command palette, or `Alt+Shift+S`.
+Because the `›` button disappears with the panel, a thin `‹` button stays at
+the right edge of the conversation while the panel is hidden — click it to
+bring the panel back. Visibility and width are remembered, the panel is capped
+so the conversation keeps at least 560 px, and it auto-collapses on windows
+narrower than 900 px (restoring when you widen the window again, without
+overriding your own choice; the same `‹` button appears while it is collapsed).
+Switching accounts only re-renders the panel — no Chromium profile is
+recreated. See [`docs/ACCOUNT_SIDEBAR.md`](docs/ACCOUNT_SIDEBAR.md).
+
+> `Alt+S` is a **different** shortcut: it collapses the top navigation bar.
+> The account panel is `Alt+Shift+S`.
 
 ## Command Center, workspaces and local intelligence (Phase 6)
 
@@ -851,6 +857,14 @@ validation.
 * **Close button minimises to tray**, **Minimise to tray**, **Start hidden in
   tray** are independent settings. If no tray is available, **Help → Quit** in
   the top navigation bar and the D-Bus `Show` method are the recovery paths.
+* **Coming back from the tray resumes your page.** While the window is hidden
+  the visible account page is only *paused* (QtWebEngine lifecycle freeze) —
+  its browsing context, cookies and scroll position are kept, nothing is
+  unloaded and no profile is touched. When the window is shown again the page
+  is resumed; a page that was left suspended is loaded again, a page that had
+  failed has its bounded recovery re-armed, and only a genuinely blank frame is
+  reloaded. A healthy page is never reloaded on restore. If a page still looks
+  stuck, use the sidebar's **Reload** or press `F5`.
 * **Theme:** `system` (follows `QStyleHints.colorScheme` on Qt 6.5+), `light`
   or `dark`. Changes apply immediately.
 * **Preferences → General → JavaScript memory limit** sets Chromium's V8
