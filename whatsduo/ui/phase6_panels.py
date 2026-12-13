@@ -119,6 +119,7 @@ class OverviewPanel(QWidget):
             ("Automation", "open_automation"),
             ("Health report", "open_health"),
             ("Data lifecycle", "open_data_lifecycle"),
+            ("Session integrity", "open_session_integrity"),
             ("Privacy", "open_privacy"),
             ("Preferences", "open_preferences"),
         ]
@@ -1408,7 +1409,14 @@ class PrivacyPanel(QWidget):
             "Workspace switching changes the visible account list and local "
             "policy. It never deletes WebEngine profiles, cookies, cache or "
             "authentication data; explicit Security & backup actions remain the "
-            "only destructive paths."
+            "only destructive paths.\n\n"
+            "Phase 9 session integrity audits inspect only directory shape, "
+            "permissions, bounded entry counts and known local state-file "
+            "modes. They never read Chromium profile contents, cookies, caches, "
+            "chat content or credentials. Explicit permission normalisation "
+            "changes expected directory modes to 0700 on POSIX only, never "
+            "file contents; quarantine files and orphan profile directories "
+            "are preserved."
         )
         layout.addWidget(text, 1)
         layout.addLayout(button_row(

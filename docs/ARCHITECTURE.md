@@ -1,4 +1,4 @@
-# Architecture decisions (Phases 1–7)
+# Architecture decisions (Phases 1–9)
 
 ## ADR-1 — Split the monolith into three layers
 
@@ -559,6 +559,43 @@ privacy invariants, not every possible source vulnerability or live desktop
 behaviour. This is not a backup/restore tool, signed attestation or security
 audit; Phase 5b remains future work.
 
+## ADR-29 — User-initiated, bounded local session integrity audits
+
+**Context:** WhatsDuo keeps one Chromium profile per account in a private
+directory, and Phase 4b can add separate isolated-worker profile roots. Users
+need a local, explainable way to inspect whether those directories are still
+private, distinct and free of symlink/shared-path surprises. Reading profile
+contents, cookies, caches, DOM state, chat content or credentials for such an
+audit would create a new privacy and reliability risk; automatically deleting
+orphan or quarantine files would destroy data that may be needed for recovery.
+
+**Decision:** `whatsduo.core.session_integrity` builds a versioned
+`whatsduo-session-integrity-v1` dry-run report from directory metadata only:
+expected account/isolated profile paths, `lstat()` modes, symlink flags,
+bounded entry counts, device/inode collisions, orphan-directory counts, known
+local state-file modes and quarantine filenames. It never reads Chromium
+profile contents or chat/credential material. `build_session_integrity_report()`
+never writes local state. `apply_session_integrity_plan()` is explicit, uses
+`os.chmod(..., 0700)` on POSIX only for expected, existing, non-symlink
+directories, and never modifies file contents or deletes anything. JSON/Markdown
+exports and validators enforce schema, size, bounds, policy/action/summary
+consistency, privacy flags, forbidden keys and account/workspace identifier
+redaction. `scripts/verify-session-integrity.py` is Qt-free. The eleventh
+Command Center tab, command registry, additive `Ctrl+Shift+O` shortcut,
+`OpenSessionIntegrity()` D-Bus slot and Preferences → Sessions tab delegate to
+this pure layer; additive settings keep config schema v2. No network request,
+telemetry, background job or new runtime dependency is added.
+
+**Consequences:** dry-run is the default and apply requires an explicit user
+action plus confirmation in the GUI. Reports contain counts and fixed labels
+only, not account/workspace identifiers, chat content, credentials, URLs or
+absolute home paths. Symlinks, orphan directories and quarantine files are
+reported but preserved. The verifier checks structure and privacy invariants,
+not every possible source vulnerability, live desktop behaviour or QtWebEngine
+profile validity. This is not a backup/restore tool, signed attestation,
+security audit or live WhatsApp Web connection check; Phase 5b remains future
+work.
+
 ## Remaining Phase 5 work (5b)
 
 * OS-level confined executable-plugin SDK and threat model; no plugin code
@@ -575,7 +612,9 @@ implies that WhatsApp Web exposes message content. ADR-19/20 implement the
 Phase 4b process-isolation and official-API-prototype sketches; ADR-21/22
 implement the Phase 5a signed-ecosystem foundation; ADR-23/27 implement the
 Phase 6/7 state, command, workspace, diagnostics, recovery, performance,
-routing, scheduling and health-report boundaries. Their boundaries are
-documented in `docs/PHASE4B_IMPLEMENTATION.md`,
-`docs/PHASE5_IMPLEMENTATION.md`, `docs/PHASE6_IMPLEMENTATION.md` and
-`docs/PHASE7_IMPLEMENTATION.md`.
+routing, scheduling and health-report boundaries; ADR-28/29 implement the
+Phase 8/9 local retention and session-integrity boundaries. Their boundaries
+are documented in `docs/PHASE4B_IMPLEMENTATION.md`,
+`docs/PHASE5_IMPLEMENTATION.md`, `docs/PHASE6_IMPLEMENTATION.md`,
+`docs/PHASE7_IMPLEMENTATION.md`, `docs/PHASE8_IMPLEMENTATION.md` and
+`docs/PHASE9_IMPLEMENTATION.md`.

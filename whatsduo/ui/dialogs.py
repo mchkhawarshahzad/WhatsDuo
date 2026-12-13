@@ -49,6 +49,7 @@ SHORTCUT_LABELS = {
     "automation": "Automation",
     "health_report": "Local health report",
     "data_lifecycle": "Local data lifecycle",
+    "session_integrity": "Local session integrity",
 }
 
 
@@ -214,6 +215,7 @@ class PreferencesDialog(QDialog):
         on_clear_data: Callable[[], None] | None = None,
         on_open_health_report: Callable[[], None] | None = None,
         on_open_data_lifecycle: Callable[[], None] | None = None,
+        on_open_session_integrity: Callable[[], None] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -223,6 +225,7 @@ class PreferencesDialog(QDialog):
         self.on_clear_data = on_clear_data
         self.on_open_health_report = on_open_health_report
         self.on_open_data_lifecycle = on_open_data_lifecycle
+        self.on_open_session_integrity = on_open_session_integrity
         self.settings = config.settings
         self.setWindowTitle("WhatsDuo preferences")
         self.setMinimumSize(560, 520)
@@ -238,6 +241,7 @@ class PreferencesDialog(QDialog):
         tabs.addTab(self._intelligence_tab(), "Intelligence")
         tabs.addTab(self._health_tab(), "Health")
         tabs.addTab(self._data_tab(), "Data")
+        tabs.addTab(self._sessions_tab(), "Sessions")
         tabs.addTab(self._about_tab(), "About")
 
         buttons = QDialogButtonBox(
@@ -661,6 +665,53 @@ class PreferencesDialog(QDialog):
                 "export a local retention audit.",
             )
 
+    def _sessions_tab(self) -> QWidget:
+        """Phase 9 profile-integrity settings; the action opens the panel."""
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+        layout.addWidget(QLabel("<h3>Local session integrity</h3>"))
+        self.session_integrity_enabled = QCheckBox("Enable local profile integrity audits")
+        self.session_integrity_enabled.setChecked(self.settings.session_integrity_enabled)
+        self.session_integrity_strict_permissions = QCheckBox(
+            "Report group/world-accessible profile directories"
+        )
+        self.session_integrity_strict_permissions.setChecked(
+            self.settings.session_integrity_strict_permissions
+        )
+        form = QFormLayout()
+        form.addRow("", self.session_integrity_enabled)
+        form.addRow("", self.session_integrity_strict_permissions)
+        layout.addLayout(form)
+        note = QLabel(
+            "Preview or explicitly normalise expected directory permissions "
+            "from Command Center → Session Integrity. The audit inspects "
+            "directory metadata and bounded entry counts only; it never reads "
+            "Chromium profile contents, cookies, caches, chat content or "
+            "credentials. Explicit apply changes directory modes to 0700 on "
+            "POSIX, never file contents. Quarantine files and orphan profile "
+            "directories are preserved. Use "
+            "scripts/verify-session-integrity.py for a standalone no-Qt audit."
+        )
+        note.setWordWrap(True)
+        note.setObjectName("Hint")
+        layout.addWidget(note)
+        button = QPushButton("Open Session Integrity")
+        button.setObjectName("OpenSessionIntegrityButton")
+        button.clicked.connect(self._open_session_integrity)
+        layout.addWidget(button)
+        layout.addStretch(1)
+        return widget
+
+    def _open_session_integrity(self) -> None:
+        if callable(self.on_open_session_integrity):
+            self.on_open_session_integrity()
+        else:
+            QMessageBox.information(
+                self, "Session integrity",
+                "Open Command Center → Session Integrity to preview, "
+                "normalise and export a local profile integrity audit.",
+            )
+
     def _about_tab(self) -> QWidget:
         widget = QWidget()
         layout = QVBoxLayout(widget)
@@ -802,6 +853,8 @@ class PreferencesDialog(QDialog):
         s.notification_routing_enabled = self.routing_enabled.isChecked()
         s.data_lifecycle_enabled = self.data_lifecycle_enabled.isChecked()
         s.data_lifecycle_dry_run = self.data_lifecycle_dry_run.isChecked()
+        s.session_integrity_enabled = self.session_integrity_enabled.isChecked()
+        s.session_integrity_strict_permissions = self.session_integrity_strict_permissions.isChecked()
         if self.autostart:
             self.autostart.set_enabled(s.launch_at_startup)
         self.store.save(self.config)

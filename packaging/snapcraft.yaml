@@ -1,7 +1,7 @@
 # Snap recipe — STARTING POINT, not yet CI-tested.
 name: whatsduo
 base: core22
-version: '1.15.0'
+version: '1.16.0'
 summary: Lightweight multi-account WhatsApp Web workspace
 description: |
   WhatsDuo runs several isolated WhatsApp Web accounts in one Qt window with
@@ -17,10 +17,13 @@ description: |
   verifier and privacy-invariant checks; no network request or telemetry is
   added. Phase 8 adds local data lifecycle and bounded history retention
   controls, a tenth Command Center tab, a standalone no-Qt CLI and JSON/Markdown
-  audit reports with dry-run and explicit apply modes. Session data, cookies,
-  caches, downloads, chat content, credentials and quarantine files are never
-  deleted by retention. Optional external AI requests are consent-gated and
-  never read chats.
+  audit reports with dry-run and explicit apply modes. Phase 9 adds local
+  session integrity audits, an eleventh Command Center tab, a standalone no-Qt
+  CLI and explicit directory-permission normalisation only. Session data,
+  cookies, caches, downloads, chat content, credentials, quarantine files and
+  orphan directories are never deleted; Chromium profile contents are never
+  read by integrity tooling. Optional external AI requests are consent-gated
+  and never read chats.
 grade: stable
 confinement: strict
 license: MIT

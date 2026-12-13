@@ -5,6 +5,53 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.16.0] — 2026-12-11 — Phase 9: Local session isolation & profile integrity audit
+
+### Added
+
+- **Bounded local session integrity layer**: `core/session_integrity.py` builds
+  a pure, versioned `whatsduo-session-integrity-v1` dry-run audit of expected
+  account profile directories, the data root, optional isolated-worker roots,
+  POSIX permission modes, symlinks, shared-path risks, orphan directories,
+  known state-file modes and quarantine files. It never reads Chromium profile
+  contents, cookies, caches, chat content, DOM state or credentials. An
+  explicit `apply_session_integrity_plan()` normalises only expected directory
+  permissions to `0700` on POSIX after user action; file contents, quarantine
+  files and orphan directories are never modified or deleted.
+- **JSON/Markdown audit reports and verifier**: user-initiated exports, schema,
+  size, bounds, action/summary consistency, privacy-flag, forbidden-key,
+  identifier-redaction and required-section validators, plus
+  `scripts/verify-session-integrity.py`, a standalone no-Qt CLI with dry-run,
+  explicit `--apply` and offline verification modes. Reports contain counts and
+  fixed labels only; no account/workspace identifiers, chat content,
+  credentials, cookies, session tokens or absolute home paths are included.
+- **Qt integration**: an eleventh Command Center **Session Integrity** tab
+  with preview/normalise/export/verify actions, bounded tables and a redacted
+  Markdown preview; five command-registry entries; the additive
+  `Ctrl+Shift+O` `session_integrity` shortcut; Command Center/Tools menu
+  actions; an `OpenSessionIntegrity()` D-Bus slot; a Preferences → Sessions
+  tab; and additive `session_integrity_enabled` /
+  `session_integrity_strict_permissions` settings. Config schema remains v2 and
+  no new runtime dependency is added.
+- **Validation**: pure-domain and offscreen Qt tests, updated
+  packaging/version/D-Bus/shortcut/Command-Center tests, a CI step for the new
+  CLI, ADR-29 and a Phase 9 implementation report. The full no-Qt and offscreen
+  Qt suites, packaging validation and `git diff --check` are run before commit.
+
+### Changed
+
+- Version metadata is refreshed to 1.16.0 across the app, recipes, AppStream
+  metadata, README, user guide and scripts. The signed example release manifest
+  is rotated to `examples/ecosystem/release-1.16.0.json` with a fresh ephemeral
+  Ed25519 key; the private half is discarded.
+- Roadmap, user guide, restrictions, testing manual checks, package
+  descriptions and CI now describe local session integrity controls and their
+  limitations. Phase 5b remains future work; no live GNOME/KDE/QtWebEngine/
+  WhatsApp Web validation is claimed. No network request, telemetry or
+  background integrity job is added.
+
+---
+
 ## [1.15.0] — 2026-12-11 — Phase 8: Local data lifecycle & retention controls
 
 ### Added

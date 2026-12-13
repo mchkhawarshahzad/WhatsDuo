@@ -348,3 +348,35 @@ Run before tagging a release. Results should be recorded in the release PR.
     state file and a quarantine file; confirm the report records the bounded
     findings and preserves the quarantine file. Do not claim live GNOME/KDE,
     QtWebEngine, WhatsApp Web or real-network validation from offscreen tests.
+61. **Session Integrity panel and dry-run:** open Command Center → Session
+    Integrity (or `Ctrl+Shift+O`) and press **Preview audit**. Confirm the
+    policy, expected profile rows, findings table, state-file table,
+    quarantine table, status pill and Markdown preview render. Export JSON and
+    Markdown locally and verify both files are `0600` on POSIX. Confirm no
+    account name/ID, workspace name/ID, notification body, PIN, token, cookie,
+    URL, chat content or absolute home path appears in either file. No file or
+    directory mode may change during the preview.
+62. **Explicit permission normalisation:** create an expected profile
+    directory with `0755` permissions, a quarantine file, an orphan profile
+    directory and a symlinked profile path in a temporary data directory. Press
+    **Normalize permissions** and confirm the explicit warning; verify only
+    expected non-symlink directory modes become `0700`, file contents are
+    unchanged, quarantine and orphan entries survive, and the symlink is
+    reported but never followed or modified. Disable session integrity
+    controls in Preferences → Sessions and confirm apply is refused.
+63. **Standalone session integrity CLI:** with PyQt6 unavailable, run
+    `scripts/verify-session-integrity.py --root <data-dir> --generate-json
+    report.json --generate-markdown report.md --verify report.json report.md`.
+    Confirm both exports verify, no Qt module is imported and no state file is
+    written. Repeat with `--apply --generate-json applied.json` and confirm
+    only expected directory modes are normalised. A tampered report with a
+    forbidden key, URL, account ID, wrong privacy flag or inconsistent summary
+    must be rejected with a non-zero exit code.
+64. **Phase 9 commands, Preferences and limitations:** search the command
+    palette for "integrity" and confirm the panel opener, normalise, JSON
+    export, Markdown export and verifier commands execute. Open Preferences →
+    Sessions and confirm the two additive settings and **Open Session
+    Integrity** button. Bind a desktop shortcut to `OpenSessionIntegrity()`
+    and confirm it opens the panel without generating or applying a plan
+    automatically. Do not claim live GNOME/KDE, QtWebEngine, WhatsApp Web or
+    real-network validation from offscreen tests.
