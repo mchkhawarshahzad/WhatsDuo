@@ -41,8 +41,10 @@ machines without a usable Qt runtime. CI runs the same command
 | `test_downloads.py` | filename sanitising, deduplication, directory escape |
 | `test_capabilities.py` | exact host allowlist (`evilwhatsapp.com` rejected), capability matrix |
 | `test_packaging.py` | desktop entry, AppStream XML, version single-sourcing, metadata consistency, Phase 5a docs, signed examples, validation scripts/workflow and D-Bus activation in every packaging recipe |
-| `test_desktop.py` | XDG autostart file, theme tokens, freedesktop desktop-entry hints, diagnostic test notification, D-Bus service registration without a bus, sound player behaviour, local reminder notifications, scheduler fire/repeat/persistence, Phase 2/3/4a/4b D-Bus methods |
-| `test_session_adapter.py` | fake QtWebEngine adapter, non-destructive page freezing (visible pages remain Active), bounded failed-load/renderer-crash recovery, manual-reload and stable-period backoff reset, capability-gated `findText()` flags, clearing highlights, ordered secure wipe and directory recreation |
+| `test_desktop.py` | XDG autostart file, theme tokens, freedesktop desktop-entry hints, diagnostic test notification, D-Bus service registration without a bus, sound player behaviour, local reminder notifications, scheduler fire/repeat/persistence, Phase 2/3/4a/4b/6 D-Bus methods |
+| `test_session_adapter.py` | fake QtWebEngine adapter, non-destructive page freezing (visible pages remain Active), bounded failed-load/renderer-crash recovery, manual-reload and stable-period backoff reset, Phase 6 observable recovery events/limits/blank suppression, capability-gated `findText()` flags, clearing highlights, ordered secure wipe and directory recreation |
+| `test_phase6_core.py` | pure-Python versioned state store/quarantine, command registry fuzzy search/usage/availability, workspace CRUD/migration/session preservation, bounded settings, timezone/overnight/conflict scheduling, faked DNS/TLS/HTTPS/proxy diagnostics and no TLS bypass, recovery policy/loop prevention, `/proc` renderer discovery, performance recommendations/history and notification routing/privacy |
+| `test_phase6_qt.py` | offscreen palette keyboard flow, eight-tab Command Center, MainWindow command/workspace/shutdown integration, notification routing, QThreadPool diagnostics export, idle-aware performance sampling, recovery signal disconnection and scheduler activation/restore/manual override |
 | `test_ui_smoke.py` | offscreen `MainWindow` with a fake session provider: construction, switching, add/remove, focus, lock/unlock, privacy mode, preferences save (including AI, Network and Chromium performance controls with restart reporting), detached windows, find bar (including `Esc`), template clipboard, reminders, notification filters, security dialog, backup/restore, secure-wipe callbacks, top-navbar layout/toggle, absence of the bottom status bar, focus-mode notification banner, download card grid with image/text previews, type tiles and filters, and grouped menu actions, AI-tools menu/shortcut and assistant rebuild, Phase 4b workspace/Matrix wiring and per-account proxy values, Phase 5a menu/shortcut/dialog wiring, plain-text signed panels in the top strip and theme-overlay clearing |
 
 Also: `python -m compileall -q whatsduo whatsduo.py windows` (syntax check),
@@ -236,3 +238,53 @@ Run before tagging a release. Results should be recorded in the release PR.
     bundled example trust anchors with maintainer-controlled production keys,
     sign real packages/release manifests, and verify key rotation and rollback
     before any executable SDK, marketplace or automatic-update design.
+45. **Command palette:** with a QtWebEngine account focused, press `Ctrl+K` and
+    confirm the palette opens without stealing other Ctrl shortcuts from the
+    page. Search with a typo, use ↑/↓, Enter and Escape, and verify recent/
+    frequent suggestions, unavailable commands and every registered action's
+    availability. Confirm no palette action is hard-coded in the dialog source.
+46. **Command Center and workspace CRUD:** open all eight tabs, create, rename,
+    duplicate, capture, switch and delete example profiles; verify the last
+    profile cannot be deleted. Scan two accounts' QR codes, switch between a
+    profile with one visible account and `include_all`, and confirm account
+    buttons, Alt+1…9, next/previous, reload, find, reminders, privacy, detach
+    and CRUD follow the active view. Confirm both QR logins and every profile
+    directory survive, and that the tray menu/label shows the active workspace.
+47. **Workspace policy and startup:** set per-profile theme, focus, notification
+    policy/account mute, shortcut overrides, startup behaviour, always-on-top
+    and window geometry; switch away and back, restart, and confirm only those
+    local view/policy values change. New accounts must appear in `include_all`
+    profiles and not in an explicit one-account profile. Quit and verify the
+    active profile's window layout and preferred account are persisted.
+48. **Network diagnostics:** with a working connection, a deliberately invalid
+    DNS setup and an unreachable proxy, run diagnostics from the Command Center.
+    Confirm DNS, TLS, HTTPS, proxy, page status, last successful load, failure
+    timeline and recovery attempts are reported without claiming WhatsApp
+    login/connection state. Verify per-host caching, proxy-only results, JSON
+    export, bounded history and that certificate verification remains enabled.
+49. **Recovery manager:** disconnect the network, force a failed load, an
+    abnormal renderer termination, a prolonged loading state and an
+    `about:blank` navigation. Confirm bounded automatic retries, stable-ready
+    reset, manual reload resets the backoff, explicit cache/session clear does
+    not trigger blank recovery, and each account's history/events are shown.
+    Verify limit-reached system notifications are redacted when previews are
+    hidden and no loop continues after the configured maximum.
+50. **Performance dashboard:** leave the app idle, load several accounts, start
+    a download and sample performance. Confirm low-frequency samples record app
+    RSS, CPU, cache, downloads, startup time, per-account measurable flags and
+    unassigned renderer count. Verify recommendations are advisory only and
+    **Free RAM** still freezes hidden pages without clearing QR logins/caches.
+51. **Notification routing and schedules:** create priority rules for account,
+    workspace, type, focus, quiet hours, app state and priority; confirm desktop/
+    sound/centre/suppression decisions, D-Bus urgency, preview redaction and
+    redacted suppressed-history summaries. Create an overnight timezone schedule
+    plus a conflicting higher-priority rule; verify deterministic activation,
+    restore-previous behaviour, bounded history and manual override/resume.
+52. **Phase 6 D-Bus, lifecycle and no-Qt mode:** bind DE shortcuts to
+    `OpenCommandPalette`, `OpenCommandCenter`, `OpenWorkspaces`,
+    `SwitchWorkspace`, `OpenNetworkIntelligence`, `OpenSessionRecovery`,
+    `OpenPerformance`, `OpenAutomation` and `ResumeWorkspaceSchedule`. Confirm
+    they open local views without automatic diagnostics/update requests. Quit
+    and verify all timers/workers stop and state files are atomically saved.
+    Run the domain suite with PyQt6 unavailable and confirm Qt tests skip; no
+    live GNOME/KDE, WhatsApp Web or real-network validation is claimed.

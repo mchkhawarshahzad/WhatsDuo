@@ -38,7 +38,16 @@ from ..desktop.autostart import AutostartManager
 DAY_LABELS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 # ``toggle_sidebar`` is kept as the config key for compatibility; the UI is a
 # top navigation bar now.
-SHORTCUT_LABELS = {"toggle_sidebar": "Toggle navigation bar"}
+SHORTCUT_LABELS = {
+    "toggle_sidebar": "Toggle navigation bar",
+    "command_palette": "Command palette (application-wide)",
+    "workspaces": "Workspace switcher",
+    "command_center": "Command Center",
+    "network_diagnostics": "Network Intelligence",
+    "session_recovery": "Session Recovery",
+    "performance": "Performance",
+    "automation": "Automation",
+}
 
 
 class AccountDialog(QDialog):
@@ -220,6 +229,7 @@ class PreferencesDialog(QDialog):
         tabs.addTab(self._ai_tab(), "AI")
         tabs.addTab(self._shortcuts_tab(), "Shortcuts")
         tabs.addTab(self._network_tab(), "Network")
+        tabs.addTab(self._intelligence_tab(), "Intelligence")
         tabs.addTab(self._about_tab(), "About")
 
         buttons = QDialogButtonBox(
@@ -432,7 +442,8 @@ class PreferencesDialog(QDialog):
         note = QLabel(
             "In-app shortcuts are ignored while the chat page has keyboard focus "
             "and a Ctrl/Cmd modifier is used, so WhatsApp Web keeps its own "
-            "shortcuts. For system-wide hotkeys use the D-Bus service "
+            "shortcuts. Ctrl+K is the application-wide command-palette exception. "
+            "For system-wide hotkeys use the D-Bus service "
             "(see docs/USER_GUIDE.md)."
         )
         note.setWordWrap(True)
@@ -480,6 +491,83 @@ class PreferencesDialog(QDialog):
         matrix_note.setWordWrap(True)
         matrix_note.setObjectName("Hint")
         form.addRow("", matrix_note)
+        return widget
+
+    def _intelligence_tab(self) -> QWidget:
+        """Phase 6 service limits; all values are bounded and versioned."""
+        widget = QWidget()
+        form = QFormLayout(widget)
+        s = self.settings
+        self.recovery_enabled = QCheckBox("Enable bounded automatic page recovery")
+        self.recovery_enabled.setChecked(s.recovery_enabled)
+        self.recovery_max_retries = QSpinBox()
+        self.recovery_max_retries.setRange(0, 20)
+        self.recovery_max_retries.setValue(s.recovery_max_retries)
+        self.recovery_interval = QSpinBox()
+        self.recovery_interval.setRange(1, 300)
+        self.recovery_interval.setSuffix(" s")
+        self.recovery_interval.setValue(s.recovery_interval_seconds)
+        self.recovery_loading = QSpinBox()
+        self.recovery_loading.setRange(5, 600)
+        self.recovery_loading.setSuffix(" s")
+        self.recovery_loading.setValue(s.recovery_prolonged_loading_seconds)
+        self.recovery_window = QSpinBox()
+        self.recovery_window.setRange(30, 3600)
+        self.recovery_window.setSuffix(" s")
+        self.recovery_window.setValue(s.recovery_window_seconds)
+        form.addRow("Session recovery", self.recovery_enabled)
+        form.addRow("Maximum automatic retries per incident", self.recovery_max_retries)
+        form.addRow("Base retry interval", self.recovery_interval)
+        form.addRow("Prolonged loading after", self.recovery_loading)
+        form.addRow("Recovery history window", self.recovery_window)
+
+        self.performance_enabled = QCheckBox("Enable lightweight local performance sampling")
+        self.performance_enabled.setChecked(s.performance_enabled)
+        self.performance_interval = QSpinBox()
+        self.performance_interval.setRange(10, 3600)
+        self.performance_interval.setSuffix(" s")
+        self.performance_interval.setValue(s.performance_sample_interval_seconds)
+        self.performance_history = QSpinBox()
+        self.performance_history.setRange(10, 2000)
+        self.performance_history.setValue(s.performance_history_limit)
+        self.performance_skip_idle = QCheckBox("Skip sampling while the app is idle")
+        self.performance_skip_idle.setChecked(s.performance_skip_when_idle)
+        form.addRow("Performance monitoring", self.performance_enabled)
+        form.addRow("Sampling interval", self.performance_interval)
+        form.addRow("History samples", self.performance_history)
+        form.addRow("", self.performance_skip_idle)
+
+        self.diagnostics_timeout = QSpinBox()
+        self.diagnostics_timeout.setRange(1, 30)
+        self.diagnostics_timeout.setSuffix(" s")
+        self.diagnostics_timeout.setValue(s.network_diagnostics_timeout_seconds)
+        self.diagnostics_cache = QSpinBox()
+        self.diagnostics_cache.setRange(0, 600)
+        self.diagnostics_cache.setSuffix(" s")
+        self.diagnostics_cache.setValue(s.network_diagnostics_cache_seconds)
+        form.addRow("Diagnostics timeout", self.diagnostics_timeout)
+        form.addRow("Per-host result cache", self.diagnostics_cache)
+
+        self.scheduler_enabled = QCheckBox("Enable local workspace/focus schedules")
+        self.scheduler_enabled.setChecked(s.workspace_scheduler_enabled)
+        self.scheduler_interval = QSpinBox()
+        self.scheduler_interval.setRange(15, 3600)
+        self.scheduler_interval.setSuffix(" s")
+        self.scheduler_interval.setValue(s.workspace_scheduler_interval_seconds)
+        self.routing_enabled = QCheckBox("Enable notification routing rules")
+        self.routing_enabled.setChecked(s.notification_routing_enabled)
+        form.addRow("Workspace scheduler", self.scheduler_enabled)
+        form.addRow("Schedule check interval", self.scheduler_interval)
+        form.addRow("Notification routing", self.routing_enabled)
+        note = QLabel(
+            "Diagnostics run only when you press a button. TLS verification "
+            "is always on; no traffic, cookies, tokens or message content is "
+            "inspected. Recovery never clears session data. Schedules, usage "
+            "history and reports stay local; telemetry remains disabled."
+        )
+        note.setWordWrap(True)
+        note.setObjectName("Hint")
+        form.addRow("", note)
         return widget
 
     def _about_tab(self) -> QWidget:
@@ -531,6 +619,15 @@ class PreferencesDialog(QDialog):
         old_isolation = s.process_isolation_enabled
         old_update = s.update_manifest_url
         old_chromium = (s.js_memory_mb, s.keep_background_pages_active)
+        old_phase6 = (
+            s.recovery_enabled, s.recovery_max_retries, s.recovery_interval_seconds,
+            s.recovery_prolonged_loading_seconds, s.recovery_window_seconds,
+            s.performance_enabled, s.performance_sample_interval_seconds,
+            s.performance_history_limit, s.performance_skip_when_idle,
+            s.network_diagnostics_timeout_seconds, s.network_diagnostics_cache_seconds,
+            s.workspace_scheduler_enabled, s.workspace_scheduler_interval_seconds,
+            s.notification_routing_enabled,
+        )
         pin1, pin2 = self.pin1.text(), self.pin2.text()
         if pin1 or pin2:
             if pin1 != pin2:
@@ -598,6 +695,20 @@ class PreferencesDialog(QDialog):
         )
         s.process_isolation_enabled = self.isolation_enabled.isChecked()
         s.update_manifest_url = clean_update
+        s.recovery_enabled = self.recovery_enabled.isChecked()
+        s.recovery_max_retries = self.recovery_max_retries.value()
+        s.recovery_interval_seconds = self.recovery_interval.value()
+        s.recovery_prolonged_loading_seconds = self.recovery_loading.value()
+        s.recovery_window_seconds = self.recovery_window.value()
+        s.performance_enabled = self.performance_enabled.isChecked()
+        s.performance_sample_interval_seconds = self.performance_interval.value()
+        s.performance_history_limit = self.performance_history.value()
+        s.performance_skip_when_idle = self.performance_skip_idle.isChecked()
+        s.network_diagnostics_timeout_seconds = self.diagnostics_timeout.value()
+        s.network_diagnostics_cache_seconds = self.diagnostics_cache.value()
+        s.workspace_scheduler_enabled = self.scheduler_enabled.isChecked()
+        s.workspace_scheduler_interval_seconds = self.scheduler_interval.value()
+        s.notification_routing_enabled = self.routing_enabled.isChecked()
         if self.autostart:
             self.autostart.set_enabled(s.launch_at_startup)
         self.store.save(self.config)
@@ -613,6 +724,15 @@ class PreferencesDialog(QDialog):
             "chromium_changed": (
                 s.js_memory_mb, s.keep_background_pages_active
             ) != old_chromium,
+            "phase6_changed": (
+                s.recovery_enabled, s.recovery_max_retries, s.recovery_interval_seconds,
+                s.recovery_prolonged_loading_seconds, s.recovery_window_seconds,
+                s.performance_enabled, s.performance_sample_interval_seconds,
+                s.performance_history_limit, s.performance_skip_when_idle,
+                s.network_diagnostics_timeout_seconds, s.network_diagnostics_cache_seconds,
+                s.workspace_scheduler_enabled, s.workspace_scheduler_interval_seconds,
+                s.notification_routing_enabled,
+            ) != old_phase6,
             "restart_required": (
                 s.global_proxy.to_dict() != old_proxy
                 or (s.js_memory_mb, s.keep_background_pages_active) != old_chromium

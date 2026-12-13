@@ -7,13 +7,14 @@ testable offscreen with a fake session provider.
 
 from __future__ import annotations
 
+import datetime as dt
 import logging
 import time
 from pathlib import Path
 from typing import Any
 
-from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSlot
-from PyQt6.QtGui import QAction, QKeySequence
+from PyQt6.QtCore import QEvent, Qt, QTimer, QUrl, pyqtSlot
+from PyQt6.QtGui import QAction, QDesktopServices, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenuBar,
     QMessageBox, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
@@ -21,18 +22,28 @@ from PyQt6.QtWidgets import (
 
 from .. import APP_NAME, __version__
 from ..core.accounts import AccountRegistry
+from ..core.commands import Command
 from ..core.config import ConfigStore
 from ..core.ecosystem import PluginManager
+from ..core.focus import is_quiet_now
 from ..core.models import AppConfig
+from ..core.notification_routing import NotificationRouter, RoutingContext
+from ..core.performance import discover_renderers
+from ..core.phase6 import default_phase6_services
 from ..core.reminders import ReminderStore
 from ..core.security import SecretStore, verify_pin
 from ..core.templates import TemplateStore
 from ..providers.ai import build_ai_assistant
 from ..desktop.autostart import AutostartManager
 from ..desktop.icons import app_icon
+from ..desktop.phase6 import (
+    NetworkDiagnosticsService, PerformanceService, SessionRecoveryService,
+    WorkspaceScheduler,
+)
 from ..desktop.theme import ThemeManager
 from ..ecosystem.keys import TRUSTED_PLUGIN_KEYS, TRUSTED_RELEASE_KEYS
 from .detached_window import DetachedWindow
+from .phase6_dialogs import CommandCenterDialog, CommandPalette
 from .dialogs import (
     AccountDialog, DownloadsDialog, NotificationCenterDialog, PreferencesDialog, show_about,
 )
@@ -54,6 +65,7 @@ STATUS_LABELS = {
     "loading": "◌ Loading",
     "ready": "● Page ready",
     "failed": "▲ Page failed",
+    "blank": "□ Blank page",
     "external": "↗ External",
 }
 
@@ -77,6 +89,8 @@ class MainWindow(QMainWindow):
         ai_assistant: Any | None = None,
         secret_store: Any | None = None,
         plugin_manager: PluginManager | None = None,
+        phase6: Any | None = None,
+        startup_ms: int = 0,
     ) -> None:
         super().__init__(parent)
         self.config = config
@@ -102,6 +116,20 @@ class MainWindow(QMainWindow):
             plugin_manager if plugin_manager is not None
             else PluginManager(self.store.root, TRUSTED_PLUGIN_KEYS, __version__)
         )
+        self.phase6 = phase6 if phase6 is not None else default_phase6_services(self.store, self.config)
+        self.phase6_state = {
+            "startup_ms": max(0, int(startup_ms)),
+            "account_load_ms": 0,
+            "last_account_switch_at": time.monotonic(),
+        }
+        self._workspace_view = None
+        self._workspace_shortcuts = dict(self.config.settings.shortcuts)
+        self._always_on_top = False
+        self._phase6_shutdown = False
+        self._phase6_quiet_rule_active = False
+        self._last_recovery_notification = 0.0
+        self.command_palette: CommandPalette | None = None
+        self.command_shortcut: QShortcut | None = None
 
         self.setWindowTitle(f"{APP_NAME} {__version__}")
         self.setWindowIcon(app_icon())
@@ -158,10 +186,10 @@ class MainWindow(QMainWindow):
         self.lock_overlay.unlocked.connect(self._unlock)
 
         self._connect_services()
+        self._setup_phase6()
         self._rebuild_accounts()
         self._apply_privacy_state()
-        if self.config.accounts:
-            self.switch_account(0)
+        self._apply_active_workspace(initial=True)
 
         QApplication.instance().installEventFilter(self)
         self.refresh_plugin_panels()
@@ -190,6 +218,10 @@ class MainWindow(QMainWindow):
         brand.setObjectName("Brand")
         brand.setAlignment(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft)
         header_layout.addWidget(brand)
+        self.workspace_label = QLabel("Workspace: Default")
+        self.workspace_label.setObjectName("StatusLabel")
+        self.workspace_label.setToolTip("Active local workspace profile")
+        header_layout.addWidget(self.workspace_label)
 
         self.menu_bar = QMenuBar(header)
         self.menu_bar.setObjectName("TopMenuBar")
@@ -224,6 +256,26 @@ class MainWindow(QMainWindow):
         self.focus_button = self.nav_actions["Focus mode"]
         self._add_action(chat, "Reload (F5)", self.reload_active)
         self._add_action(chat, "Free RAM", self.free_memory)
+
+        workspaces = self.menu_bar.addMenu("&Workspaces")
+        self.nav_menus["workspaces"] = workspaces
+        self._add_action(workspaces, "Manage workspaces…", lambda: self.open_command_center("Workspaces"))
+        self._add_action(workspaces, "Create workspace", self.create_workspace)
+        self._add_action(workspaces, "Create example workspaces", self.create_example_workspaces)
+        self.workspace_switch_menu = workspaces.addMenu("Switch workspace")
+        self._add_action(workspaces, "Resume automatic schedule", self.resume_workspace_schedule)
+
+        command_center = self.menu_bar.addMenu("Command &Center")
+        self.nav_menus["command_center"] = command_center
+        self._add_action(command_center, "Command palette…", self.open_command_palette)
+        self._add_action(command_center, "Open Command Center", lambda: self.open_command_center())
+        self._add_action(command_center, "Notifications…", self.open_notification_center)
+        self._add_action(command_center, "Network Intelligence…", lambda: self.open_command_center("Network Intelligence"))
+        self._add_action(command_center, "Session Recovery…", lambda: self.open_command_center("Session Recovery"))
+        self._add_action(command_center, "Performance…", lambda: self.open_command_center("Performance"))
+        self._add_action(command_center, "Automation…", lambda: self.open_command_center("Automation"))
+        self._add_action(command_center, "Privacy & restrictions…", lambda: self.open_command_center("Privacy"))
+        self._add_action(command_center, "Settings & local state…", lambda: self.open_command_center("Settings"))
 
         tools = self.menu_bar.addMenu("&Tools")
         self.nav_menus["tools"] = tools
@@ -347,10 +399,565 @@ class MainWindow(QMainWindow):
             self.tray.centerRequested.connect(self.open_notification_center)
             if hasattr(self.tray, "lockRequested"):
                 self.tray.lockRequested.connect(self.lock)
+            if hasattr(self.tray, "workspaceRequested"):
+                self.tray.workspaceRequested.connect(
+                    lambda workspace_id: self.apply_workspace(workspace_id, manual=True)
+                )
         if self.theme is not None:
             self.theme.changed.connect(lambda _tokens: self._refresh_account_buttons())
         if self.reminder_scheduler is not None and hasattr(self.reminder_scheduler, "reminderDue"):
             self.reminder_scheduler.reminderDue.connect(self._on_reminder_due)
+
+    # -- Phase 6: command centre, workspaces and local intelligence --------
+    def _setup_phase6(self) -> None:
+        services = self.phase6
+        services.routing.set_enabled(self.config.settings.notification_routing_enabled)
+        router = NotificationRouter(services.routing)
+        if self.notifications is not None and hasattr(self.notifications, "set_router"):
+            self.notifications.set_router(router, self._routing_context)
+        services.recovery_service = SessionRecoveryService(
+            services.recovery, self.sessions, self.config.settings, self
+        )
+        services.recovery_service.failure.connect(self._on_recovery_failure)
+        services.diagnostics_service = NetworkDiagnosticsService(
+            services.diagnostics, services.diagnostics_history, self
+        )
+        services.performance_service = PerformanceService(
+            services.performance, services.performance_history, self.config.settings,
+            self._phase6_state_provider, self._phase6_is_idle, self,
+        )
+        services.scheduler = WorkspaceScheduler(
+            services.schedules, self.config.settings,
+            lambda: services.workspaces.active_id(), self,
+        )
+        services.scheduler.activated.connect(self._on_schedule_activated)
+        self.command_shortcut = QShortcut(
+            QKeySequence(self.config.settings.shortcuts.get("command_palette", "Ctrl+K")), self
+        )
+        self.command_shortcut.setContext(Qt.ShortcutContext.ApplicationShortcut)
+        self.command_shortcut.activated.connect(self.open_command_palette)
+        self._register_commands()
+
+    def _effective_shortcuts(self) -> dict[str, str]:
+        return dict(self._workspace_shortcuts or self.config.settings.shortcuts)
+
+    def _workspace_accounts(self) -> list[Any]:
+        accounts = list(self.config.accounts)
+        if self.phase6 is None:
+            return accounts
+        services = self.phase6
+        services.workspaces.ensure_new_accounts(accounts)
+        profile = services.workspaces.active_profile(accounts)
+        return services.workspaces.visible_accounts(accounts, profile)
+
+    def _active_account(self) -> Any | None:
+        accounts = self._workspace_accounts()
+        index = self._current_index()
+        return accounts[index] if 0 <= index < len(accounts) else None
+
+    def _register_commands(self) -> None:
+        """Register all real actions in the central, UI-independent registry."""
+        registry = self.phase6.commands
+        for command in list(registry.commands()):
+            if command.id.startswith(("account.switch.", "workspace.switch.")):
+                registry.unregister(command.id)
+        shortcuts = self._effective_shortcuts()
+        has_accounts = lambda ctx: ctx.get("accounts", 0) > 0
+        has_failure = lambda ctx: ctx.get("failed_accounts", 0) > 0
+
+        def add(
+            command_id: str, name: str, description: str, category: str,
+            keywords: tuple[str, ...], callback: Any, shortcut_key: str = "",
+            available: Any = None,
+        ) -> None:
+            registry.register(Command(
+                id=command_id, name=name, description=description,
+                category=category, keywords=keywords,
+                shortcut=shortcuts.get(shortcut_key, "") if shortcut_key else "",
+                callback=callback, available=available,
+            ))
+
+        add("command.palette", "Open command palette", "Search every available action", "Commands",
+            ("palette", "search", "run"), self.open_command_palette, "command_palette")
+        add("command.center", "Open Command Center", "Workspaces, insights, automation and privacy", "Commands",
+            ("command", "center", "insights"), lambda: self.open_command_center(), "command_center")
+        add("accounts.add", "Add account", "Create an isolated account session", "Accounts",
+            ("account", "create", "add"), self.add_account)
+        add("accounts.settings", "Account settings", "Edit the active account", "Accounts",
+            ("account", "settings", "mute"), self.edit_active_account, available=has_accounts)
+        add("accounts.next", "Next account", "Switch to the next visible account", "Accounts",
+            ("account", "next"), self.next_account, "next_account", has_accounts)
+        add("accounts.previous", "Previous account", "Switch to the previous visible account", "Accounts",
+            ("account", "previous"), self.previous_account, "previous_account", has_accounts)
+        for account in self.config.accounts:
+            add(
+                f"account.switch.{account.id}", f"Switch to {account.name}",
+                "Focus an account; its workspace is activated if needed", "Accounts",
+                ("switch", "account", account.name.casefold()),
+                lambda account_id=account.id: self.switch_to_account(account_id),
+            )
+        add("settings.preferences", "Application settings", "Open Preferences", "Settings",
+            ("settings", "preferences"), self.open_preferences)
+        add("settings.privacy", "Privacy settings", "Security & backup, permissions and privacy policy", "Settings",
+            ("privacy", "security", "backup"), self.open_security_center, "security_center")
+        add("settings.shortcuts", "Keyboard shortcuts", "Edit in-app shortcuts", "Settings",
+            ("keyboard", "shortcuts"), self.open_preferences)
+        add("settings.plugins", "Plugins & themes", "Signed declarative packages and theme tokens", "Settings",
+            ("plugins", "themes"), self.open_plugins, "plugins")
+        add("tools.notification_center", "Open notification centre", "Review local notification history", "Tools",
+            ("notifications", "history", "centre"), self.open_notification_center, "notification_center")
+        add("tools.downloads", "Download manager", "Open downloads with progress and file actions", "Tools",
+            ("downloads", "files"), self.open_downloads)
+        add("tools.templates", "Message templates", "Clipboard-only templates", "Tools",
+            ("templates", "clipboard"), self.open_templates, "templates")
+        add("tools.reminders", "Reminders", "Local account reminders", "Tools",
+            ("reminders",), self.open_reminders, "reminders")
+        add("tools.find", "Find in page", "Search the rendered page (not chats)", "Tools",
+            ("find", "search"), self.open_find, "find_in_page", has_accounts)
+        add("tools.network", "Network diagnostics", "Run observable DNS/TLS/HTTPS and page-state checks", "Tools",
+            ("network", "dns", "tls", "proxy", "diagnostics"), self.run_network_diagnostics,
+            "network_diagnostics")
+        add("tools.recovery", "Session Recovery Manager", "View recovery history and reload accounts", "Tools",
+            ("recovery", "crash", "renderer"), lambda: self.open_command_center("Session Recovery"),
+            "session_recovery")
+        add("tools.performance", "Performance dashboard", "Local memory, CPU, renderer and cache samples", "Tools",
+            ("performance", "memory", "cpu"), lambda: self.open_command_center("Performance"),
+            "performance")
+        add("tools.automation", "Automation", "Notification routing and local schedules", "Tools",
+            ("automation", "routing", "scheduler"), lambda: self.open_command_center("Automation"),
+            "automation")
+        add("tools.workspaces", "Workspace manager", "Create, edit and switch local workspace profiles", "Tools",
+            ("workspace", "profile"), lambda: self.open_command_center("Workspaces"), "workspaces")
+        add("actions.focus_on", "Enable focus mode", "Suppress desktop notifications", "Actions",
+            ("focus", "enable", "quiet"), lambda: self._set_focus_mode(True), "focus_mode",
+            lambda ctx: not ctx.get("focus", False))
+        add("actions.focus_off", "Disable focus mode", "Resume desktop notifications", "Actions",
+            ("focus", "disable"), lambda: self._set_focus_mode(False), "focus_mode",
+            lambda ctx: ctx.get("focus", False))
+        add("actions.reload", "Reload active account", "Reload the current WhatsApp Web page", "Actions",
+            ("reload", "refresh"), self.reload_active, "reload", has_accounts)
+        add("actions.free_ram", "Free RAM", "Freeze inactive pages without clearing session data", "Actions",
+            ("memory", "freeze", "suspend"), self.free_memory)
+        add("actions.restart_failed", "Restart failed session", "Reload accounts whose page load failed", "Actions",
+            ("restart", "failed", "recovery"), self.restart_failed_sessions, available=has_failure)
+        add("actions.always_on_top", "Toggle always-on-top", "Keep the main window above other windows", "Actions",
+            ("window", "always", "top"), self.toggle_always_on_top)
+        add("actions.lock", "Lock now", "Hide conversation content behind the PIN", "Actions",
+            ("lock", "privacy"), self.lock, "lock")
+        add("actions.quit", "Quit WhatsDuo", "Close all services and exit", "Actions",
+            ("quit", "exit"), self.quit_app)
+        add("workspace.create", "Create and switch workspace", "Create a new local profile and activate it", "Actions",
+            ("workspace", "create", "switch"), self.create_workspace)
+        for profile in self.phase6.workspaces.list(self.config.accounts):
+            add(
+                f"workspace.switch.{profile.id}", f"Switch to {profile.name} workspace",
+                "Apply a local workspace profile without deleting session data", "Actions",
+                ("workspace", "switch", profile.name.casefold()),
+                lambda workspace_id=profile.id: self.apply_workspace(workspace_id, manual=True),
+            )
+        if self.command_shortcut is not None:
+            self.command_shortcut.setKey(QKeySequence(shortcuts.get("command_palette", "Ctrl+K")))
+
+    def _command_context(self) -> dict[str, Any]:
+        statuses = self.sessions.status_map() if hasattr(self.sessions, "status_map") else {}
+        failed = sum(1 for status in statuses.values() if status in ("failed", "blank"))
+        return {
+            "accounts": len(self._workspace_accounts()),
+            "all_accounts": len(self.config.accounts),
+            "failed_accounts": failed,
+            "active_account": getattr(self.sessions, "active_id", "") or "",
+            "workspace": self.phase6.workspaces.active_id(),
+            "workspaces": len(self.phase6.workspaces.list(self.config.accounts)),
+            "focus": bool(self.config.settings.focus_mode),
+            "locked": getattr(self, "_locked", False),
+            "app_state": self._phase6_app_state(),
+        }
+
+    def _phase6_app_state(self) -> str:
+        # Qt can deliver change events while QWidget/QMainWindow properties are
+        # first being set, before this subclass has initialised its own state.
+        if getattr(self, "_locked", False):
+            return "locked"
+        return "active" if self.isActiveWindow() else "hidden"
+
+    def _routing_context(self, account_id: str, notification_type: str) -> RoutingContext:
+        account = self.registry.get(account_id)
+        return RoutingContext(
+            account_id=account_id,
+            workspace_id=self.phase6.workspaces.active_id(),
+            notification_type=notification_type,
+            focus_mode=bool(self.config.settings.focus_mode),
+            quiet_hours=is_quiet_now(self.config.settings.focus_schedule or {}, dt.datetime.now()),
+            app_state=self._phase6_app_state(),
+            deliver=True,
+            redacted=bool(
+                self.config.settings.hide_notification_previews
+                or (account.hide_previews if account else False)
+            ),
+        )
+
+    def _phase6_diagnostics_state(self) -> dict[str, Any]:
+        page_states = self.sessions.page_states() if hasattr(self.sessions, "page_states") else {}
+        return {
+            "proxy": self.config.settings.global_proxy,
+            "page_states": page_states,
+            "recovery_snapshot": self.phase6.recovery.snapshot(),
+        }
+
+    def _phase6_is_idle(self) -> bool:
+        return not self.isActiveWindow() or (time.monotonic() - self._last_activity) > 300
+
+    def _phase6_state_provider(self) -> dict[str, Any]:
+        account_ids = [str(getattr(account, "id", "")) for account in self.config.accounts]
+        renderers = discover_renderers(account_ids, app_root=str(self.store.root))
+        by_account = {item["account_id"]: item for item in renderers if item.get("account_id")}
+        page_states = self.sessions.page_states() if hasattr(self.sessions, "page_states") else {}
+        sessions = []
+        for account_id in account_ids:
+            page = page_states.get(account_id, {}) if isinstance(page_states, dict) else {}
+            renderer = by_account.get(account_id, {})
+            sessions.append({
+                "account_id": account_id,
+                "pid": int(renderer.get("pid", 0) or 0),
+                "status": str(page.get("status", "unknown")),
+                "is_loaded": bool(page.get("is_loaded", False)),
+                "cache_path": str(page.get("cache_path", "")),
+            })
+        items = list(getattr(self.downloads, "items", []) or [])
+        active_states = {"DownloadInProgress", "requested", "DownloadRequested"}
+        finished_states = {"DownloadCompleted"}
+        active = sum(1 for item in items if str(getattr(item, "state", "")) in active_states)
+        completed = sum(1 for item in items if str(getattr(item, "state", "")) in finished_states)
+        return {
+            "sessions": sessions,
+            "unassigned_renderers": sum(1 for item in renderers if not item.get("account_id")),
+            "downloads": {"active": active, "completed": completed},
+            "recovery": self.phase6.recovery.snapshot(),
+            "startup_ms": self.phase6_state.get("startup_ms", 0),
+            "account_load_ms": self.phase6_state.get("account_load_ms", 0),
+        }
+
+    @staticmethod
+    def _phase6_state_paths() -> list[str]:
+        return [
+            "config.json — schema v2",
+            "workspaces.json — schema v1",
+            "command-usage.json — schema v1",
+            "notification-routing.json — schema v1",
+            "workspace-schedules.json — schema v1",
+            "session-recovery.json — schema v1",
+            "network-diagnostics.json — schema v1",
+            "performance-history.json — schema v1",
+        ]
+
+    def _capture_workspace_state(self, workspace_id: str) -> None:
+        if not workspace_id:
+            return
+        state = {
+            "always_on_top": self._always_on_top,
+            "navbar_expanded": self.navbar_expanded,
+            "width": max(640, self.width()),
+            "height": max(480, self.height()),
+            "maximized": self.isMaximized(),
+            "preferred_account_id": getattr(self.sessions, "active_id", "") or "",
+        }
+        self.phase6.workspaces.capture_state(workspace_id, self.config.accounts, state)
+
+    def _apply_active_workspace(self, *, initial: bool = False) -> None:
+        view = self.phase6.workspaces.active_view(self.config.accounts, self.config.settings)
+        self._apply_workspace_view(view, initial=initial)
+
+    def apply_workspace(self, workspace_id: str, *, manual: bool = True) -> bool:
+        """Apply a local workspace profile. Never releases or clears sessions."""
+        self._capture_workspace_state(self.phase6.workspaces.active_id())
+        profile = self.phase6.workspaces.switch(workspace_id, self.config.accounts)
+        if profile is None:
+            return False
+        if manual:
+            self.phase6.schedules.set_manual_override(True)
+            self.phase6.workspaces.set_manual_override(True)
+            if self.phase6.scheduler is not None:
+                self.phase6.scheduler.set_manual_override(True)
+        self._apply_active_workspace()
+        self._set_status(f"Workspace: {profile.name}")
+        return True
+
+    def _apply_workspace_view(self, view: Any, *, initial: bool) -> None:
+        self._workspace_view = view
+        self._workspace_shortcuts = dict(view.shortcuts)
+        self.workspace_label.setText(f"Workspace: {view.profile.name}")
+        if view.theme != "inherit":
+            self.config.settings.theme = view.theme
+            self.store.save()
+            if not initial and self.theme is not None:
+                self.theme.apply()
+        if view.focus_mode is not None and self.config.settings.focus_mode != view.focus_mode:
+            self.config.settings.focus_mode = bool(view.focus_mode)
+            self.store.save()
+            if self.tray is not None and hasattr(self.tray, "set_focus_checked"):
+                self.tray.set_focus_checked(bool(view.focus_mode))
+        if self.notifications is not None and hasattr(self.notifications, "set_workspace_policy"):
+            self.notifications.set_workspace_policy(
+                view.profile.id, view.notification_policy, view.account_mute
+            )
+        layout = view.window_layout or {}
+        if layout:
+            self._always_on_top = bool(layout.get("always_on_top", False))
+            self._set_always_on_top(self._always_on_top, persist=False)
+            desired_expanded = bool(layout.get("navbar_expanded", True))
+            if desired_expanded != self.navbar_expanded:
+                self.toggle_navbar()
+            self.resize(
+                max(640, int(layout.get("width", 1240) or 1240)),
+                max(480, int(layout.get("height", 780) or 780)),
+            )
+        if self.tray is not None and hasattr(self.tray, "set_workspaces"):
+            self.tray.set_workspaces(
+                self.phase6.workspaces.list(self.config.accounts), view.profile.id
+            )
+        self._refresh_workspace_menu()
+        self._register_commands()
+        self._rebuild_accounts()
+        self._switch_workspace_account(view)
+
+    def _switch_workspace_account(self, view: Any) -> None:
+        accounts = self._workspace_accounts()
+        if not accounts:
+            self.stack.setCurrentWidget(self.placeholder)
+            return
+        index = 0
+        if view.preferred_account_id:
+            for position, account in enumerate(accounts):
+                if str(getattr(account, "id", "")) == view.preferred_account_id:
+                    index = position
+                    break
+        self.switch_account(index)
+
+    def _refresh_workspace_menu(self) -> None:
+        menu = getattr(self, "workspace_switch_menu", None)
+        if menu is None:
+            return
+        menu.clear()
+        active_id = self.phase6.workspaces.active_id()
+        for profile in self.phase6.workspaces.list(self.config.accounts):
+            action = QAction(("● " if profile.id == active_id else "  ") + profile.name, self)
+            action.triggered.connect(
+                lambda checked=False, workspace_id=profile.id: self.apply_workspace(workspace_id, manual=True)
+            )
+            menu.addAction(action)
+
+    def _refresh_workspace_ui(self) -> None:
+        view = self.phase6.workspaces.active_view(self.config.accounts, self.config.settings)
+        self._workspace_view = view
+        self._workspace_shortcuts = dict(view.shortcuts)
+        self.workspace_label.setText(f"Workspace: {view.profile.name}")
+        if self.tray is not None and hasattr(self.tray, "set_workspaces"):
+            self.tray.set_workspaces(self.phase6.workspaces.list(self.config.accounts), view.profile.id)
+        self._refresh_workspace_menu()
+        self._register_commands()
+
+    def _set_always_on_top(self, value: bool, *, persist: bool = True) -> None:
+        flags = self.windowFlags()
+        hint = Qt.WindowType.WindowStaysOnTopHint
+        flags = flags | hint if value else flags & ~hint
+        visible = self.isVisible()
+        self.setWindowFlags(flags)
+        if visible:
+            self.show()
+        self._always_on_top = bool(value)
+        if persist:
+            self._capture_workspace_state(self.phase6.workspaces.active_id())
+            self._set_status("Always-on-top enabled" if value else "Always-on-top disabled")
+
+    def toggle_always_on_top(self) -> None:
+        self._set_always_on_top(not self._always_on_top)
+
+    def create_workspace(self) -> Any | None:
+        profile = self.phase6.workspaces.create("New workspace", self.config.accounts)
+        self.phase6.workspaces.switch(profile.id, self.config.accounts)
+        self._refresh_workspace_ui()
+        self._apply_active_workspace()
+        self._set_status(f"Created workspace: {profile.name}")
+        return profile
+
+    def create_example_workspaces(self) -> int:
+        created = self.phase6.workspaces.create_examples(self.config.accounts)
+        self._refresh_workspace_ui()
+        self._set_status(f"Created {len(created)} example workspace(s)")
+        return len(created)
+
+    def resume_workspace_schedule(self) -> None:
+        self.phase6.schedules.set_manual_override(False)
+        self.phase6.workspaces.set_manual_override(False)
+        if self.phase6.scheduler is not None:
+            self.phase6.scheduler.set_manual_override(False)
+        self._set_status("Automatic workspace schedules resumed")
+
+    def phase6_startup_behavior(self) -> str:
+        view = self.phase6.workspaces.active_view(self.config.accounts, self.config.settings)
+        return view.startup_behavior
+
+    def apply_workspace_startup(self) -> None:
+        """Apply maximised state once the window has been shown by app.py."""
+        view = self.phase6.workspaces.active_view(self.config.accounts, self.config.settings)
+        if bool((view.window_layout or {}).get("maximized", False)):
+            self.showMaximized()
+
+    def open_command_palette(self) -> None:
+        palette = CommandPalette(self.phase6.commands, self._command_context, self)
+        self.command_palette = palette
+        try:
+            palette.exec()
+        finally:
+            self.command_palette = None
+
+    def open_command_center(self, tab: str | None = None) -> None:
+        callbacks = {
+            "accounts": lambda: list(self.config.accounts),
+            "workspaces": lambda: self.phase6.workspaces.list(self.config.accounts),
+            "state": self._phase6_diagnostics_state,
+            "settings": self.config.settings,
+            "state_paths": self._phase6_state_paths,
+            "open_palette": self.open_command_palette,
+            "open_notifications": self.open_notification_center,
+            "open_preferences": self.open_preferences,
+            "open_security": self.open_security_center,
+            "open_shortcuts": self.open_preferences,
+            "open_user_guide": self.open_user_guide_document,
+            "open_restrictions": self.open_restrictions_document,
+            "on_switch": lambda workspace_id: self.apply_workspace(workspace_id, manual=True),
+            "on_updated": lambda profile: self._on_workspace_profile_updated(profile),
+            "on_created": lambda profile: self._refresh_workspace_ui(),
+            "on_deleted": lambda profile: self._refresh_workspace_ui(),
+            "on_capture": lambda workspace_id: self._capture_workspace_state(workspace_id),
+        }
+        dialog = CommandCenterDialog(self.phase6, callbacks, self)
+        if tab:
+            dialog.open_tab(tab)
+        dialog.exec()
+
+    def _on_workspace_profile_updated(self, profile: Any) -> None:
+        if self.phase6.workspaces.active_id() == profile.id:
+            self._apply_active_workspace()
+        else:
+            self._refresh_workspace_ui()
+
+    def open_workspaces(self) -> None:
+        self.open_command_center("Workspaces")
+
+    def open_network_intelligence(self) -> None:
+        self.open_command_center("Network Intelligence")
+
+    def open_session_recovery(self) -> None:
+        self.open_command_center("Session Recovery")
+
+    def open_performance(self) -> None:
+        self.open_command_center("Performance")
+
+    def open_automation(self) -> None:
+        self.open_command_center("Automation")
+
+    def open_privacy_center(self) -> None:
+        self.open_command_center("Privacy")
+
+    def open_restrictions_document(self) -> None:
+        path = Path(__file__).resolve().parents[2] / "docs" / "RESTRICTIONS.md"
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+    def open_user_guide_document(self) -> None:
+        path = Path(__file__).resolve().parents[2] / "docs" / "USER_GUIDE.md"
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+    def run_network_diagnostics(self) -> None:
+        state = self._phase6_diagnostics_state()
+        self.phase6.diagnostics_service.run(
+            self.config.accounts,
+            proxy=state.get("proxy"),
+            page_states=state.get("page_states", {}),
+            recovery_snapshot=state.get("recovery_snapshot", {}),
+        )
+        self.open_command_center("Network Intelligence")
+
+    def restart_failed_sessions(self) -> int:
+        statuses = self.sessions.status_map() if hasattr(self.sessions, "status_map") else {}
+        failed = [account_id for account_id, status in statuses.items() if status in ("failed", "blank")]
+        if self.phase6.recovery_service is not None:
+            count = self.phase6.recovery_service.recover_all(failed)
+        else:
+            count = 0
+            for account_id in failed:
+                self.sessions.reload(account_id)
+                count += 1
+        self._set_status(f"Requested reload for {count} failed session(s)")
+        return count
+
+    def _set_focus_mode(self, enabled: bool) -> None:
+        if bool(self.config.settings.focus_mode) == bool(enabled):
+            return
+        self.toggle_focus()
+
+    @staticmethod
+    def _decision_value(decision: Any, key: str, default: Any = "") -> Any:
+        if isinstance(decision, dict):
+            return decision.get(key, default)
+        return getattr(decision, key, default)
+
+    def _on_schedule_activated(self, decision: Any) -> None:
+        action = str(self._decision_value(decision, "action", ""))
+        workspace_id = str(self._decision_value(decision, "workspace_id", ""))
+        if action in ("workspace", "restore_previous") and workspace_id:
+            self.apply_workspace(workspace_id, manual=False)
+        if action == "focus_on":
+            self._set_focus_mode(True)
+        elif action in ("focus_off", "restore_previous"):
+            if self._phase6_quiet_rule_active or action == "focus_off":
+                self._set_focus_mode(False)
+            self._phase6_quiet_rule_active = False
+        elif action == "notifications_off":
+            self._phase6_quiet_rule_active = True
+            self._set_focus_mode(True)
+
+    def _on_recovery_failure(self, account_id: str, reason: str) -> None:
+        now = time.monotonic()
+        if now - self._last_recovery_notification < 60:
+            return
+        self._last_recovery_notification = now
+        body = "Automatic recovery reached its limit. Open Session Recovery to reload manually. Session data was not cleared."
+        if self.notifications is not None and hasattr(self.notifications, "notify_system"):
+            self.notifications.notify_system("Session recovery needs attention", body, priority=2)
+        elif self.tray is not None and hasattr(self.tray, "show_message"):
+            self.tray.show_message("Session recovery needs attention", body)
+
+    def _apply_phase6_settings(self) -> None:
+        settings = self.config.settings
+        services = self.phase6
+        services.routing.set_enabled(bool(settings.notification_routing_enabled))
+        if services.recovery_service is not None:
+            services.recovery_service.apply_settings(settings)
+        if services.performance_service is not None:
+            services.performance_service.apply_settings(settings)
+            services.performance_history.limit = max(10, min(2000, int(settings.performance_history_limit)))
+        if services.scheduler is not None:
+            services.scheduler.apply_settings(settings)
+        services.diagnostics.timeout = max(1, min(30, int(settings.network_diagnostics_timeout_seconds)))
+        services.diagnostics.cache_seconds = max(0, min(600, int(settings.network_diagnostics_cache_seconds)))
+        self._workspace_shortcuts = dict(
+            self.phase6.workspaces.active_view(self.config.accounts, settings).shortcuts
+        )
+        self._register_commands()
+
+    def shutdown_phase6(self) -> None:
+        if self._phase6_shutdown:
+            return
+        self._phase6_shutdown = True
+        try:
+            self._capture_workspace_state(self.phase6.workspaces.active_id())
+        except Exception as exc:
+            log.debug("Could not capture workspace state: %s", exc)
+        for name in ("recovery_service", "performance_service", "scheduler", "diagnostics_service"):
+            service = getattr(self.phase6, name, None)
+            if service is not None and hasattr(service, "shutdown"):
+                service.shutdown()
 
     # -- account list ------------------------------------------------------
     def _rebuild_accounts(self) -> None:
@@ -360,7 +967,7 @@ class MainWindow(QMainWindow):
             if widget:
                 widget.deleteLater()
         self.account_buttons.clear()
-        for index, account in enumerate(self.config.accounts):
+        for index, account in enumerate(self._workspace_accounts()):
             button = QPushButton(account.name)
             button.setObjectName("AccountButton")
             button.setCheckable(True)
@@ -377,12 +984,12 @@ class MainWindow(QMainWindow):
         self.account_content.setMinimumWidth(self.account_content.sizeHint().width())
         self._refresh_account_buttons()
         if self.tray is not None:
-            self.tray.rebuild_accounts(self.config.accounts, self.sessions.status_map() if self.sessions else {})
+            self.tray.rebuild_accounts(self._workspace_accounts(), self.sessions.status_map() if self.sessions else {})
             self.tray.set_focus_checked(self.config.settings.focus_mode)
 
     def _refresh_account_buttons(self) -> None:
         statuses = self.sessions.status_map() if self.sessions else {}
-        for index, (button, account) in enumerate(zip(self.account_buttons, self.config.accounts)):
+        for index, (button, account) in enumerate(zip(self.account_buttons, self._workspace_accounts())):
             status = statuses.get(account.id, "suspended")
             short = " 💤" if status == "suspended" else ""
             prefix = f"{index + 1}. " if index < 9 else ""
@@ -396,13 +1003,16 @@ class MainWindow(QMainWindow):
 
     @pyqtSlot(str, str)
     def _on_session_status(self, account_id: str, status: str) -> None:
+        if status == "ready" and account_id == getattr(self.sessions, "active_id", None):
+            elapsed_ms = int((time.monotonic() - self.phase6_state["last_account_switch_at"]) * 1000)
+            self.phase6_state["account_load_ms"] = max(0, min(600000, elapsed_ms))
         self._refresh_account_buttons()
         if self.tray is not None:
-            self.tray.rebuild_accounts(self.config.accounts, self.sessions.status_map())
+            self.tray.rebuild_accounts(self._workspace_accounts(), self.sessions.status_map())
 
     def _account_context_menu(self, index: int) -> None:
         # A real, small action: open the settings dialog for the right-clicked account.
-        if 0 <= index < len(self.config.accounts):
+        if 0 <= index < len(self._workspace_accounts()):
             self.switch_account(index)
             self.edit_active_account()
 
@@ -426,9 +1036,11 @@ class MainWindow(QMainWindow):
 
     @pyqtSlot(int)
     def switch_account(self, index: int) -> None:
-        if not (0 <= index < len(self.config.accounts)):
+        accounts = self._workspace_accounts()
+        if not (0 <= index < len(accounts)):
             return
-        account = self.config.accounts[index]
+        account = accounts[index]
+        self.phase6_state["last_account_switch_at"] = time.monotonic()
         if account.id in self.detached:
             self.sessions.mark_active(account.id)
             window = self.detached[account.id]
@@ -449,27 +1061,43 @@ class MainWindow(QMainWindow):
 
     @pyqtSlot(str)
     def switch_to_account(self, account_id: str) -> None:
-        for index, account in enumerate(self.config.accounts):
-            if account.id == account_id:
+        accounts = self._workspace_accounts()
+        if account_id and not any(str(getattr(account, "id", "")) == account_id for account in accounts):
+            profiles = self.phase6.workspaces.list(self.config.accounts)
+            match = next((profile for profile in profiles if account_id in profile.account_ids), None)
+            if match is not None:
+                self.apply_workspace(match.id, manual=False)
+            else:
+                active = self.phase6.workspaces.active_profile(self.config.accounts)
+                active.account_ids.append(account_id)
+                active.account_order.append(account_id)
+                self.phase6.workspaces.update(active, self.config.accounts)
+                self._rebuild_accounts()
+            accounts = self._workspace_accounts()
+        for index, account in enumerate(accounts):
+            if str(getattr(account, "id", "")) == account_id:
                 self.show_normal()
                 self.switch_account(index)
                 return
 
     def next_account(self) -> None:
-        if len(self.config.accounts) > 1:
-            self.switch_account((self._current_index() + 1) % len(self.config.accounts))
+        accounts = self._workspace_accounts()
+        if len(accounts) > 1:
+            self.switch_account((self._current_index() + 1) % len(accounts))
 
     def previous_account(self) -> None:
-        if len(self.config.accounts) > 1:
-            self.switch_account((self._current_index() - 1) % len(self.config.accounts))
+        accounts = self._workspace_accounts()
+        if len(accounts) > 1:
+            self.switch_account((self._current_index() - 1) % len(accounts))
 
     def _current_index(self) -> int:
+        accounts = self._workspace_accounts()
         active_id = getattr(self.sessions, "active_id", None)
-        for i, account in enumerate(self.config.accounts):
+        for i, account in enumerate(accounts):
             if account.id == active_id:
                 return i
         current = self.stack.currentWidget()
-        for i, account in enumerate(self.config.accounts):
+        for i, account in enumerate(accounts):
             if self._stack_widgets.get(account.id) is current:
                 return i
         return 0
@@ -490,12 +1118,16 @@ class MainWindow(QMainWindow):
         except ValueError as exc:
             QMessageBox.warning(self, "Add account", str(exc))
             return
+        self.phase6.workspaces.include_account(account.id, self.config.accounts)
+        self._refresh_workspace_ui()
         self._rebuild_accounts()
-        self.switch_account(len(self.config.accounts) - 1)
+        accounts = self._workspace_accounts()
+        index = next((i for i, item in enumerate(accounts) if item.id == account.id), len(accounts) - 1)
+        self.switch_account(index)
         self._set_status(f"Added {account.name}")
 
     def edit_active_account(self) -> None:
-        account = self.config.accounts[self._current_index()] if self.config.accounts else None
+        account = self._active_account()
         if account is None:
             return
         dialog = AccountDialog(
@@ -509,10 +1141,11 @@ class MainWindow(QMainWindow):
             self._rebuild_accounts()
 
     def remove_active(self) -> None:
-        if not self.config.accounts:
+        accounts = self._workspace_accounts()
+        if not accounts:
             return
         index = self._current_index()
-        account = self.config.accounts[index]
+        account = accounts[index]
         answer = QMessageBox.question(
             self, "Remove account",
             f"Remove “{account.name}” and delete its saved WhatsApp session?",
@@ -527,17 +1160,20 @@ class MainWindow(QMainWindow):
             if account.id in self._stack_ids:
                 self._stack_ids.remove(account.id)
         self.registry.remove(account.id)
+        self.phase6.workspaces.remove_account(account.id, self.config.accounts)
         self.sessions.release(account.id, purge=True)
+        self._refresh_workspace_ui()
         self._rebuild_accounts()
-        if self.config.accounts:
-            self.switch_account(min(index, len(self.config.accounts) - 1))
+        remaining = self._workspace_accounts()
+        if remaining:
+            self.switch_account(min(index, len(remaining) - 1))
         else:
             self.stack.setCurrentWidget(self.placeholder)
         self._set_status(f"Removed {account.name}")
 
     # -- actions -----------------------------------------------------------
     def reload_active(self) -> None:
-        account = self.config.accounts[self._current_index()] if self.config.accounts else None
+        account = self._active_account()
         if account and self.sessions:
             self.sessions.reload(account.id)
 
@@ -590,6 +1226,8 @@ class MainWindow(QMainWindow):
             )
         if dialog.change_report.get("ai_changed"):
             self.ai_assistant = build_ai_assistant(self.config.settings, self.secret_store)
+        if dialog.change_report.get("phase6_changed") or dialog.change_report.get("shortcuts_changed"):
+            self._apply_phase6_settings()
         if dialog.change_report.get("isolation_changed"):
             self._set_status(
                 "Isolated workspace enabled — open it from Tools → Isolated processes"
@@ -622,7 +1260,7 @@ class MainWindow(QMainWindow):
 
     # -- Phase 2: in-page find, templates, reminders -----------------------
     def open_find(self) -> None:
-        account = self.config.accounts[self._current_index()] if self.config.accounts else None
+        account = self._active_account()
         if account is None:
             self._set_status("Add an account before searching.")
             return
@@ -633,7 +1271,7 @@ class MainWindow(QMainWindow):
 
     @pyqtSlot(str, bool, bool)
     def _on_find_requested(self, text: str, forward: bool, case_sensitive: bool) -> None:
-        account = self.config.accounts[self._current_index()] if self.config.accounts else None
+        account = self._active_account()
         if account is None:
             return
         if not text:
@@ -649,7 +1287,7 @@ class MainWindow(QMainWindow):
             self.find_bar.set_match_state(False)
 
     def _on_find_closed(self) -> None:
-        account = self.config.accounts[self._current_index()] if self.config.accounts else None
+        account = self._active_account()
         if account and hasattr(self.sessions, "clear_find"):
             self.sessions.clear_find(account.id)
         self.stack.setFocus()
@@ -858,16 +1496,19 @@ class MainWindow(QMainWindow):
     def _apply_privacy_state(self) -> None:
         if self.config.settings.privacy_mode:
             self.stack.setCurrentWidget(self.privacy_page)
-        elif self.config.accounts:
+        elif self._workspace_accounts():
             self.switch_account(self._current_index())
         else:
             self.stack.setCurrentWidget(self.placeholder)
 
     # -- detached windows --------------------------------------------------
     def _detach(self, mini: bool) -> None:
-        if not self.config.accounts:
+        accounts = self._workspace_accounts()
+        if not accounts:
             return
-        account = self.config.accounts[self._current_index()]
+        account = self._active_account()
+        if account is None:
+            return
         if account.id in self.detached:
             self.detached[account.id].showNormal()
             return
@@ -885,7 +1526,7 @@ class MainWindow(QMainWindow):
             self.stack.setCurrentWidget(self.placeholder)
         else:
             first_id = self._stack_ids[0]
-            for index, acc in enumerate(self.config.accounts):
+            for index, acc in enumerate(self._workspace_accounts()):
                 if acc.id == first_id:
                     self.switch_account(index)
                     break
@@ -913,6 +1554,8 @@ class MainWindow(QMainWindow):
             self._set_status("App lock is disabled (enable it in Preferences)")
             return
         self._locked = True
+        if self.notifications is not None and hasattr(self.notifications, "set_app_state"):
+            self.notifications.set_app_state("locked")
         self.stack.hide()
         self.lock_overlay.setGeometry(self.central.rect())
         self.lock_overlay.show()
@@ -921,6 +1564,8 @@ class MainWindow(QMainWindow):
 
     def _unlock(self) -> None:
         self._locked = False
+        if self.notifications is not None and hasattr(self.notifications, "set_app_state"):
+            self.notifications.set_app_state("active")
         self.lock_overlay.hide()
         self.stack.show()
         self._last_activity = time.monotonic()
@@ -942,6 +1587,8 @@ class MainWindow(QMainWindow):
         self.showNormal()
         self.raise_()
         self.activateWindow()
+        if self.notifications is not None and hasattr(self.notifications, "set_app_state"):
+            self.notifications.set_app_state("active")
 
     def _on_idle_tick(self) -> None:
         if self.sessions and hasattr(self.sessions, "suspend_idle"):
@@ -961,6 +1608,9 @@ class MainWindow(QMainWindow):
 
     def changeEvent(self, event) -> None:
         super().changeEvent(event)
+        notifications = getattr(self, "notifications", None)
+        if notifications is not None and hasattr(notifications, "set_app_state"):
+            notifications.set_app_state(self._phase6_app_state())
         if (
             event.type() == QEvent.Type.WindowStateChange
             and self.isMinimized()
@@ -984,6 +1634,7 @@ class MainWindow(QMainWindow):
             self._isolated_workspace = None
         if self.reminder_scheduler is not None and hasattr(self.reminder_scheduler, "stop"):
             self.reminder_scheduler.stop()
+        self.shutdown_phase6()
         if hasattr(self.sessions, "release_all"):
             self.sessions.release_all()
         self.store.save()
@@ -1006,11 +1657,16 @@ class MainWindow(QMainWindow):
         in_web_view = "QWebEngine" in focus_class
         sequence = QKeySequence(event.keyCombination()).toString()
         modifiers = event.modifiers()
-        # Do not steal Ctrl/Cmd shortcuts from the WhatsApp Web page (bug B8).
+        shortcuts = self._effective_shortcuts()
+        # Ctrl+K is an application-wide exception: the palette must work even
+        # while a QtWebEngine page has keyboard focus.
+        if sequence == shortcuts.get("command_palette"):
+            self.open_command_palette()
+            return True
+        # Do not steal other Ctrl/Cmd shortcuts from the WhatsApp Web page (bug B8).
         if in_web_view and (modifiers & Qt.KeyboardModifier.ControlModifier):
             return super().eventFilter(obj, event)
 
-        shortcuts = self.config.settings.shortcuts
         if Qt.Key.Key_1 <= event.key() <= Qt.Key.Key_9 and (modifiers & Qt.KeyboardModifier.AltModifier):
             index = event.key() - Qt.Key.Key_1
             if index < len(self.account_buttons):
@@ -1057,5 +1713,23 @@ class MainWindow(QMainWindow):
             return True
         if sequence == shortcuts.get("plugins"):
             self.open_plugins()
+            return True
+        if sequence == shortcuts.get("workspaces"):
+            self.open_workspaces()
+            return True
+        if sequence == shortcuts.get("command_center"):
+            self.open_command_center()
+            return True
+        if sequence == shortcuts.get("network_diagnostics"):
+            self.open_network_intelligence()
+            return True
+        if sequence == shortcuts.get("session_recovery"):
+            self.open_session_recovery()
+            return True
+        if sequence == shortcuts.get("performance"):
+            self.open_performance()
+            return True
+        if sequence == shortcuts.get("automation"):
+            self.open_automation()
             return True
         return super().eventFilter(obj, event)

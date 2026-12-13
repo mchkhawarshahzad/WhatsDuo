@@ -268,6 +268,21 @@ class AppSettings:
     process_isolation_enabled: bool = False
     matrix_homeserver: str = DEFAULT_MATRIX_HOMESERVER
     update_manifest_url: str = DEFAULT_UPDATE_MANIFEST_URL
+    # Phase 6: additive settings. Existing v2 configs receive these defaults.
+    recovery_enabled: bool = True
+    recovery_max_retries: int = 5
+    recovery_interval_seconds: int = 5
+    recovery_prolonged_loading_seconds: int = 45
+    recovery_window_seconds: int = 300
+    performance_enabled: bool = True
+    performance_sample_interval_seconds: int = 60
+    performance_history_limit: int = 240
+    performance_skip_when_idle: bool = True
+    network_diagnostics_timeout_seconds: int = 5
+    network_diagnostics_cache_seconds: int = 30
+    workspace_scheduler_enabled: bool = True
+    workspace_scheduler_interval_seconds: int = 60
+    notification_routing_enabled: bool = True
 
     @classmethod
     def from_dict(cls, data: Any) -> "AppSettings":
@@ -323,6 +338,30 @@ class AppSettings:
             update_manifest_url=_clean_text(
                 data.get("update_manifest_url"), DEFAULT_UPDATE_MANIFEST_URL, 2048
             ) if data.get("update_manifest_url") else DEFAULT_UPDATE_MANIFEST_URL,
+            recovery_enabled=_bool(data.get("recovery_enabled"), True),
+            recovery_max_retries=_int(data.get("recovery_max_retries"), 5, 0, 20),
+            recovery_interval_seconds=_int(data.get("recovery_interval_seconds"), 5, 1, 300),
+            recovery_prolonged_loading_seconds=_int(
+                data.get("recovery_prolonged_loading_seconds"), 45, 5, 600
+            ),
+            recovery_window_seconds=_int(data.get("recovery_window_seconds"), 300, 30, 3600),
+            performance_enabled=_bool(data.get("performance_enabled"), True),
+            performance_sample_interval_seconds=_int(
+                data.get("performance_sample_interval_seconds"), 60, 10, 3600
+            ),
+            performance_history_limit=_int(data.get("performance_history_limit"), 240, 10, 2000),
+            performance_skip_when_idle=_bool(data.get("performance_skip_when_idle"), True),
+            network_diagnostics_timeout_seconds=_int(
+                data.get("network_diagnostics_timeout_seconds"), 5, 1, 30
+            ),
+            network_diagnostics_cache_seconds=_int(
+                data.get("network_diagnostics_cache_seconds"), 30, 0, 600
+            ),
+            workspace_scheduler_enabled=_bool(data.get("workspace_scheduler_enabled"), True),
+            workspace_scheduler_interval_seconds=_int(
+                data.get("workspace_scheduler_interval_seconds"), 60, 15, 3600
+            ),
+            notification_routing_enabled=_bool(data.get("notification_routing_enabled"), True),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -356,6 +395,20 @@ class AppSettings:
             "process_isolation_enabled": self.process_isolation_enabled,
             "matrix_homeserver": self.matrix_homeserver,
             "update_manifest_url": self.update_manifest_url,
+            "recovery_enabled": self.recovery_enabled,
+            "recovery_max_retries": self.recovery_max_retries,
+            "recovery_interval_seconds": self.recovery_interval_seconds,
+            "recovery_prolonged_loading_seconds": self.recovery_prolonged_loading_seconds,
+            "recovery_window_seconds": self.recovery_window_seconds,
+            "performance_enabled": self.performance_enabled,
+            "performance_sample_interval_seconds": self.performance_sample_interval_seconds,
+            "performance_history_limit": self.performance_history_limit,
+            "performance_skip_when_idle": self.performance_skip_when_idle,
+            "network_diagnostics_timeout_seconds": self.network_diagnostics_timeout_seconds,
+            "network_diagnostics_cache_seconds": self.network_diagnostics_cache_seconds,
+            "workspace_scheduler_enabled": self.workspace_scheduler_enabled,
+            "workspace_scheduler_interval_seconds": self.workspace_scheduler_interval_seconds,
+            "notification_routing_enabled": self.notification_routing_enabled,
         }
 
 
@@ -375,6 +428,13 @@ def default_shortcuts() -> dict[str, str]:
         "ai_tools": "Ctrl+Shift+A",
         "process_workspace": "Ctrl+Shift+P",
         "plugins": "Ctrl+Shift+E",
+        "command_palette": "Ctrl+K",
+        "workspaces": "Ctrl+Shift+W",
+        "command_center": "Ctrl+Shift+K",
+        "network_diagnostics": "Ctrl+Shift+D",
+        "session_recovery": "Ctrl+Shift+H",
+        "performance": "Ctrl+Shift+I",
+        "automation": "Ctrl+Shift+U",
     }
 
 

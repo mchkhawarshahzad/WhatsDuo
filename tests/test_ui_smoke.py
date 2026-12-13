@@ -231,7 +231,10 @@ def test_window_uses_top_navbar_instead_of_sidebar(window):
         for menu in win.menu_bar.findChildren(QMenu)
         if menu.title()
     ]
-    assert menu_titles == ["Accounts", "Chat", "Tools", "View", "Settings", "Help"]
+    assert menu_titles == [
+        "Accounts", "Chat", "Workspaces", "Switch workspace", "Command Center",
+        "Tools", "View", "Settings", "Help",
+    ]
     assert isinstance(win.account_layout, QHBoxLayout)
     assert win.account_scroll.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAsNeeded
     assert win.toggle_btn.toolTip().startswith("Hide / show navigation bar")

@@ -58,6 +58,7 @@ class SessionManager(QObject):
     statusChanged = pyqtSignal(str, str)
     downloadStarted = pyqtSignal(object)
     permissionNeeded = pyqtSignal(str, str)
+    recoveryEvent = pyqtSignal(str, str, str, bool)
 
     def __init__(
         self,
@@ -87,6 +88,8 @@ class SessionManager(QObject):
             raise KeyError(account_id)
         session = ChatSession(account, self.store, self.gate)
         session.statusChanged.connect(self.statusChanged.emit)
+        if hasattr(session, "recoveryEvent"):
+            session.recoveryEvent.connect(self.recoveryEvent.emit)
         session.webNotification.connect(
             lambda notification, acc=account: self.notifications.present(acc, notification)
         )
@@ -164,6 +167,8 @@ class SessionManager(QObject):
                 cookie_store = session.profile.cookieStore()
                 if cookie_store is not None:
                     cookie_store.deleteAllCookies()
+                if hasattr(session, "suppress_recovery_once"):
+                    session.suppress_recovery_once()
                 session.setUrl(QUrl("about:blank"))
                 session.invalidate_loaded_page()
                 session._set_status("suspended")
@@ -186,6 +191,8 @@ class SessionManager(QObject):
                 cookie_store = session.profile.cookieStore()
                 if cookie_store is not None:
                     cookie_store.deleteAllCookies()
+                if hasattr(session, "suppress_recovery_once"):
+                    session.suppress_recovery_once()
                 session.setUrl(QUrl("about:blank"))
                 session.invalidate_loaded_page()
             except Exception as exc:
@@ -275,6 +282,29 @@ class SessionManager(QObject):
 
     def status_map(self) -> dict[str, str]:
         return {aid: session.status for aid, session in self.sessions.items()}
+
+    def page_states(self) -> dict[str, dict[str, object]]:
+        """Observable page/recovery state for Phase 6 diagnostics.
+
+        No page content, cookies, local storage or authentication material is
+        read. Only QtWebEngine load signals, bounded histories and the public
+        cache path are returned.
+        """
+        states: dict[str, dict[str, object]] = {}
+        for account_id, session in self.sessions.items():
+            raw = session.recovery_state() if hasattr(session, "recovery_state") else {}
+            states[account_id] = {
+                "account_id": account_id,
+                "status": str(raw.get("status", getattr(session, "status", "unknown"))),
+                "is_loaded": bool(raw.get("is_loaded", getattr(session, "is_loaded", False))),
+                "last_successful_load": str(raw.get("last_successful_load", "")),
+                "failed_navigation_history": list(raw.get("failed_navigation_history", []) or []),
+                "renderer_crashes": list(raw.get("renderer_crashes", []) or []),
+                "recovery_attempts": int(raw.get("recovery_attempts", 0) or 0),
+                "cache_path": str(self.store.session_dir(account_id) / "cache"),
+                "pid": 0,
+            }
+        return states
 
     # -- removal -----------------------------------------------------------
     def release(self, account_id: str, *, purge: bool = True) -> bool:

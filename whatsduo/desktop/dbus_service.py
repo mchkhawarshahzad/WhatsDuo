@@ -13,7 +13,9 @@ productivity views; ``OpenSecurity`` opens the Phase 3 security centre and
 ``OpenAITools`` opens the Phase 4a consent-gated text tools.
 ``OpenIsolatedWorkspace`` and ``OpenMatrixPrototype`` open the Phase 4b
 opt-in views; ``OpenPlugins`` and ``CheckForUpdates`` open the Phase 5a
-ecosystem and verified-update views. All work without a global key grab.
+ecosystem and verified-update views. Phase 6 adds the command palette,
+Command Center, workspace switch and dedicated insight/automation panels.
+All work without a global key grab.
 """
 
 from __future__ import annotations
@@ -132,6 +134,42 @@ class AppDBusService(QObject):
     @pyqtSlot()
     def CheckForUpdates(self) -> None:
         self._call("check_for_updates")
+
+    @pyqtSlot()
+    def OpenCommandPalette(self) -> None:
+        self._call("open_command_palette")
+
+    @pyqtSlot()
+    def OpenCommandCenter(self) -> None:
+        self._call("open_command_center")
+
+    @pyqtSlot()
+    def OpenWorkspaces(self) -> None:
+        self._call("open_workspaces")
+
+    @pyqtSlot(str)
+    def SwitchWorkspace(self, workspace_id: str) -> None:
+        self._call("switch_workspace", str(workspace_id))
+
+    @pyqtSlot()
+    def OpenNetworkIntelligence(self) -> None:
+        self._call("open_network_intelligence")
+
+    @pyqtSlot()
+    def OpenSessionRecovery(self) -> None:
+        self._call("open_session_recovery")
+
+    @pyqtSlot()
+    def OpenPerformance(self) -> None:
+        self._call("open_performance")
+
+    @pyqtSlot()
+    def OpenAutomation(self) -> None:
+        self._call("open_automation")
+
+    @pyqtSlot()
+    def ResumeWorkspaceSchedule(self) -> None:
+        self._call("resume_schedule")
 
     @pyqtSlot()
     def Quit(self) -> None:

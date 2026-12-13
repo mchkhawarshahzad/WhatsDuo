@@ -24,6 +24,7 @@ from whatsduo.core.signing import (
     public_key_pem,
     sign_bytes,
 )
+from whatsduo import __version__
 from whatsduo.ecosystem.keys import EXAMPLE_SIGNED_RELEASE, TRUSTED_RELEASE_KEYS
 
 
@@ -56,10 +57,10 @@ class FakeOpener:
 
 def _release_fields(**overrides):
     fields = {
-        "version": "1.13.0",
+        "version": "1.14.0",
         "date": "2026-12-11",
         "notes": "A verified test release.",
-        "url": "https://github.com/mchkhawarshahzad/WhatsDuo/releases/tag/v1.13.0",
+        "url": "https://github.com/mchkhawarshahzad/WhatsDuo/releases/tag/v1.14.0",
         "key_id": "test-release",
         "min_supported_version": "1.7.0",
     }
@@ -71,22 +72,22 @@ def test_signed_release_is_verified_before_metadata_is_exposed():
     key = Ed25519PrivateKey.generate()
     trusted = {"test-release": public_key_pem(key)}
     payload = sign_release_manifest(_release_fields(), key)
-    result = verify_signed_release(payload, trusted, "1.12.0")
+    result = verify_signed_release(payload, trusted, __version__)
     assert result.update_available is True
-    assert result.latest_version == "1.13.0"
+    assert result.latest_version == "1.14.0"
     assert result.signature_verified is True
     assert result.release_url.startswith("https://")
     assert "A verified test release." in result.notes
     tampered = json.loads(json.dumps(payload))
     tampered["manifest"]["notes"] = "tampered"
     with pytest.raises(SignatureError):
-        verify_signed_release(tampered, trusted, "1.12.0")
+        verify_signed_release(tampered, trusted, __version__)
     bad_signature = json.loads(json.dumps(payload))
     bad_signature["signature"] = "AAAA"
     with pytest.raises(SignatureError):
-        verify_signed_release(bad_signature, trusted, "1.12.0")
+        verify_signed_release(bad_signature, trusted, __version__)
     with pytest.raises(SignatureError, match="Untrusted"):
-        verify_signed_release(payload, {"other": public_key_pem(key)}, "1.12.0")
+        verify_signed_release(payload, {"other": public_key_pem(key)}, __version__)
     extra_fields = dict(_release_fields())
     extra_fields["unexpected"] = "ignored"
     extra_payload = {
@@ -95,14 +96,14 @@ def test_signed_release_is_verified_before_metadata_is_exposed():
         "signature": sign_bytes(key, canonical_json_bytes(extra_fields)),
     }
     with pytest.raises(SignatureError, match="unsupported fields"):
-        verify_signed_release(extra_payload, trusted, "1.12.0")
+        verify_signed_release(extra_payload, trusted, __version__)
 
 
 def test_bundled_example_release_verifies_and_no_update_when_current():
     result = verify_signed_release(
-        EXAMPLE_SIGNED_RELEASE, TRUSTED_RELEASE_KEYS, "1.12.0"
+        EXAMPLE_SIGNED_RELEASE, TRUSTED_RELEASE_KEYS, __version__
     )
-    assert result.latest_version == "1.12.0"
+    assert result.latest_version == __version__
     assert result.update_available is False
     assert result.key_id == "whatsduo-example-release"
 

@@ -16,9 +16,11 @@ the user can review what they missed.
 
 from __future__ import annotations
 
+import datetime as dt
 import logging
 import shutil
 import time
+from dataclasses import replace
 
 from PyQt6.QtCore import QObject, QProcess, QTimer, pyqtSignal, pyqtSlot
 from PyQt6.QtDBus import QDBusConnection, QDBusInterface, QDBusMessage
@@ -26,8 +28,12 @@ from PyQt6.QtWidgets import QSystemTrayIcon
 
 from .. import APP_ID, APP_NAME
 from ..core.config import ConfigStore
+from ..core.focus import is_quiet_now
 from ..core.models import Account, NotificationRecord
 from ..core.notification_history import NotificationDraft, NotificationHistory, build_draft
+from ..core.notification_routing import (
+    NotificationRouter, RoutingContext, RoutingDecision,
+)
 from .sounds import SoundPlayer
 
 log = logging.getLogger(__name__)
@@ -40,7 +46,7 @@ NOTIFICATIONS_IFACE = "org.freedesktop.Notifications"
 def notification_hints(draft: NotificationDraft) -> dict[str, object]:
     """Standard hints, including the installed desktop-file basename."""
     return {
-        "urgency": 1,  # QVariant(byte) in spec; int is accepted by major daemons
+        "urgency": max(0, min(2, int(draft.priority))),
         "category": "im.received",
         "desktop-entry": APP_ID,
         "x-whatsduo-account": draft.account_id,
@@ -49,11 +55,14 @@ def notification_hints(draft: NotificationDraft) -> dict[str, object]:
 
 def fallback_notify_args(draft: NotificationDraft) -> list[str]:
     """CLI fallback arguments with the same desktop identity as D-Bus."""
+    urgency = {0: "low", 1: "normal", 2: "critical"}.get(
+        max(0, min(2, int(draft.priority))), "normal"
+    )
     return [
         f"--hint=STRING:desktop-entry:{APP_ID}",
         "-a", APP_NAME,
         "-i", "whatsduo",
-        "-u", "normal",
+        "-u", urgency,
         "-t", "6000",
         draft.summary,
         draft.body,
@@ -158,6 +167,96 @@ class NotificationService(QObject):
         self._save_timer.setSingleShot(True)
         self._save_timer.setInterval(2000)
         self._save_timer.timeout.connect(self._persist)
+        # Phase 6 routing uses observable context only. It never receives the
+        # notification title/body and cannot weaken build_draft()'s privacy
+        # policy; it may only suppress delivery, mute sound, set a desktop
+        # priority, or skip history.
+        self.router: NotificationRouter | None = None
+        self._routing_context_factory = None
+        self._workspace_id = "*"
+        self._workspace_policy = {"desktop": True, "sound": True, "center": True}
+        self._workspace_mute: dict[str, bool] = {}
+        self._app_state = "active"
+
+    def set_router(self, router: NotificationRouter | None, context_factory=None) -> None:
+        """Install an optional rule evaluator and its observable-state factory."""
+        self.router = router
+        self._routing_context_factory = context_factory
+
+    def set_workspace_policy(
+        self,
+        workspace_id: str,
+        policy: dict[str, bool] | None = None,
+        account_mute: dict[str, bool] | None = None,
+    ) -> None:
+        self._workspace_id = str(workspace_id or "*")
+        clean = policy or {}
+        self._workspace_policy = {
+            key: bool(clean.get(key, True)) for key in ("desktop", "sound", "center")
+        }
+        self._workspace_mute = dict(account_mute or {})
+
+    def set_app_state(self, state: str) -> None:
+        self._app_state = state if state in ("active", "hidden", "locked") else "active"
+
+    def _routing_context(self, account_id: str, notification_type: str, draft: NotificationDraft) -> RoutingContext:
+        if callable(self._routing_context_factory):
+            try:
+                context = self._routing_context_factory(account_id, notification_type)
+                if isinstance(context, RoutingContext):
+                    return replace(context, deliver=draft.deliver, redacted=draft.redacted)
+            except Exception as exc:
+                log.debug("Routing context failed: %s", exc)
+        settings = self.store.config.settings
+        return RoutingContext(
+            account_id=account_id,
+            workspace_id=self._workspace_id,
+            notification_type=notification_type,
+            focus_mode=bool(getattr(settings, "focus_mode", False)),
+            quiet_hours=is_quiet_now(getattr(settings, "focus_schedule", {}) or {}, dt.datetime.now()),
+            app_state=self._app_state,
+            deliver=draft.deliver,
+            redacted=draft.redacted,
+        )
+
+    def _apply_routing(
+        self,
+        account: Account,
+        draft: NotificationDraft,
+        notification_type: str,
+    ) -> tuple[NotificationDraft, bool]:
+        """Apply workspace policy and local rules; return draft and centre flag."""
+        route_center = self._workspace_policy.get("center", True)
+        if not draft.deliver:
+            return draft, route_center
+        if self._workspace_mute.get(account.id, False):
+            return replace(
+                draft, deliver=False, summary="", body="", sound="",
+                redacted=True, reason="workspace muted",
+            ), route_center
+        if not self._workspace_policy.get("desktop", True):
+            return replace(
+                draft, deliver=False, summary="", body="", sound="",
+                redacted=True, reason="workspace notification policy",
+            ), route_center
+        decision: RoutingDecision = RoutingDecision(
+            show_desktop=True, suppress=False, play_sound=True,
+            priority=draft.priority, route_to_center=route_center,
+        )
+        if self.router is not None:
+            decision = self.router.evaluate(
+                self._routing_context(account.id, notification_type, draft)
+            )
+            route_center = decision.route_to_center
+        if decision.suppress or not decision.show_desktop:
+            return replace(
+                draft, deliver=False, summary="", body="", sound="",
+                redacted=True, reason=decision.reason or "notification routing rule",
+            ), route_center
+        clean = replace(draft, priority=max(0, min(2, int(decision.priority))))
+        if not decision.play_sound or not self._workspace_policy.get("sound", True):
+            clean = replace(clean, sound="")
+        return clean, route_center
 
     def _persist(self) -> None:
         try:
@@ -172,9 +271,11 @@ class NotificationService(QObject):
         title = str(web_notification.title())  # type: ignore[attr-defined]
         body = str(web_notification.message())  # type: ignore[attr-defined]
         draft = build_draft(account, self.store.config.settings, title, body)
+        draft, route_center = self._apply_routing(account, draft, "message")
         if draft.deliver:
             self._deliver(account, draft, web_notification)
-        self._record(account, draft, title)
+        if route_center:
+            self._record(account, draft, title)
         return draft
 
     def notify_reminder(self, account: Account, reminder: object) -> NotificationDraft:
@@ -182,10 +283,25 @@ class NotificationService(QObject):
         title = f"Reminder: {getattr(reminder, 'title', 'Reminder')}"
         body = str(getattr(reminder, "note", "") or "You asked to be reminded about this account.")
         draft = build_draft(account, self.store.config.settings, title, body)
+        draft, route_center = self._apply_routing(account, draft, "reminder")
         if draft.deliver:
             self._deliver(account, draft, None, action_label="Open account")
-        self._record(account, draft, title)
+        if route_center:
+            self._record(account, draft, title)
         return draft
+
+    def notify_system(self, title: str, body: str, *, priority: int = 1) -> bool:
+        """Local system/recovery alert. No account, message or history is used."""
+        draft = NotificationDraft(
+            account_id="__whatsduo_system__",
+            summary=" ".join(title.split())[:200] or APP_NAME,
+            body=" ".join(body.split())[:500],
+            sound="", redacted=True, deliver=True, priority=max(0, min(2, int(priority))),
+        )
+        notification_id = self.backend.notify(draft, [], timeout=6000)
+        if not notification_id:
+            self._fallback(draft)
+        return bool(notification_id)
 
     def _deliver(
         self,
@@ -228,13 +344,23 @@ class NotificationService(QObject):
         if draft.deliver:
             self.history.add(draft, ts=time.time())
         else:
+            settings = self.store.config.settings
+            redacted = bool(
+                draft.redacted or getattr(settings, "hide_notification_previews", False)
+                or getattr(account, "hide_previews", False)
+            )
+            clean_title = " ".join(title.split())[:256] or "New message"
+            summary = (
+                f"[{account.name}] New message (preview hidden)" if redacted
+                else f"[{account.name}] {clean_title}"
+            )
             self.history.add(
                 NotificationDraft(
                     account_id=account.id,
-                    summary=f"[{account.name}] {' '.join(title.split())[:256] or 'New message'}",
+                    summary=summary,
                     body=f"Suppressed ({draft.reason})",
                     sound="",
-                    redacted=draft.redacted,
+                    redacted=redacted,
                     deliver=False,
                     reason=draft.reason,
                 ),
@@ -254,7 +380,7 @@ class NotificationService(QObject):
             except Exception as exc:
                 log.debug("Notification click failed: %s", exc)
         account_id = self._account_by_id.get(notification_id)
-        if account_id and not account_id.startswith("__whatsduo_test__"):
+        if account_id and not account_id.startswith("__whatsduo_"):
             self.openAccount.emit(account_id)
         self._forget(notification_id)
 

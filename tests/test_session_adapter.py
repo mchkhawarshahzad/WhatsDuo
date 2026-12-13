@@ -482,3 +482,63 @@ def test_manager_find_text_uses_official_api_and_flags(manager, session_module):
     mgr.clear_find(account_id)
     assert view.find_calls[-1][0] == ""
     assert mgr.find_text("missing-account", "x") is False
+
+
+# -- Phase 6: observable recovery supervision -----------------------------
+
+def test_recovery_is_bounded_and_emits_observable_events(session):
+    view, gate, store = session
+    events = []
+    view.recoveryEvent.connect(lambda *args: events.append(args))
+    view.ensure_loaded()
+    view._recovery_attempts = store.config.settings.recovery_max_retries
+    view._on_load_finished(False)
+    assert view.status == "failed"
+    assert view._recovery_timer.isActive() is False
+    assert any(event[1] == "limit_reached" for event in events)
+    view.reload_page()
+    assert view._recovery_attempts == 0
+    assert any(event[1] == "manual_recovery" for event in events)
+
+
+def test_prolonged_loading_and_blank_page_are_detected(session):
+    from PyQt6.QtCore import QUrl
+
+    view, gate, store = session
+    events = []
+    view.recoveryEvent.connect(lambda *args: events.append(args))
+    view.ensure_loaded()
+    view._on_load_started()
+    assert view._loading_timer.isActive() is True
+    view._on_loading_timeout()
+    assert view._recovery_attempts == 1
+    assert any(event[1] == "prolonged_loading" for event in events)
+    view._on_url_changed(QUrl("about:blank"))
+    assert view.status == "blank"
+    assert any(event[1] == "blank_page" for event in events)
+
+
+def test_explicit_data_clear_does_not_trigger_blank_recovery(manager):
+    from PyQt6.QtCore import QUrl
+
+    mgr, store, config, registry = manager
+    account_id = config.accounts[0].id
+    view = mgr.acquire(account_id)
+    view.ensure_loaded()
+    events = []
+    view.recoveryEvent.connect(lambda *args: events.append(args))
+    assert mgr.clear_all_data() == 1
+    view._on_url_changed(QUrl("about:blank"))
+    assert view.status == "suspended"
+    assert not any(event[1] == "blank_page" for event in events)
+
+
+def test_session_manager_forwards_recovery_events(manager):
+    mgr, store, config, registry = manager
+    events = []
+    mgr.recoveryEvent.connect(lambda *args: events.append(args))
+    account_id = config.accounts[0].id
+    view = mgr.acquire(account_id)
+    view.ensure_loaded()
+    view._on_load_finished(False)
+    assert any(event[0] == account_id and event[1] == "load_failed" for event in events)

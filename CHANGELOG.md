@@ -5,6 +5,8 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [1.13.0] — 2026-12-11 — Phase 6: Command Center, workspaces and local intelligence
+
 ### Added
 
 - `scripts/update-over-ssh.sh`: a non-destructive helper that updates a clean
@@ -26,6 +28,58 @@ All notable changes to this project are documented here. Versions follow
   isolated workers. Manual reload resets the backoff.
 - New Preferences → General controls for Chromium's JavaScript memory limit
   and for keeping inactive account pages active; both are covered by tests.
+- **Phase 6 foundation**: `core/state_store.py` adds versioned, atomic,
+  `0600`/`0700` JSON documents with corruption quarantine and future-version
+  protection. `core/phase6.py` adds a pure domain layer for commands,
+  workspace profiles, routing rules, schedules, recovery, performance and
+  network diagnostics; seven small `core/*` facades re-export the public API.
+  Fourteen additive, bounded `AppSettings` fields and seven in-app shortcuts
+  are added without changing config schema v2.
+- **Command Center**: a central `CommandRegistry` with fuzzy search, usage
+  history, availability predicates and execution by ID; a `Ctrl+K` palette
+  that works even with a QtWebEngine view focused; an eight-tab Command Center
+  for Overview, Workspaces, Network Intelligence, Session Recovery,
+  Performance, Automation, Privacy and Settings; token-themed Qt widgets and
+  panels; JSON export for diagnostics/performance/recovery/automation reports.
+- **Workspace profiles**: create, rename, duplicate, delete, capture, switch
+  and restore local profiles with visible-account subsets/ordering, per-profile
+  theme, focus, notification policy, account mute, shortcuts, startup behaviour
+  and window layout. Five example profiles are created without changing the
+  active profile; new accounts are added to `include_all` profiles. The tray
+  gains a workspace menu and Preferences gains an **Intelligence** tab.
+- **Observable network diagnostics**: user-initiated DNS, TCP proxy, TLS
+  certificate/host, HTTPS HEAD and page-state checks with bounded cache,
+  per-account and proxy-only results, failure timelines, recovery context,
+  persistent history and `QThreadPool` isolation. Certificate validation is
+  always on; no `--ignore-certificate-errors`, unverified TLS context, DOM
+  access or WhatsApp connection inference is used.
+- **Bounded recovery management**: observable `recoveryEvent` signals from
+  embedded sessions, loading/blank/renderer-crash/load-failure handling,
+  configurable retry/window/interval limits, stable-ready reset, manual
+  recovery, per-account history, loop prevention, privacy-aware system alerts
+  and a Session Recovery panel.
+- **Local performance insights**: `/proc`-based renderer discovery with safe
+  `acc-…` token matching and explicit unassigned-renderer reporting,
+  low-frequency idle-aware memory/CPU/cache/download/startup sampling, bounded
+  history, recommendations, per-account measurable flags and a performance
+  dashboard. No new runtime dependency is introduced.
+- **Notification routing and automation**: priority rules over observable
+  account/workspace/type/focus/quiet-hours/app-state/priority context,
+  redacted suppressed-history summaries, D-Bus urgency hints, workspace
+  notification policy/account mute, timezone-aware schedules with overnight
+  and conflict handling, deterministic restore, manual override and bounded
+  audit history.
+- **D-Bus and lifecycle integration**: `OpenCommandPalette`,
+  `OpenCommandCenter`, `OpenWorkspaces`, `SwitchWorkspace`,
+  `OpenNetworkIntelligence`, `OpenSessionRecovery`, `OpenPerformance`,
+  `OpenAutomation` and `ResumeWorkspaceSchedule` methods; app composition
+  constructs Phase 6 services, applies workspace startup behaviour, persists
+  window layout on quit and stops all timers/workers on shutdown.
+- `tests/test_phase6_core.py`, `tests/test_phase6_qt.py` and four new
+  `tests/test_session_adapter.py` cases cover state migration/quarantine,
+  command search, workspace CRUD/session preservation, timezone scheduling,
+  diagnostics/routing/recovery/performance, notification routing, Qt adapters,
+  palette keyboard flow, MainWindow integration, D-Bus signatures and shutdown.
 
 ### Changed
 
@@ -48,6 +102,24 @@ All notable changes to this project are documented here. Versions follow
   than a hard 256 MB cap. Chromium background timer throttling and renderer
   backgrounding are disabled by default. `--disable-quic` and `--disable-gpu`
   remain defaults in the main process and isolated workers.
+- Version metadata, AppStream release notes, DEB/RPM/Snap/Arch/AppImage
+  recipes, signed example release manifest, README and user guide updated to
+  1.13.0. Bundled example plugin packages remain valid through their declared
+  app-version range; the example release trust anchor was regenerated with a
+  new ephemeral development key whose private half was discarded.
+- `app.py` now times startup, creates `default_phase6_services()`, passes them
+  to `MainWindow`, registers Phase 6 D-Bus callbacks and stops services on
+  `aboutToQuit`. `MainWindow` routes account CRUD/switching, reminders, find,
+  privacy, detach and keyboard shortcuts through the active workspace's
+  visible accounts; Ctrl+K is an application-wide shortcut exception.
+- Notification priority is now carried on `NotificationDraft` and mapped to
+  freedesktop urgency levels and `notify-send -u`. Routing receives only
+  observable context; `build_draft()` preview-redaction rules are unchanged.
+- `desktop/session.py` gains recovery policy, bounded histories, explicit
+  blank-page suppression on data clear/removal and `recovery_state()`;
+  `desktop/sessions.py` exposes `page_states()` with no live process IDs.
+  `desktop/phase6.py` adds idle-aware sampling, async diagnostics and
+  scheduler/recovery adapters.
 
 ### Fixed
 
@@ -57,6 +129,35 @@ All notable changes to this project are documented here. Versions follow
 - Reduced WhatsApp Web getting stuck on its initial loading screen after a
   transient network reset, renderer crash or account switch. Recovery reloads
   the official page without inventing chat state or injecting JavaScript.
+- Workspace switching no longer treats the global account list as the view:
+  commands, account buttons, Alt+1…9, next/previous, reload, find, privacy,
+  detach and account CRUD now honour the active workspace without deleting
+  Chromium profile directories or QR logins.
+- Preferences → Intelligence changes apply recovery, performance, diagnostics,
+  routing and scheduler settings without a restart; Phase 6 timers and
+  diagnostics workers are stopped on quit. `changeEvent()` is safe during
+  early `QMainWindow` construction.
+- A one-line `PerformanceHistoryStore` limit bug and a `NetworkDiagnostics`
+  proxy-only fallback were fixed; unassigned Chromium renderers are no longer
+  misattributed to an account.
+
+### Dependencies
+
+- **None new.** Phase 6 uses the Python standard library plus existing PyQt6
+  and `cryptography` dependencies; `/proc` is read directly on Linux.
+
+### Known limitations
+
+- No live GNOME/KDE, WhatsApp Web, real network, system-tray or QtWebEngine
+  renderer validation is available in this sandbox. Offscreen Qt-stub tests
+  and pure-Python fakes are used; manual desktop checks remain in
+  `docs/TESTING.md`.
+- `/proc` renderer attribution depends on Chromium cmdline tokens and is best
+  effort; unassigned renderers are reported as such. Diagnostics infer page
+  load state only, never WhatsApp login/connection/auth state.
+- Schedules and routing are local and user-controlled; there is no cloud sync,
+  telemetry, marketplace, executable plugin SDK or automatic application
+  update. Production release signing keys still need maintainer control.
 
 ## [1.12.0] — 2026-12-11 — Phase 5a: signed ecosystem foundation
 

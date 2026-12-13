@@ -10,7 +10,8 @@
     <p>
       WhatsDuo runs multiple isolated WhatsApp Web accounts in one window with
       native desktop notifications, a system tray, per-account notification
-      policies, an application lock and light/dark theme integration.
+      policies, an application lock, light/dark theme integration, a searchable
+      Command Center and non-destructive workspace profiles.
     </p>
     <p>
       It is a desktop wrapper around WhatsApp Web, not an unofficial API
@@ -35,6 +36,11 @@
     <content_attribute id="social-chat">intense</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.13.0" date="2026-12-11">
+      <description>
+        <p>Phase 6: a Ctrl+K command palette and eight-tab Command Center, versioned local state, non-destructive workspace profiles with tray switching, observable network diagnostics, bounded session recovery, local performance insights, notification routing and timezone-aware schedules. Diagnostics keep TLS verification on and never read chat content, inject JavaScript, infer WhatsApp login state or send telemetry. No new runtime dependencies.</p>
+      </description>
+    </release>
     <release version="1.12.0" date="2026-12-11">
       <description>
         <p>Phase 5a ecosystem foundation: signed declarative plugin and theme packages with explicit permission grants, a local plugin manager, signed release manifests with user-initiated update checks, D-Bus activation, and a Linux packaging validation harness. No executable plugin code, chat access or telemetry is added.</p>

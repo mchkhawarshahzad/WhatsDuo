@@ -9,11 +9,13 @@ from __future__ import annotations
 import logging
 import os
 import sys
+import time
 from typing import Sequence
 
 from . import APP_ID, APP_NAME, __version__
 from .core.chromium import build_chromium_flags
 from .core.config import ConfigStore
+from .core.phase6 import default_phase6_services
 from .core.ecosystem import PluginManager
 from .core.security import SecretStore
 from .providers.ai import build_ai_assistant
@@ -29,10 +31,12 @@ def _configure_chromium(config) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    started = time.monotonic()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     store = ConfigStore()
     config = store.load()
     _configure_chromium(config)
+    phase6 = default_phase6_services(store, config)
 
     # Qt imports happen AFTER the Chromium flags are in place.
     from PyQt6.QtWidgets import QApplication
@@ -93,6 +97,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         downloads, templates, reminders, reminder_scheduler,
         ai_assistant=ai_assistant, secret_store=secret_store,
         plugin_manager=plugin_manager,
+        phase6=phase6, startup_ms=int((time.monotonic() - started) * 1000),
     )
 
     dbus = AppDBusService(
@@ -112,22 +117,42 @@ def main(argv: Sequence[str] | None = None) -> int:
             "open_matrix_prototype": window.open_matrix_prototype,
             "open_plugins": window.open_plugins,
             "check_for_updates": window.open_updates,
+            "open_command_palette": window.open_command_palette,
+            "open_command_center": lambda: window.open_command_center(),
+            "open_workspaces": window.open_workspaces,
+            "switch_workspace": lambda workspace_id: window.apply_workspace(workspace_id, manual=True),
+            "open_network_intelligence": window.open_network_intelligence,
+            "open_session_recovery": window.open_session_recovery,
+            "open_performance": window.open_performance,
+            "open_automation": window.open_automation,
+            "resume_schedule": window.resume_workspace_schedule,
             "quit": window.quit_app,
         }
     )
     dbus.register()
     theme.apply()
     window.apply_active_theme()
+    app.aboutToQuit.connect(window.shutdown_phase6)
 
     if config.settings.launch_at_startup:
         autostart.set_enabled(True)
     sessions.preload_startup_accounts()
     reminder_scheduler.start()
     reminder_scheduler.check()  # fire anything that became due while closed
-    if config.settings.start_minimized and tray is not None:
+    startup = window.phase6_startup_behavior()
+    if startup == "hide" and tray is not None:
+        window.hide()
+    elif startup == "minimize":
+        window.show()
+        window.showMinimized()
+    elif startup == "show":
+        window.show()
+    elif config.settings.start_minimized and tray is not None:
         window.hide()
     else:
         window.show()
+    if window.isVisible():
+        window.apply_workspace_startup()
 
     return app.exec()
 

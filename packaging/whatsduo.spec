@@ -1,6 +1,6 @@
 # Fedora/RPM spec — STARTING POINT, not yet CI-tested.
 Name:           whatsduo
-Version:        1.12.0
+Version:        1.13.0
 Release:        1%{?dist}
 Summary:        Lightweight multi-account WhatsApp Web workspace
 License:        MIT
@@ -21,6 +21,10 @@ an application PIN lock, light/dark theme integration and consent-gated AI text
 tools that operate only on explicitly pasted text. Phase 5a adds signed
 declarative plugin/theme packages with explicit permission consent and
 user-initiated signature-verified release checks; no plugin code is executed.
+Phase 6 adds a Ctrl+K Command Center, non-destructive workspace profiles,
+observable network diagnostics, bounded session recovery, local performance
+insights, notification routing and timezone-aware schedules. No chat content,
+DOM access, JavaScript injection, TLS bypass or telemetry is added.
 
 %prep
 %autosetup
@@ -49,10 +53,12 @@ install -Dm644 README.md %{buildroot}%{_docdir}/whatsduo/README.md
 %{_docdir}/whatsduo/README.md
 
 %changelog
-* Fri Dec 11 2026 SamraLabs - 1.12.0-1
-- Phase 5a: signed declarative plugin/theme packages, capability-gated local
-  plugin manager, signed release manifests with explicit update checks, D-Bus
-  activation and packaging validation tooling. No new runtime dependencies.
+* Fri Dec 11 2026 SamraLabs - 1.13.0-1
+- Phase 6: Command Center and Ctrl+K palette, versioned local state,
+  non-destructive workspace profiles, observable network diagnostics, bounded
+  session recovery, local performance insights, notification routing and
+  timezone-aware schedules. Includes earlier unreleased Chromium lifecycle,
+  navbar, download-manager and notification fixes. No new runtime dependencies.
 
 * Fri Dec 11 2026 SamraLabs - 1.11.0-1
 - Phase 4b: opt-in per-account worker processes with true proxy flags,

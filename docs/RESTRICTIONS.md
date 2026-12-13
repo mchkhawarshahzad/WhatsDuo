@@ -37,6 +37,10 @@ technically restricted features.
 | Executable third-party plugins or arbitrary plugin code | A Python plugin inside the app process can reach Qt objects, Chromium profiles, cookies and config; an in-process permission wrapper is not an OS security boundary. | Phase 5a supports only Ed25519-signed declarative `.wdplugin` data: bounded plain-text panels, integer notification counts and hex theme tokens, with explicit per-permission consent and re-verification. An executable SDK is deferred until OS-level confinement exists |
 | Network plugin/theme marketplace or automatic plugin updates | Requires publisher identity, production key rotation, network fetching and safe installation/rollback. | Local package install and bundled verified examples only; no marketplace, remote plugin installation or automatic plugin update |
 | Automatic application updates / silent binary download | Would download and execute code without an explicit action, and no signed-binary/rollback infrastructure exists. | A signed release manifest is fetched only after **Check now**; verification precedes display and the only action is opening a verified HTTPS release page. Nothing is downloaded or installed automatically |
+| Reading WhatsApp connection/auth state for "smart" recovery | QtWebEngine exposes page load and renderer termination, not WhatsApp's internal connected/QR-pending/logged-out/banned state. | Phase 6 reports load state, renderer termination, DNS/TLS/HTTPS/proxy results and a failure timeline; it never labels a result as WhatsApp connection state or injects JavaScript/DOM code |
+| Guaranteed per-account Chromium renderer memory attribution | Chromium renderer cmdlines do not always contain a safe account token; guessing from unrelated processes would be misleading. | `/proc` matching uses only `acc-[A-Za-z0-9]{1,32}` tokens from known account IDs and reports unassigned renderers separately |
+| Automatic network diagnostics / telemetry | Background probes would create unsolicited third-party requests and could leak device/account identifiers. | Diagnostics run only after an explicit user action (or D-Bus command bound by the user), use bounded cached results and system certificate verification, and never disable TLS validation or send telemetry |
+| Cloud-synced workspace rules, schedules or command usage | Would require accounts, credentials, device identifiers and a service with access to local behaviour. | All Phase 6 state is local, versioned JSON under the app data directory; schedules/routing are local timers/rules and exports are user-initiated files |
 
 ## Policy
 
@@ -72,6 +76,28 @@ technically restricted features.
 * Phase 5a update checks are user-initiated: no request occurs on startup, from
   a timer or from D-Bus activation alone. Only a verified manifest's bare HTTPS
   release page can be opened; no binary is downloaded or installed.
+* Phase 6 commands, workspaces, routing rules, schedules, recovery events,
+  diagnostics and performance samples are local. No telemetry, cloud sync,
+  marketplace, device identifier, credential or automatic external request is
+  added.
+* Phase 6 diagnostics keep Python's system certificate verification on. They
+  do not use `runJavaScript`, `QWebEngineScript`, `_create_unverified_context`,
+  `CERT_NONE` or `--ignore-certificate-errors`, and they do not read WhatsApp
+  DOM, chat content, cookies, tokens or auth state. A successful DNS/TLS/HTTPS
+  check is not a claim that WhatsApp Web is logged in.
+* Workspace profiles are application-level views over existing accounts. They
+  never delete/re-create Chromium profile directories, QR pairings or account
+  metadata; they are not OS process isolation. Per-workspace notification
+  routing receives observable context and `build_draft()` privacy rules remain
+  in force. Suppressed-history summaries are redacted when preview hiding is
+  enabled.
+* `/proc` renderer discovery uses only safe account tokens and reports
+  unassigned renderers separately. Performance sampling is low-frequency,
+  idle-aware and bounded; it does not inspect browser memory contents, chat
+  data or network payloads.
+* Phase 6 D-Bus methods open local views or apply local policies. They do not
+  trigger an automatic update, install a package, send an account identifier
+  off-device or start a background network diagnostic on activation alone.
 * Phase 4a implements the AI rule: every AI request is opt-in per request,
   displays exactly which text and fixed instruction will be transmitted, and
   binds consent to that exact text, operation, endpoint, model and provider

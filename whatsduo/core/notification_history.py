@@ -24,6 +24,7 @@ class NotificationDraft:
     redacted: bool
     deliver: bool
     reason: str = ""
+    priority: int = 1  # 0 low, 1 normal, 2 critical; desktop hint only
 
 
 def build_draft(

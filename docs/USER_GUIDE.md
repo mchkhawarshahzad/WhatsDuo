@@ -1,4 +1,4 @@
-# WhatsDuo user guide (v1.12.0)
+# WhatsDuo user guide (v1.13.0)
 
 ## Install
 
@@ -25,7 +25,7 @@ by `requirements.txt` and the DEB dependencies.
 
 ```bash
 ./scripts/build-deb.sh
-sudo dpkg -i ./pkg/whatsduo_1.12.0_all.deb
+sudo dpkg -i ./pkg/whatsduo_1.13.0_all.deb
 sudo apt -f install -y          # resolve PyQt6 dependencies if needed
 whatsduo                        # or launch "WhatsDuo" from the app menu
 sudo dpkg -r whatsduo           # removal
@@ -45,7 +45,7 @@ the remote's `origin` URL.
 
 ```bash
 scripts/update-over-ssh.sh deploy@example.org /opt/WhatsDuo
-scripts/update-over-ssh.sh --ref v1.12.0 --skip-deps deploy@example.org /srv/whatsduo
+scripts/update-over-ssh.sh --ref v1.13.0 --skip-deps deploy@example.org /srv/whatsduo
 scripts/update-over-ssh.sh --dry-run deploy@example.org /srv/whatsduo
 ```
 
@@ -105,12 +105,14 @@ the freedesktop Secret Service.
 ## Top navigation bar
 
 WhatsDuo uses a top navigation bar instead of a left sidebar. The menu bar
-groups actions into **Accounts**, **Chat**, **Tools**, **View**, **Settings**
-and **Help**. The account strip below it scrolls horizontally when you have
-many accounts, so controls always remain reachable; right-click an account
-button to open its settings. `▲` / `▼` (or `Alt+S`) collapses the menu and
-account rows while leaving the compact header visible. Account button tooltips
-show each page's state; the bottom status bar and shortcut hint have been removed.
+groups actions into **Accounts**, **Chat**, **Workspaces**, **Switch workspace**,
+**Command Center**, **Tools**, **View**, **Settings** and **Help**. The account
+strip below it scrolls horizontally when you have many accounts, so controls
+always remain reachable; right-click an account button to open its settings.
+A small workspace label shows the active profile. `▲` / `▼` (or `Alt+S`)
+collapses the menu and account rows while leaving the compact header visible.
+Account button tooltips show each page's state; the bottom status bar and
+shortcut hint have been removed.
 
 | Menu / control | What it does |
 | --- | --- |
@@ -139,6 +141,107 @@ show each page's state; the bottom status bar and shortcut hint have been remove
 | Help → About / Quit | Version info / actually quit |
 | Plugin-panel strip | Enabled signed `ui.panel` packages render below the account strip as bounded, read-only plain text; at most three panels are displayed |
 | `▲` / `▼` toggle | Collapse or show the top navigation rows (also `Alt+S`) |
+
+## Command Center, workspaces and local intelligence (Phase 6)
+
+### Command palette and Command Center
+
+Press `Ctrl+K` anywhere in the app — including while a WhatsApp Web page has
+keyboard focus — to open the command palette. Type part of a command name,
+keyword or category (typos are tolerated), use ↑/↓ to move between available
+commands, Enter to run one and Escape to close. Recent, frequent and
+context-aware suggestions appear when the search box is empty. The palette is
+driven by a central command registry: it does not hard-code dialogs or actions,
+and unavailable commands are omitted.
+
+The **Command Center** menu (or `Ctrl+Shift+K`) opens eight tabs:
+
+| Tab | What it contains |
+| --- | --- |
+| Overview | Active workspace/account counts, page failures, shortcuts and quick links |
+| Workspaces | Create, rename, duplicate, delete, capture, switch and edit workspace profiles |
+| Network Intelligence | User-initiated DNS/TLS/HTTPS/proxy/page-state diagnostics, timelines, history and JSON export |
+| Session Recovery | Bounded recovery events, retry policy, manual reload and per-account history |
+| Performance | Low-frequency memory/CPU/renderer/cache/download/startup samples, recommendations and history |
+| Automation | Notification routing rules and timezone-aware workspace schedules |
+| Privacy | Local-state paths, explicit capability boundaries and links to the restriction/user guides |
+| Settings | Current Phase 6 policy limits and the Preferences → Intelligence tab |
+
+Diagnostics, reports and exports are local. No tab reads WhatsApp chat content,
+injects JavaScript, infers login/connection state, disables TLS verification or
+sends telemetry.
+
+### Workspace profiles
+
+A workspace is a **view and policy** over the same underlying accounts, not a
+new Chromium profile. Each profile can define:
+
+* visible account IDs and their order, or `include_all` for every account;
+* theme, focus mode, notification policy and per-account mute;
+* in-app shortcut overrides;
+* startup behaviour (`inherit`, show, hide or minimise) and window layout;
+* a preferred account and always-on-top/navigation-bar state.
+
+Use **Workspaces → Command Center → Workspaces** to create, rename, duplicate,
+capture the current window, switch or delete a profile. Five example profiles
+(Personal, Business, Development, Customer Support, Client Management) are
+created on first run without changing the active profile. New accounts are added
+to `include_all` profiles automatically. The **Switch workspace** menu and tray
+**Workspaces** submenu switch profiles without restarting.
+
+Switching never deletes or re-creates an account, its `0700` profile directory,
+cookies or QR pairing. It only changes which accounts are visible and which
+local policies apply. A profile with an empty explicit account list shows no
+accounts; the last remaining profile cannot be deleted. This is an
+application-level view, not OS process isolation — see *Isolated account
+processes* for real per-account worker processes.
+
+### Network Intelligence, recovery and performance
+
+* **Network Intelligence** runs DNS, optional proxy TCP, TLS certificate/host,
+  HTTPS HEAD and QtWebEngine page-state checks only when you press **Run
+  diagnostics** (or invoke a D-Bus method you bound yourself). Results are
+  cached per host for the configured interval and include last successful load,
+  failure timeline and recovery attempts. Successful DNS/TLS/HTTPS does **not**
+  mean WhatsApp Web is logged in; the panel reports observable state only.
+  Certificate validation is always on.
+* **Session Recovery** records load failures, prolonged loading, blank pages,
+  renderer crashes, automatic/manual retries, stable-ready resets and
+  limit-reached events. Retries are bounded by Preferences → Intelligence;
+  manual reload resets the backoff. Explicit cache/session clearing and account
+  removal suppress false blank-page recovery. System alerts are redacted when
+  notification previews are hidden.
+* **Performance** samples app RSS/CPU, `/proc` renderer memory, cache size,
+  downloads, recovery counts, startup time and account load time at a bounded,
+  idle-aware interval. Renderers are attributed only from safe `acc-…` command
+  line tokens; unassigned renderers are reported separately rather than guessed.
+  Recommendations are advisory and never clear a QR login or cache.
+
+### Notification routing and schedules
+
+**Automation** manages two local rule types:
+
+* Priority notification rules match observable account, workspace, type, focus,
+  quiet-hours, app-state and notification-priority context. They can control
+  desktop popups, sounds, notification-centre routing, suppression and D-Bus
+  urgency. Rules never receive message bodies, cookies, tokens or chat state;
+  existing preview-redaction settings remain in force.
+* Timezone-aware schedule rules can switch a workspace, toggle focus/notifications
+  or request another local action on selected weekdays, including overnight
+  windows. Conflicts are resolved by priority then rule ID, the previous
+  workspace can be restored, and every activation is recorded in bounded local
+  history. **Manual override** pauses automatic activation; **Resume schedule**
+  (also a D-Bus method) clears it.
+
+Preferences → **Intelligence** controls recovery, performance, diagnostics,
+routing and scheduler limits. All values are bounded and stored in the existing
+schema-v2 `config.json`; other Phase 6 documents are versioned, atomic `0600`
+JSON files beside it (`workspaces.json`, `command-usage.json`,
+`notification-routing.json`, `workspace-schedules.json`,
+`session-recovery.json`, `network-diagnostics.json`,
+`performance-history.json`). Corrupt files are quarantined under a sibling
+`*.corrupt-*` name, not silently deleted. No cloud sync, telemetry, device
+identifier or new runtime dependency is used.
 
 ## Notifications
 
@@ -389,10 +492,19 @@ Default in-app shortcuts (editable in Preferences → Shortcuts):
 | AI text tools | `Ctrl+Shift+A` |
 | Isolated processes | `Ctrl+Shift+P` |
 | Plugins & themes | `Ctrl+Shift+E` |
+| Command palette | `Ctrl+K` |
+| Command Center | `Ctrl+Shift+K` |
+| Workspaces | `Ctrl+Shift+W` |
+| Network diagnostics | `Ctrl+Shift+D` |
+| Session Recovery | `Ctrl+Shift+H` |
+| Performance | `Ctrl+Shift+I` |
+| Automation | `Ctrl+Shift+U` |
 
 All of these can be changed in Preferences → Shortcuts. Ctrl/Cmd shortcuts are
 deliberately ignored while the chat page has keyboard focus so WhatsApp Web
-keeps its own shortcuts; `Alt+F` works there too.
+keeps its own shortcuts; `Alt+F` works there too. `Ctrl+K` is the single
+application-wide exception: the command palette must be reachable from a
+focused web view. Workspace profiles can override shortcuts for that profile.
 
 ### System-wide ("global") shortcuts on GNOME / KDE
 
@@ -419,7 +531,10 @@ gdbus call --session --dest org.whatsduo.WhatsDuo \
 Other methods: `Hide`, `SwitchTo <account-id>`, `OpenNotifications`,
 `OpenTemplates`, `OpenReminders`, `FindInPage`, `OpenSecurity`, `OpenAITools`,
 `OpenIsolatedWorkspace`, `OpenMatrixPrototype`, `OpenPlugins`,
-`CheckForUpdates`, `Quit`. For example:
+`CheckForUpdates`, `OpenCommandPalette`, `OpenCommandCenter`, `OpenWorkspaces`,
+`SwitchWorkspace <workspace-id>`, `OpenNetworkIntelligence`,
+`OpenSessionRecovery`, `OpenPerformance`, `OpenAutomation`,
+`ResumeWorkspaceSchedule`, `Quit`. For example:
 
 ```bash
 gdbus call --session --dest org.whatsduo.WhatsDuo \
@@ -436,6 +551,9 @@ validation.
 
 ## Autostart, tray and themes
 
+* **Tray → Workspaces** lists local workspace profiles and switches the active
+  view; the tooltip shows the active profile. The menu is populated from the
+  versioned `workspaces.json` document and never changes account profile data.
 * **Preferences → General → Launch at desktop startup** writes/removes
   `~/.config/autostart/org.whatsduo.WhatsDuo.desktop` (XDG spec; GNOME, KDE, XFCE, …).
 * **Close button minimises to tray**, **Minimise to tray**, **Start hidden in
