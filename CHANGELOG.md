@@ -6,6 +6,15 @@ All notable changes to this project are documented here. Versions follow
 ## [Unreleased]
 
 ### Fixed
+- **Automation → Notification routing crashed as soon as a rule existed**:
+  the rule form read `rule.route_center` while the field is
+  `route_to_center`, so selecting any row raised `AttributeError` inside the
+  Qt signal handler and aborted the app. The same misspelling in
+  `collect_selected()` wrote a throwaway attribute instead of the real field,
+  so the **Route to notification centre** checkbox was silently never saved.
+  Both now use `route_to_center`, which is why rules — including the seeded
+  starter rule — finally appear in the *Rules (highest priority first)* pane
+  and survive a save.
 - **`update.sh` could prompt for a username and password on a public
   repository**: the updater ran a bare `git fetch`, so any authentication
   challenge from the server (or a proxy or captive portal in front of it)
@@ -82,6 +91,23 @@ All notable changes to this project are documented here. Versions follow
   assessment/testing strategy for the gap audit.
 
 ### Added
+- **One starter notification-routing rule on install and update**: a fresh
+  setup used to open Automation → Notification routing completely empty, which
+  made the feature look broken. `scripts/install.sh` and `scripts/update.sh`
+  now run `scripts/seed-notification-rule.py`, and startup runs the same
+  bootstrap if it has not run yet, so a `.deb` install is covered too. The
+  helper always exits 0 and prints one status word (`seeded`, `exists` or
+  `unavailable`), because a cosmetic starter rule must never fail an install
+  or an update. It adds exactly one rule — *Default routing* — which matches
+  every observable context and suppresses nothing, so routing behaviour is
+  unchanged; it is an editable starting point. The bootstrap runs once: a rule
+  you delete stays deleted and rules you already have are never touched.
+- **Unread notification badge on each account button**: the account strip now
+  shows `●n` when that account has *n* unread notifications in the
+  notification centre, and the tooltip says how many. The count is per
+  account — never a global total — and only the number is shown, never a
+  title, body or sender. It refreshes from the same `historyChanged` signal
+  that drives the tray tooltip, so it stays in step as items are read.
 - **One-command installation, update and uninstall**: `scripts/install.sh`
   detects Debian/Ubuntu, Fedora/RHEL and Arch from `os-release`, checks `git`,
   `python3` and venv support and offers to install what is missing, reports
@@ -193,7 +219,29 @@ All notable changes to this project are documented here. Versions follow
   `NotificationDeliveryResult`, `NotificationDiagnostics`, fixed reason codes
   and safe-fallback predicates.
 
+### Changed
+- **Command Center → Overview no longer has an "Open a dedicated panel"
+  button row**: the thirteen quick-link buttons (Command palette, Workspaces,
+  Notification centre, …, Preferences) were removed from the Overview tab.
+  Everything they opened stays available from the menu bar, the Command
+  Center tab strip and `Ctrl+K`, so no capability is lost — the tab now shows
+  only the workspace status, the explanatory note and the recent/frequent
+  command lists.
+
 ### Tests and docs
+- Added 24 tests for the notification-routing bootstrap, the unread account
+  badges and the Overview change: `tests/test_phase6_core.py` (4) proves the
+  starter rule is seeded exactly once, leaves rules the user already has
+  untouched, stays deleted once removed, and changes no routing outcome;
+  `tests/test_install_script.py` (3) runs `scripts/seed-notification-rule.py`
+  twice for `seeded` then `exists`, checks it reports `unavailable` instead of
+  raising on a blocked root, and asserts both shell scripts call it;
+  `tests/test_phase6_qt.py` (5) checks the seeded rule renders and round-trips
+  *Route to notification centre* in the form, that a fresh Command Center
+  opens on a non-empty Automation panel, that Overview has no buttons left
+  but keeps both command lists, and that the `●n` badge is per account and
+  clears on mark-all-read. `docs/USER_GUIDE.md` documents the bootstrap, the
+  badge and the Overview change.
 - Added 15 tests covering the two regressions above:
   `tests/test_phase4_sidebar_qt.py` (12) for the restore edge button, the
   responsive auto-hide path, the View-menu toggle, the corrected shortcut

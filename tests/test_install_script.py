@@ -442,3 +442,63 @@ def test_uninstall_cancelled_prompt_keeps_everything(tmp_path):
         env={**os.environ, "LC_ALL": "C"},
     )
     assert app.exists(), "answering no must not delete the installation"
+
+
+# ---------------------------------------------------------------------------
+# notification-routing bootstrap (install/update)
+# ---------------------------------------------------------------------------
+
+
+def test_seed_script_bootstraps_exactly_one_rule_and_is_idempotent(tmp_path):
+    """scripts/seed-notification-rule.py is the install/update bootstrap.
+
+    It must always exit 0 (a cosmetic starter rule can never fail an
+    install), print a status word the shell can switch on, and only ever add
+    a rule when the document has never been seeded.
+    """
+    import json
+    import sys
+
+    script = REPO_ROOT / "scripts" / "seed-notification-rule.py"
+
+    first = subprocess.run(
+        [sys.executable, str(script), str(tmp_path)],
+        capture_output=True, text=True, timeout=60,
+    )
+    assert first.returncode == 0, first.stderr
+    assert first.stdout.strip() == "seeded"
+
+    second = subprocess.run(
+        [sys.executable, str(script), str(tmp_path)],
+        capture_output=True, text=True, timeout=60,
+    )
+    assert second.returncode == 0, second.stderr
+    assert second.stdout.strip() == "exists"
+
+    document = json.loads((tmp_path / "notification-routing.json").read_text())
+    assert document["seeded"] is True
+    assert len(document["rules"]) == 1
+    assert document["rules"][0]["id"] == "rule-default"
+
+
+def test_seed_script_never_fails_on_an_unwritable_root(tmp_path):
+    """A broken state directory must report `unavailable`, not raise."""
+    import sys
+
+    script = REPO_ROOT / "scripts" / "seed-notification-rule.py"
+    blocked = tmp_path / "not-a-directory"
+    blocked.write_text("i am a file", encoding="utf-8")
+
+    result = subprocess.run(
+        [sys.executable, str(script), str(blocked / "child")],
+        capture_output=True, text=True, timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "unavailable"
+
+
+def test_install_and_update_both_run_the_routing_bootstrap():
+    for name in ("install.sh", "update.sh"):
+        source = (REPO_ROOT / "scripts" / name).read_text(encoding="utf-8")
+        assert "seed-notification-rule.py" in source, name
+        assert "Notification routing" in source, name

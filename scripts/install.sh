@@ -429,6 +429,23 @@ fix the error above and re-run scripts/install.sh, or run:
 fi
 
 # ---------------------------------------------------------------------------
+# Seed the starter notification-routing rule so Automation -> Notification
+# routing is never blank on a fresh install. Never fatal, and skipped in a
+# dry run because nothing is written there.
+# ---------------------------------------------------------------------------
+step "Notification routing"
+if [[ "$DRY_RUN" -eq 1 ]]; then
+    info "would seed the default notification routing rule"
+else
+    seed_status="$(python3 "$TARGET/scripts/seed-notification-rule.py" 2>/dev/null || printf 'unavailable')"
+    case "$seed_status" in
+        seeded)  ok "default rule added to Automation → Notification routing" ;;
+        exists)  info "a routing rule already exists; nothing to do" ;;
+        *)       warn "could not seed the default routing rule; skipped." ;;
+    esac
+fi
+
+# ---------------------------------------------------------------------------
 # 6. Desktop launcher.
 # ---------------------------------------------------------------------------
 if [[ "$SKIP_LAUNCHER" -eq 1 ]]; then

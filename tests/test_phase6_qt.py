@@ -25,7 +25,7 @@ from whatsduo.core.accounts import AccountRegistry
 from whatsduo.core.commands import Command, CommandRegistry
 from whatsduo.core.config import ConfigStore
 from whatsduo.core.models import Account, AppSettings
-from whatsduo.core.notification_history import NotificationHistory
+from whatsduo.core.notification_history import NotificationDraft, NotificationHistory
 from whatsduo.core.phase6 import (
     DiagnosticsHistoryStore, NetworkDiagnostics, NotificationRouter,
     NotificationRule, NotificationRuleStore, PerformanceCollector,
@@ -447,3 +447,114 @@ def test_workspace_scheduler_emits_activation_restore_and_respects_override(qapp
     assert len(spy) == 2
     scheduler.shutdown()
     assert scheduler.timer.isActive() is False
+
+
+# -- Install/update routing bootstrap in the UI ----------------------------
+
+
+def test_routing_panel_lists_and_edits_the_seeded_default_rule(qapp, tmp_path):
+    """The pane must show the starter rule and let it be edited.
+
+    Before the bootstrap the pane was always empty, and once a rule *was*
+    present the form crashed on a misspelled field, so nothing ever rendered.
+    """
+    from whatsduo.ui.phase6_panels import RoutingPanel
+
+    store = NotificationRuleStore(tmp_path / "routing.json")
+    assert store.ensure_default_rule() is not None
+
+    panel = RoutingPanel(store, lambda: [], lambda: [])
+
+    assert panel.list.count() == 1
+    assert "Default routing" in panel.list.item(0).text()
+    assert panel.name.text() == "Default routing"
+    assert panel.route_center.isChecked() is True
+
+    # The "Route to notification centre" checkbox has to survive a save.
+    panel.route_center.setChecked(False)
+    panel.save_all()
+    saved = store.list()[0]
+    assert saved.to_dict()["route_to_center"] is False
+    assert panel.route_center.isChecked() is False
+    assert panel.list.count() == 1, "saving must not duplicate the rule"
+
+
+def test_command_center_still_opens_the_seeded_rule_in_automation(qapp, tmp_path):
+    """A fresh install must land on a non-empty Automation panel."""
+    store = ConfigStore(tmp_path / "data")
+    config = store.load()
+    services = default_phase6_services(store, config)
+    assert services.routing.list(), "bootstrap should have seeded a rule"
+
+    dialog = CommandCenterDialog(services, {
+        "accounts": lambda: list(config.accounts),
+        "state": lambda: {},
+    })
+    panel = dialog.panel("Automation")
+    assert panel is not None
+    assert panel.routing.list.count() == 1
+    assert "Default routing" in panel.routing.list.item(0).text()
+
+
+def test_overview_tab_has_no_dedicated_panel_button_row(qapp, tmp_path):
+    """The Overview tab keeps its command lists but loses the button strip."""
+    from PyQt6.QtWidgets import QListWidget, QPushButton
+
+    from whatsduo.ui.phase6_panels import OverviewPanel
+
+    store = ConfigStore(tmp_path / "data")
+    config = store.load()
+    services = default_phase6_services(store, config)
+
+    panel = OverviewPanel(services, {"open_automation": lambda: None}, None)
+    labels = [button.text() for button in panel.findChildren(QPushButton)]
+
+    assert labels == [], labels
+    # Both command cards remain, so the tab is not simply emptied.
+    assert len(panel.findChildren(QListWidget)) == 2
+    panel.refresh()
+
+
+def test_account_bar_shows_an_unread_count_badge_per_account(phase6_window):
+    win, store, config, registry, sessions, notifications, tray, services = phase6_window
+    account = config.accounts[0]
+
+    win._refresh_account_buttons()
+    assert "●" not in win.account_buttons[0].text()
+
+    history = NotificationHistory(limit=50)
+    for _ in range(3):
+        history.add(NotificationDraft(
+            account_id=account.id, summary=f"[{account.name}] hello",
+            body="preview", sound="", redacted=False, deliver=True,
+        ))
+    notifications.history = history
+    win._update_unread()
+
+    text = win.account_buttons[0].text()
+    assert "●3" in text, text
+    assert "3 unread notifications" in win.account_buttons[0].toolTip()
+
+    history.mark_all_read()
+    win._update_unread()
+    assert "●" not in win.account_buttons[0].text()
+    assert "unread" not in win.account_buttons[0].toolTip()
+
+
+def test_unread_badge_is_per_account_not_a_global_total(phase6_window):
+    win, store, config, registry, sessions, notifications, tray, services = phase6_window
+    other = registry.add("Second")
+    win._rebuild_accounts()
+
+    history = NotificationHistory(limit=50)
+    history.add(NotificationDraft(
+        account_id=other.id, summary="[Second] hi", body="b",
+        sound="", redacted=False, deliver=True,
+    ))
+    notifications.history = history
+    win._update_unread()
+
+    by_id = {account.id: button for account, button in
+             zip(win._workspace_accounts(), win.account_buttons)}
+    assert "●1" in by_id[other.id].text()
+    assert "●" not in by_id[config.accounts[0].id].text()

@@ -88,6 +88,12 @@ class NotificationHistory:
     def unread(self) -> int:
         return sum(1 for r in self.records if not r.read)
 
+    def unread_for_account(self, account_id: str) -> int:
+        """Unread count for one account — powers the account-bar badges."""
+        if not account_id:
+            return 0
+        return sum(1 for r in self.records if not r.read and r.account_id == account_id)
+
     def mark_all_read(self) -> None:
         for record in self.records:
             record.read = True

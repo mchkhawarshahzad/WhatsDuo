@@ -300,12 +300,13 @@ strip below it scrolls horizontally when you have many accounts, so controls
 always remain reachable; right-click an account button to open its settings.
 A small workspace label shows the active profile. `▲` / `▼` (or `Alt+S`)
 collapses the menu and account rows while leaving the compact header visible.
-Account button tooltips show each page's state; the bottom status bar and
+Account button tooltips show each page's state and, when there are unread
+notifications, how many belong to that account; the bottom status bar and
 shortcut hint have been removed.
 
 | Menu / control | What it does |
 | --- | --- |
-| Accounts → account buttons | Switch accounts without restarting. `💤` = suspended (unloaded to save RAM). Right-click opens account settings |
+| Accounts → account buttons | Switch accounts without restarting. `💤` = suspended (unloaded to save RAM). `●n` = that account has *n* unread notifications in the notification centre; the count is per account, never a global total, and only the number is shown — never a title or sender. Right-click opens account settings |
 | Accounts → `+ Add account` | Create an isolated account |
 | Accounts → Account settings | Rename, per-account notification mute, sound file, preview hiding, colour, load-on-startup, permission policy. When process isolation is enabled, also the account's unauthenticated proxy |
 | Accounts → Next / Previous account | Cycle through accounts |
@@ -381,7 +382,7 @@ The **Command Center** menu (or `Ctrl+Shift+K`) opens twelve tabs:
 
 | Tab | What it contains |
 | --- | --- |
-| Overview | Active workspace/account counts, page failures, shortcuts and quick links |
+| Overview | Active workspace, plus your recent and frequent commands. Panel shortcuts live in the menus and in `Ctrl+K` rather than in a button row on this tab |
 | Workspaces | Create, rename, duplicate, delete, capture, switch and edit workspace profiles |
 | Network Intelligence | User-initiated DNS/TLS/HTTPS/proxy/page-state diagnostics, timelines, history and JSON export |
 | Session Recovery | Bounded recovery events, retry policy, manual reload and per-account history |
@@ -458,6 +459,14 @@ processes* for real per-account worker processes.
   desktop popups, sounds, notification-centre routing, suppression and D-Bus
   urgency. Rules never receive message bodies, cookies, tokens or chat state;
   existing preview-redaction settings remain in force.
+
+A fresh install and every `scripts/install.sh` / `scripts/update.sh` run seed
+**one** starter rule — *Default routing* — so the pane is never blank. It
+matches every observable context and suppresses nothing, so it changes no
+routing outcome; it is an editable starting point. The bootstrap runs exactly
+once: a rule you delete stays deleted, and rules you already created are never
+touched. The same bootstrap runs at startup if it has not run yet, so a
+`.deb` install gets it too.
 * Timezone-aware schedule rules can switch a workspace, toggle focus/notifications
   or request another local action on selected weekdays, including overnight
   windows. Conflicts are resolved by priority then rule ID, the previous
