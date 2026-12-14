@@ -92,9 +92,10 @@ class OverviewPanel(QWidget):
         top.addWidget(self.workspace_status)
         layout.addLayout(top)
         layout.addWidget(MutedLabel(
-            "Advanced desktop tools live here and in their dedicated panels. "
-            "The messaging view stays uncluttered. Press Ctrl+K anywhere to "
-            "search commands, accounts, settings, tools and actions."
+            "Advanced desktop tools live in their dedicated panels, reachable "
+            "from the menus or with Ctrl+K. The messaging view stays "
+            "uncluttered. Press Ctrl+K anywhere to search commands, accounts, "
+            "settings, tools and actions."
         ))
         grid = QHBoxLayout()
         recent_card = Card("Recent commands")
@@ -108,30 +109,7 @@ class OverviewPanel(QWidget):
         grid.addWidget(recent_card, 1)
         grid.addWidget(frequent_card, 1)
         layout.addLayout(grid, 1)
-        actions = Card("Open a dedicated panel")
-        buttons = [
-            ("Command palette", "open_palette"),
-            ("Workspaces", "open_workspaces"),
-            ("Notification centre", "open_notifications"),
-            ("Network Intelligence", "open_network"),
-            ("Session Recovery", "open_recovery"),
-            ("Performance", "open_performance"),
-            ("Automation", "open_automation"),
-            ("Health report", "open_health"),
-            ("Data lifecycle", "open_data_lifecycle"),
-            ("Session integrity", "open_session_integrity"),
-            ("Config conformance", "open_config_conformance"),
-            ("Privacy", "open_privacy"),
-            ("Preferences", "open_preferences"),
-        ]
-        row = QHBoxLayout()
-        row.setSpacing(7)
-        for label, key in buttons:
-            button = QPushButton(label)
-            button.clicked.connect(lambda checked=False, name=key: self._callback(name))
-            row.addWidget(button)
-        actions.add(row)
-        layout.addWidget(actions)
+        layout.addStretch(1)
         self.refresh()
 
     def _callback(self, name: str) -> None:
@@ -1077,7 +1055,7 @@ class RoutingPanel(QWidget):
         self.show_desktop.setChecked(rule.show_desktop)
         self.suppress.setChecked(rule.suppress)
         self.play_sound.setChecked(rule.play_sound)
-        self.route_center.setChecked(rule.route_center)
+        self.route_center.setChecked(rule.route_to_center)
 
     def collect_selected(self) -> None:
         rule = self._current()
@@ -1095,7 +1073,9 @@ class RoutingPanel(QWidget):
         rule.show_desktop = self.show_desktop.isChecked()
         rule.suppress = self.suppress.isChecked()
         rule.play_sound = self.play_sound.isChecked()
-        rule.route_center = self.route_center.isChecked()
+        # NotificationRule's field is `route_to_center`; writing `route_center`
+        # silently created a throwaway attribute, so the checkbox never saved.
+        rule.route_to_center = self.route_center.isChecked()
         rule.enabled = True
 
     def save_all(self) -> None:

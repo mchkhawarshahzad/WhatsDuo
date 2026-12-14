@@ -789,6 +789,28 @@ class RoutingDecision:
     reason: str = ""
 
 
+#: The one rule installed on first install/update. Every field is the
+#: permissive default, so applying it changes no routing outcome — it exists
+#: so the Automation → Notification routing pane is never blank.
+DEFAULT_ROUTING_RULE: dict[str, Any] = {
+    "id": "rule-default",
+    "name": "Default routing",
+    "enabled": True,
+    "priority": 0,
+    "account_id": "*",
+    "workspace_id": "*",
+    "notification_type": "*",
+    "focus_mode": "any",
+    "quiet_hours": "any",
+    "app_state": "any",
+    "show_desktop": True,
+    "suppress": False,
+    "play_sound": True,
+    "priority_level": 1,
+    "route_to_center": True,
+}
+
+
 class NotificationRuleStore:
     def __init__(self, path: Path) -> None:
         self.store = AtomicStateStore(path, default={"rules": [], "enabled": True})
@@ -809,6 +831,36 @@ class NotificationRuleStore:
         document = self.store.load()
         document["enabled"] = bool(value)
         self.store.save(document)
+
+    def ensure_default_rule(self) -> NotificationRule | None:
+        """Install/update bootstrap: guarantee one starter rule, exactly once.
+
+        A fresh install or an update used to leave the Automation →
+        Notification routing pane empty, which made the feature look broken.
+        This seeds a single, fully permissive rule the first time the
+        document is seen and never touches it again: once ``seeded`` is
+        recorded a rule the user deleted stays deleted, and rules created by
+        hand or by an older build are left exactly as they are.
+
+        The starter rule matches every observable context and suppresses
+        nothing, so it produces the same decision as having no rule at all —
+        it is an editable starting point, not a behaviour change.
+
+        Returns the seeded rule, or ``None`` when there was nothing to do.
+        """
+        document = self.store.load()
+        if _bool(document.get("seeded"), False):
+            return None
+        existing = document.get("rules")
+        document["seeded"] = True
+        if isinstance(existing, list) and existing:
+            # Rules already exist; only record that bootstrap has run.
+            self.store.save(document)
+            return None
+        rule = NotificationRule.from_dict(DEFAULT_ROUTING_RULE)
+        document["rules"] = [rule.to_dict()]
+        self.store.save(document)
+        return rule
 
 
 def _rule_matches(rule: NotificationRule, context: RoutingContext) -> bool:
@@ -1654,4 +1706,8 @@ def default_phase6_services(store: Any, config: Any) -> Phase6Services:
         diagnostics_history=DiagnosticsHistoryStore(root / "network-diagnostics.json"),
     )
     services.workspaces.ensure_default(config.accounts)
+    # Install/update bootstrap: make sure the Automation → Notification
+    # routing pane is never empty on a fresh setup. Idempotent, so running
+    # this on every start never re-adds a rule the user deleted.
+    services.routing.ensure_default_rule()
     return services

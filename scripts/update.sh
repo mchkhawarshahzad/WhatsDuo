@@ -256,6 +256,19 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# Seed the starter notification-routing rule. Never fatal: a cosmetic starter
+# rule must not be able to fail an update. The helper always exits 0 and
+# prints one status word, so `set -e` is safe here.
+# ---------------------------------------------------------------------------
+step "Notification routing"
+seed_status="$(python3 "$DIR/scripts/seed-notification-rule.py" 2>/dev/null || printf 'unavailable')"
+case "$seed_status" in
+    seeded)  ok "default rule added to Automation → Notification routing" ;;
+    exists)  info "a routing rule already exists; nothing to do" ;;
+    *)       warn "could not seed the default routing rule; skipped." ;;
+esac
+
+# ---------------------------------------------------------------------------
 # Optional launch — never a second instance.
 # ---------------------------------------------------------------------------
 instance_running() {

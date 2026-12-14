@@ -1739,14 +1739,40 @@ class MainWindow(QMainWindow):
             self.tray.set_focus_checked(self.config.settings.focus_mode)
         self._refresh_account_sidebar()
 
+    def _unread_counts(self) -> dict[str, int]:
+        """Unread notification totals per account, for the account-bar badges.
+
+        Only counts are returned — never a title, body or sender — so nothing
+        private is rendered into a button label.
+        """
+        history = getattr(self.notifications, "history", None) if self.notifications else None
+        if history is None or not hasattr(history, "unread_for_account"):
+            return {}
+        counts: dict[str, int] = {}
+        for account in self._workspace_accounts():
+            try:
+                count = int(history.unread_for_account(account.id))
+            except Exception:
+                count = 0
+            if count > 0:
+                counts[str(account.id)] = count
+        return counts
+
     def _refresh_account_buttons(self) -> None:
         statuses = self.sessions.status_map() if self.sessions else {}
-        for index, (button, account) in enumerate(zip(self.account_buttons, self._workspace_accounts())):
+        accounts = self._workspace_accounts()
+        unread = self._unread_counts()
+        for index, (button, account) in enumerate(zip(self.account_buttons, accounts)):
             status = statuses.get(account.id, "suspended")
             short = " 💤" if status == "suspended" else ""
             prefix = f"{index + 1}. " if index < 9 else ""
-            button.setText(f"{prefix}{account.name}{short}")
-            button.setToolTip(f"{account.name} — {STATUS_LABELS.get(status, status)} (page state)")
+            count = unread.get(str(account.id), 0)
+            badge = f"  ●{count}" if count else ""
+            button.setText(f"{prefix}{account.name}{short}{badge}")
+            tooltip = f"{account.name} — {STATUS_LABELS.get(status, status)} (page state)"
+            if count:
+                tooltip += f" · {count} unread notification{'s' if count != 1 else ''}"
+            button.setToolTip(tooltip)
             button.setStyleSheet(
                 f"QPushButton#AccountButton:checked {{ background-color: {account.accent}; color: #111b21; }}"
             )
@@ -2647,6 +2673,8 @@ class MainWindow(QMainWindow):
     def _update_unread(self) -> None:
         if self.tray and self.notifications:
             self.tray.set_unread(self.notifications.history.unread())
+        # Keep the per-account badges on the account bar in step with history.
+        self._refresh_account_buttons()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)

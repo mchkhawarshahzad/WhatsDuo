@@ -449,6 +449,63 @@ def test_notification_routing_priority_context_suppression_and_privacy(tmp_path)
     assert "Private preview" not in draft.body
 
 
+def test_default_routing_rule_is_seeded_exactly_once(tmp_path):
+    """Install/update bootstrap: one starter rule, and only ever one."""
+    store = NotificationRuleStore(tmp_path / "routing.json")
+
+    seeded = store.ensure_default_rule()
+    assert seeded is not None
+    assert seeded.id == "rule-default"
+    assert store.list() == [seeded]
+
+    # Every later start re-runs the bootstrap and must not stack up rules.
+    assert store.ensure_default_rule() is None
+    assert len(store.list()) == 1
+
+
+def test_seeding_leaves_rules_the_user_already_has_untouched(tmp_path):
+    store = NotificationRuleStore(tmp_path / "routing.json")
+    mine = NotificationRule(id="mine", name="My rule", priority=7)
+    store.save_all([mine])
+
+    assert store.ensure_default_rule() is None
+    rules = store.list()
+    assert [rule.id for rule in rules] == ["mine"]
+    assert rules[0].priority == 7
+
+
+def test_a_deleted_default_rule_stays_deleted(tmp_path):
+    store = NotificationRuleStore(tmp_path / "routing.json")
+    assert store.ensure_default_rule() is not None
+    store.save_all([])
+
+    # Bootstrap already ran, so the user's choice of "no rules" is respected.
+    assert store.ensure_default_rule() is None
+    assert store.list() == []
+
+
+def test_seeded_rule_changes_no_routing_behaviour(tmp_path):
+    """The starter rule is a visible no-op, not a silent policy change."""
+    store = NotificationRuleStore(tmp_path / "routing.json")
+    router = NotificationRouter(store)
+    context = RoutingContext(
+        account_id="acc-1", workspace_id="ws", notification_type="message",
+        focus_mode=False, quiet_hours=False, app_state="active",
+        deliver=True, redacted=False,
+    )
+    before = router.evaluate(context)
+
+    store.ensure_default_rule()
+
+    after = router.evaluate(context)
+    assert after.matched_rule_id == "rule-default"
+    assert (after.show_desktop, after.suppress, after.play_sound,
+            after.priority, after.route_to_center) == (
+        before.show_desktop, before.suppress, before.play_sound,
+        before.priority, before.route_to_center,
+    )
+
+
 def test_phase6_sources_respect_capability_boundaries():
     paths = [
         ROOT / "whatsduo" / "core" / "phase6.py",

@@ -1,11 +1,11 @@
 """Observable-event notification routing (thin facade)."""
 
 from .phase6 import (
-    NotificationRouter, NotificationRule, NotificationRuleStore,
-    RoutingContext, RoutingDecision,
+    DEFAULT_ROUTING_RULE, NotificationRouter, NotificationRule,
+    NotificationRuleStore, RoutingContext, RoutingDecision,
 )
 
 __all__ = [
-    "NotificationRouter", "NotificationRule", "NotificationRuleStore",
-    "RoutingContext", "RoutingDecision",
+    "DEFAULT_ROUTING_RULE", "NotificationRouter", "NotificationRule",
+    "NotificationRuleStore", "RoutingContext", "RoutingDecision",
 ]
